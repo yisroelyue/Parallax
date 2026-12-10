@@ -1,0 +1,72 @@
+/* 窗口级左右抽屉共用尺寸、遮罩与动效，方向只影响对齐和滑入方向。 */
+.panel-drawer-layer {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+}
+
+.panel-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: var(--agent-frame-bg);
+  /* 加深遮罩，强化抽屉与背景的层级对比 */
+  opacity: .65;
+  cursor: default;
+}
+
+.panel-drawer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 25%;
+  min-width: min(500px, 100%);
+  min-height: 0;
+  /* 上下留白：抽屉不贴窗口上下沿，四周圆角完整露出（右侧仍贴边展开） */
+  margin: 12px 0;
+  overflow: auto;
+  border-radius: var(--radius-window);
+  background: var(--agent-bg);
+  box-shadow: var(--shadow-window);
+}
+
+.panel-drawer-layer.is-right {
+  position: fixed;
+  z-index: 1100;
+  justify-content: flex-end;
+}
+
+.panel-drawer-enter-active,
+.panel-drawer-leave-active {
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.panel-drawer-enter-active .panel-drawer,
+.panel-drawer-leave-active .panel-drawer {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.panel-drawer-enter-from,
+.panel-drawer-leave-to { opacity: 0; }
+.panel-drawer-enter-from .panel-drawer,
+.panel-drawer-leave-to .panel-drawer { transform: translateX(-100%); }
+.panel-drawer-enter-from.is-right .panel-drawer,
+.panel-drawer-leave-to.is-right .panel-drawer { transform: translateX(100%); }
+
+@media (max-width: 900px) {
+  .panel-drawer { width: 36%; }
+}
+
+@media (max-width: 620px) {
+  .panel-drawer { width: 80%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-drawer-enter-active,
+  .panel-drawer-leave-active,
+  .panel-drawer-enter-active .panel-drawer,
+  .panel-drawer-leave-active .panel-drawer { transition: none; }
+}

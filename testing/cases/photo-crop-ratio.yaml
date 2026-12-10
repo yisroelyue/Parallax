@@ -1,0 +1,72 @@
+name: photo-crop-ratio
+description: photo 剪裁比例预设按像素比例取框（1:1 在 200×100 图上取 100×100 居中框）、锁定比例拖拽保持正方形、应用后输出尺寸与颜色正确、撤销可还原
+fixture: photo-crop
+timeoutMs: 60000
+frozen: [crop-src.bmp]
+steps:
+  - command: { cmd: photo.open, file: '${caseDir}/crop-src.bmp' }
+
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals: { ready: true, outWidth: 200, outHeight: 100 }
+
+  # 1:1 预设：初始框应为满幅内最大居中正方形（归一化 {x:0.25, y:0, w:0.5, h:1} = 100×100 像素）；
+  # 同时钉死「剪裁模式画布显示满幅」：显示宽高比应等于满幅 2:1
+  - command: { cmd: photo.call, action: selectRatio, args: ['1:1'] }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals:
+        mode: crop
+        viewAspect: 2
+        cropDraft.x: 0.25
+        cropDraft.y: 0
+        cropDraft.w: 0.5
+        cropDraft.h: 1
+
+  # 拖右下角手柄（锁定比例）：向左 0.25 归一化位移 → 50×50 像素正方形（锚定左上角）
+  - command: { cmd: photo.call, action: dragDraft, args: ['br', -0.25, 0] }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals:
+        cropDraft.x: 0.25
+        cropDraft.y: 0
+        cropDraft.w: 0.25
+        cropDraft.h: 0.5
+
+  - command: { cmd: photo.call, action: applyCrop }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals:
+        mode: none
+        outWidth: 50
+        outHeight: 50
+        state.crop.x: 0.25
+        state.crop.w: 0.25
+        state.crop.h: 0.5
+
+  # 像素验证：该框落在源图左半（红区，分界在 x=100），输出应全红
+  - command: { cmd: photo.call, action: renderStats }
+    expect:
+      resultEquals: { width: 50, height: 50 }
+      resultNear:
+        leftAvg.r: [255, 12]
+        rightAvg.r: [255, 12]
+        leftAvg.b: [0, 12]
+        rightAvg.b: [0, 12]
+
+  - command: { cmd: photo.call, action: undo }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals: { outWidth: 200, outHeight: 100 }
+
+  # 撤销后再应用 1:1 初始框：100×100 居中框横跨红蓝分界，左半红右半蓝
+  - command: { cmd: photo.call, action: selectRatio, args: ['1:1'] }
+  - command: { cmd: photo.call, action: applyCrop }
+  - command: { cmd: photo.call, action: renderStats }
+    expect:
+      resultEquals: { width: 100, height: 100 }
+      resultNear:
+        leftAvg.r: [255, 12]
+        leftAvg.b: [0, 12]
+        rightAvg.b: [255, 12]
+        rightAvg.r: [0, 12]

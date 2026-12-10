@@ -1,0 +1,60 @@
+/* 主对话与任务对话共用输入框外观，工具和发送按钮由各自入口决定。 */
+.composer {
+  padding: 8px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 1.8em;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--body);
+  font-size: 13.5px;
+  line-height: 1.8;
+  user-select: text;
+}
+
+.composer textarea::placeholder {
+  color: var(--placeholder);
+  font-size: 14px;
+}
+
+.composer-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.send img {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.send .stop-square {
+  width: 12px;
+  height: 12px;
+  border-radius: calc(var(--radius-tag) - 1px);
+  background: var(--danger);
+}

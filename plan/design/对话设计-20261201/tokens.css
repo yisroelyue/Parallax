@@ -1,0 +1,266 @@
+/*
+ * Orbby 主题 token，逐项对应 Flutter 版 lib/theme/chat_theme.dart 的 ChatThemeData。
+ * 新增颜色一律在这里加变量，禁止在组件里写死色值。
+ */
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./JetBrainsMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./JetBrainsMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-ui: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --font-code: 'Microsoft YaHei', 'Cascadia Mono', Consolas, monospace;
+
+  /* Agent 主窗口设计稿使用的浅色中性色与角色色。 */
+  --agent-ground: #e9ece5;
+  /* 最外层框架底色（顶栏/底栏/左右栏及卡片缝隙的背景），浅色用偏冷的中性灰 */
+  --agent-frame-bg: #dcdfe5;
+  --agent-bg: #ffffff;
+  --agent-chat-bg: #f5f5f5;
+  --agent-surface: #ffffff;
+  --agent-raised: #f0f1ef;
+  --agent-line: #e2e5de;
+  --agent-rule: #e7e9e3;
+  --agent-ink: #1d201c;
+  --agent-body: #3b403a;
+  --agent-muted: #6c726b;
+  --agent-quiet: #8b9089;
+  --agent-faint: #a6aba3;
+  --agent-signal: #c6f277;
+  --contact-selected-bg: #15ab6f;
+  --contact-idle-dot: #b8bdc0;
+  --startup-cyan: #70e2dc;
+  --startup-progress-gradient: linear-gradient(90deg, #8168ee 0%, #59d9d2 54%, #f7b85f 100%);
+  --agent-signal-text: #4f6a17;
+  --agent-chrome-bg: #d0d2cf;
+  --agent-chrome-ink: #30332f;
+  --agent-chrome-muted: #626760;
+  --agent-rail-selected-bg: #b9bdc0;
+  --agent-avatar-atlas: #7fa7cf;
+  --agent-avatar-forge: #e7b84b;
+  --agent-avatar-lens: #83b45a;
+  --user-avatar-foreground: #ffffff;
+  /* Agent（Orbby）头像底色：列表与对话区、深浅主题统一使用蓝色。 */
+  --agent-avatar-bg: #3a3a3a;
+  /* 主窗口外框左上角的产物预览光晕 */
+  --agent-frame-corner-glow-color: rgba(200, 107, 255, 0.12);
+  --dialog-overlay: rgb(0 0 0 / 48%);
+
+  --radius-window: 12px;
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-tag: 4px;
+  --radius-avatar: 6px;
+
+  --duration-fast: 0.16s;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --code-comment: rgb(0 128 0 / 0.72);
+}
+
+.menu-window[data-frame-glow='coral'] { --agent-frame-corner-glow-color: rgba(228, 112, 95, 0.12); }
+.menu-window[data-frame-glow='cyan'] { --agent-frame-corner-glow-color: rgba(92, 225, 230, 0.12); }
+.menu-window[data-frame-glow='amber'] { --agent-frame-corner-glow-color: rgba(240, 169, 75, 0.12); }
+.menu-window[data-frame-glow='blue'] { --agent-frame-corner-glow-color: rgba(117, 169, 230, 0.12); }
+
+/* 深色（默认，与 Flutter 版一致） */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+
+  --surface: #191a1c;
+  --raised: #27282a;
+  --sunken: #212224;
+  /* 透明图片预览的棋盘底色，确保深色图形在深色界面中可辨。 */
+  --image-check-light: #e8e8e8;
+  --image-check-dark: #c9c9c9;
+  --bar-bg: #1d1e20;
+  --glass-tint: rgba(28, 29, 32, 0.94);
+  --line: #37383a;
+  --line-soft: #2b2c2e;
+  /* diff 行号槽竖线：比 line 再亮一档，便于在 sunken 底上分辨 */
+  --line-strong: #3b3c3f;
+
+  --ink: #f2f2f2;
+  --heading: #e0e0e0;
+  --body: #cccccc;
+  --ink2: #a6a6a6;
+  --ink3: #787878;
+  --placeholder: #bdbdbd;
+
+  --accent: #ffc145;
+  --accent-deep: #f0b93c;
+  --accent-soft: rgba(255, 193, 69, 0.14);
+  /* 琥珀底上的墨色文字（发送钮/保存钮同款，两套主题共用） */
+  --accent-ink: #202020;
+  /* 完成态绿底上的勾选符号（两套主题共用） */
+  --check-ink: #ffffff;
+
+  --tag-bg: #2b2c2e;
+  --tag-fg: #a6a6a6;
+  --code-inline-bg: rgba(255, 255, 255, 0.05);
+  --hover: #303133;
+  --nav-active-bg: #5B85FD;
+  --nav-active-fg: #ffffff;
+  --task-active-bg: rgba(255, 255, 255, 0.035);
+  --user-message-bg: #2d2e30;
+
+  --danger: #e4705f;
+  --danger-soft: rgba(228, 112, 95, 0.14);
+  --on-danger: #ffffff;
+  --ok: #5cc98a;
+  --ok-soft: rgba(92, 201, 138, 0.13);
+  --info: #75a9e6;
+  --info-soft: rgba(117, 169, 230, 0.14);
+  --run: #f0a94b;
+  --done: #57c88a;
+  --term: #e4685c;
+  --app-card-green: #294b37;
+  --app-card-blue: #263e56;
+  --app-card-teal: #55b0b0;
+  --app-card-orange: #f27e50;
+  --app-card-pink: #e95b7c;
+  --app-card-purple: #8272f2;
+  --app-icon-bg: #ffffff;
+
+  --mark-bg: #2b2c2e;
+  --mark-fg: #f2f2f2;
+  --mark-line: rgba(255, 255, 255, 0.1);
+
+  --selection: #4a4a4a;
+
+  --shadow-window: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 22px -6px rgba(0, 0, 0, 0.75);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 34px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* Agent 主窗口（menu）深色覆盖：浅色值定义在 :root，这里必须显式覆盖，否则切到深色后主界面仍是浅色 */
+:root[data-theme='dark'] {
+  /* 取色自深色参考图：外框/左栏 #26282c，主内容 #191a1c */
+  --agent-ground: #17181a;
+  --agent-frame-bg: #26282c;
+  --agent-bg: #191a1c;
+  --agent-chat-bg: #202123;
+  --agent-surface: #212226;
+  --agent-raised: #202226;
+  --agent-line: #26282c;
+  --agent-rule: #2e3135;
+  --agent-ink: #eceef1;
+  --agent-body: #c6c9ce;
+  --agent-muted: #9a9da3;
+  --agent-quiet: #83868c;
+  --agent-faint: #676a70;
+  --agent-signal: #c6f277;
+  --agent-signal-text: #33450d;
+  --agent-chrome-bg: #26282c;
+  --agent-chrome-ink: #e4e6ea;
+  --agent-chrome-muted: #9b9ea4;
+  --agent-rail-selected-bg: #34363a;
+  --agent-avatar-atlas: #7fa7cf;
+  --agent-avatar-forge: #e7b84b;
+  --agent-avatar-lens: #83b45a;
+  --user-avatar-foreground: #ffffff;
+}
+
+/* 浅色 */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+
+  --agent-ground: #e9ece5;
+  --agent-frame-bg: rgb(213 211 211 / 0.8);
+  --agent-bg: #ffffff;
+  --agent-raised: #f0f1ef;
+  --agent-rule: #e7e9e3;
+  --agent-muted: #6c726b;
+  --agent-quiet: #8b9089;
+  --agent-faint: #a6aba3;
+  --agent-signal: #c6f277;
+  --agent-signal-text: #4f6a17;
+  --agent-avatar-atlas: #7fa7cf;
+  --agent-avatar-forge: #e7b84b;
+  --agent-avatar-lens: #83b45a;
+  --user-avatar-foreground: #ffffff;
+
+  --surface: #fcfcfc;
+  --raised: #ffffff;
+  --sunken: #f2f2f2;
+  --bar-bg: #f5f5f5;
+  --glass-tint: rgba(245, 246, 248, 0.98);
+  --line: #e3e3e3;
+  --line-soft: #ececec;
+  --line-strong: #dcdcdc;
+
+  --ink: #202020;
+  --heading: #202020;
+  --body: #202020;
+  --ink2: #626262;
+  --ink3: #434343;
+  --placeholder: #858585;
+
+  --accent: #ffc145;
+  --accent-deep: #9c6e14;
+  --accent-soft: #fff6e2;
+
+  --tag-bg: #e9e9e9;
+  --tag-fg: #626262;
+  --bot-row-tag-bg: var(--tag-bg);
+  --bot-row-tag-fg: #5a9cf8;
+  --code-inline-bg: #f5f5f5;
+  --hover: #eaeaea;
+  --nav-active-bg: #5B85FD;
+  --nav-active-fg: #ffffff;
+  --task-active-bg: rgba(0, 0, 0, 0.025);
+  --user-message-bg: #f2f3f4;
+
+  --danger: #c0483c;
+  --danger-soft: #fbedea;
+  --on-danger: #ffffff;
+  --ok: #3e9e63;
+  --ok-soft: #eaf6ef;
+  --info: #3e7bc4;
+  --info-soft: #eaf1fa;
+  --run: #e08a2b;
+  --done: #4fb477;
+  --term: #d9534f;
+  --app-card-green: #d8ead1;
+  --app-card-blue: #d1e5f4;
+  --app-card-teal: #55b0b0;
+  --app-card-orange: #f27e50;
+  --app-card-pink: #e95b7c;
+  --app-card-purple: #8272f2;
+  --app-icon-bg: #ffffff;
+
+  --mark-bg: #1f2a44;
+  --mark-fg: #ffffff;
+  --mark-line: transparent;
+
+  --selection: #d9d9d9;
+
+  --shadow-window: 0 1px 2px rgba(31, 42, 68, 0.07), 0 8px 20px -6px rgba(31, 42, 68, 0.3);
+  --shadow-card: 0 1px 2px rgba(31, 42, 68, 0.04);
+  --shadow-pop: 0 1px 2px rgba(31, 42, 68, 0.06), 0 14px 30px -12px rgba(31, 42, 68, 0.2);
+}
+
+/* 设计稿头像底色与 Bot 定义一致，方形底板承接透明及圆形 SVG。 */
+:root {
+  --bot-avatar-agent: var(--agent-avatar-bg);
+  --bot-avatar-lingo: #3B6FE0;
+  --bot-avatar-forge: #5c9a4e;
+  --bot-avatar-draft: #5daff8;
+  --bot-avatar-probe: #8B5CF6;
+  --bot-avatar-claude: #ffffff;
+  --bot-avatar-programmer-pang: #F4C56A;
+}

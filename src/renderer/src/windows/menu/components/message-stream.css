@@ -1,0 +1,175 @@
+/**
+ * 消息流公共样式：MessageBubble（用户/Orbby 消息）使用。
+ * 引入方式沿用 components/panel-common.css 的先例：组件
+ * `<style scoped src="./message-stream.css">` 自带 data-v 引入一份
+ * （menu-conversation.css 挂在 MenuApp 上是 scoped，子组件模板元素匹配不到）。
+ * 注意：规则里的子元素（b/time/span/img）必须是组件模板内书写的元素，
+ * 不能指向 MarkdownView 经 v-html 渲染的内容（无 data-v，匹配不到）。
+ */
+
+.msg {
+  display: flex;
+  gap: 16px;
+  min-height: 36px;
+  margin: 14px 0;
+  animation: msg-enter .35s ease both;
+}
+
+.msg-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  /* 头像圆角：与联系人列表的 .contact-avatar 保持一致。 */
+  border-radius: var(--radius-avatar);
+  background: var(--surface);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.msg-avatar img {
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  object-fit: contain;
+}
+
+/* Bot 头像铺满容器，照片与 SVG 共用无内边距的显示方式。 */
+.msg-avatar.bot-avatar {
+  padding: 0;
+  border: 0;
+}
+
+.msg-avatar.bot-avatar img {
+  display: block;
+  padding: 0;
+  object-fit: cover;
+}
+
+/* Agent（Orbby）头像：与联系人列表共用背景色。 */
+.msg-avatar.agent-avatar {
+  background: var(--agent-avatar-bg);
+}
+
+/* 用户头像：照片铺满方形框、不留内边空白；圆角由容器裁切 */
+.msg-avatar .user-avatar-photo {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.msg-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 20px;
+  margin: 0 0 5px;
+  font-size: 11px;
+}
+
+.msg-meta b {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.msg-meta time {
+  color: var(--agent-faint);
+  font: 8px var(--font-code);
+}
+
+.msg-tag {
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-align: center;
+}
+
+.msg-body, .msg-bubble {
+  max-width: 1000px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.msg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.msg-chips span {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--agent-raised);
+  color: var(--agent-muted);
+  font-size: 9px;
+}
+
+/* 用户消息：右侧头像 + 右对齐元信息行 + 气泡 */
+.msg-user {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.msg-user .msg-meta {
+  justify-content: flex-end;
+}
+
+.msg-bubble {
+  display: inline-block;
+  padding: 8px 13px;
+  border: 1px solid var(--user-message-bg);
+  border-radius: 12px 4px 12px 12px;
+  background: var(--user-message-bg);
+  color: var(--user-message-ink);
+  text-align: left;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@keyframes msg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 720px) {
+  .msg-avatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .msg-tag {
+    display: none;
+  }
+
+  .msg-body, .msg-bubble {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg {
+    animation-duration: .001s;
+  }
+}

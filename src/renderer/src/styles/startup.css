@@ -1,0 +1,55 @@
+/* 首帧启动层，动画节奏与设计稿一致。 */
+html, body, #app { width: 100%; height: 100%; margin: 0; }
+body { background: var(--agent-ground); font-family: var(--font-ui); }
+.startup-screen { display: grid; position: fixed; inset: 0; z-index: 10; place-items: center; overflow: hidden; background: var(--startup-bg); color: var(--agent-ink); }
+.startup-screen--preview { z-index: 1100; }
+.startup-content { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.startup-mark { position: relative; display: grid; place-items: center; width: 92px; height: 92px; }
+.startup-logo { display: block; width: 72px; height: 72px; object-fit: contain; }
+.startup-bars, .startup-tiles, .startup-caret, .startup-track { display: none; }
+.startup-screen[data-animation='pulse'] .startup-bars { position: absolute; left: 15px; right: 15px; bottom: 1px; display: flex; align-items: center; justify-content: center; gap: 4px; height: 15px; }
+.startup-bars i { width: 3px; height: 5px; border-radius: var(--radius-tag); background: var(--startup-cyan); }
+.startup-screen[data-animation='pulse'] .startup-logo { animation: startup-pulse-logo 700ms cubic-bezier(.2,.75,.3,1) infinite alternate; }
+.startup-screen[data-animation='pulse'] .startup-bars i { animation: startup-pulse-bar 700ms ease-in-out infinite alternate; }
+.startup-bars i:nth-child(2), .startup-bars i:nth-child(6) { animation-delay: 100ms !important; }
+.startup-bars i:nth-child(3), .startup-bars i:nth-child(5) { animation-delay: 200ms !important; }
+.startup-bars i:nth-child(4) { animation-delay: 300ms !important; }
+.startup-screen[data-animation='tiles'] .startup-logo { display: none; }
+.startup-screen[data-animation='tiles'] .startup-tiles { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); gap: 2px; transform: rotate(-8deg); }
+.startup-tiles i { width: 22px; height: 22px; background-image: url('../../../../assets/logo.png'); background-size: 300% 300%; background-repeat: no-repeat; opacity: .18; transform: translateY(8px) scale(.84); }
+.startup-tiles i:nth-child(1) { background-position: 0 0; }.startup-tiles i:nth-child(2) { background-position: 50% 0; }.startup-tiles i:nth-child(3) { background-position: 100% 0; }
+.startup-tiles i:nth-child(4) { background-position: 0 50%; }.startup-tiles i:nth-child(5) { background-position: 50% 50%; }.startup-tiles i:nth-child(6) { background-position: 100% 50%; }
+.startup-tiles i:nth-child(7) { background-position: 0 100%; }.startup-tiles i:nth-child(8) { background-position: 50% 100%; }.startup-tiles i:nth-child(9) { background-position: 100% 100%; }
+.startup-screen[data-animation='tiles'] .startup-tiles i { animation: startup-tile-arrive 950ms cubic-bezier(.2,.75,.3,1) infinite alternate; }
+.startup-tiles i:nth-child(2), .startup-tiles i:nth-child(4), .startup-tiles i:nth-child(6), .startup-tiles i:nth-child(8) { animation-delay: 100ms !important; }
+.startup-tiles i:nth-child(3), .startup-tiles i:nth-child(7) { animation-delay: 200ms !important; }.startup-tiles i:nth-child(5) { animation-delay: 300ms !important; }
+.startup-screen[data-animation='type'] .startup-mark { width: 118px; }
+.startup-screen[data-animation='type'] .startup-logo { width: 90px; height: 68px; animation: startup-type-reveal 1.65s steps(12, end) infinite; }
+.startup-screen[data-animation='type'] .startup-caret { display: block; position: absolute; top: 12px; bottom: 12px; left: 12px; width: 2px; background: var(--agent-signal); animation: startup-type-caret 1.65s steps(12, end) infinite; }
+.startup-screen[data-animation='progress'] .startup-mark { width: min(210px, 78vw); grid-template-rows: 62px 4px; row-gap: 10px; }
+.startup-screen[data-animation='progress'] .startup-logo { width: 58px; height: 58px; animation: startup-progress-logo .5s ease-out forwards; }
+.startup-screen[data-animation='progress'] .startup-track { display: block; width: 100%; height: 3px; overflow: hidden; border-radius: var(--radius-tag); background: var(--agent-rule); }
+.startup-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--startup-progress-gradient); }
+.startup-screen[data-animation='progress'] .startup-track i { animation: startup-load-forward .8s linear forwards; }
+.startup-screen--leaving[data-animation='pulse'] { animation: startup-reveal-rise 600ms cubic-bezier(.2,.7,.2,1) forwards; }
+.startup-screen--leaving[data-animation='tiles'] { animation: startup-reveal-zoom 650ms ease-in forwards; }
+.startup-screen--leaving[data-animation='type'] { animation: startup-reveal-soft 600ms ease-in forwards; }
+.startup-page-rise { animation: startup-page-rise 600ms ease-out both; }
+.startup-screen--leaving[data-animation='progress'] { animation: startup-reveal-wipe 600ms ease-in-out forwards; }
+@keyframes startup-pulse-logo { to { transform: translateY(-5px) scale(1.06); } }
+@keyframes startup-pulse-bar { to { height: 14px; opacity: .45; } }
+@keyframes startup-tile-arrive { to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes startup-type-reveal { 0%, 8% { clip-path: inset(0 100% 0 0); } 68%, 88% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
+@keyframes startup-type-caret { 0%, 8% { left: 12px; opacity: 1; } 68%, 88% { left: calc(100% - 16px); opacity: 1; } 100% { left: 12px; opacity: 0; } }
+@keyframes startup-load-forward { to { width: 100%; } }
+@keyframes startup-progress-logo { 0% { opacity: .62; transform: scale(.92); } 75%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes startup-reveal-soft { to { opacity: 0; } }
+@keyframes startup-reveal-rise { to { opacity: 0; transform: translateY(-28px); } }
+@keyframes startup-reveal-zoom { to { opacity: 0; transform: scale(1.08); } }
+@keyframes startup-reveal-wipe { to { clip-path: inset(0 0 100% 0); } }
+@keyframes startup-page-rise { from { transform: translateY(12px); opacity: .5; } to { transform: translateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .startup-screen *, .startup-screen--leaving { animation: none !important; }
+  .startup-screen[data-animation='progress'] .startup-track i { width: 100%; }
+  .startup-screen[data-animation='type'] .startup-logo { clip-path: none; }
+}

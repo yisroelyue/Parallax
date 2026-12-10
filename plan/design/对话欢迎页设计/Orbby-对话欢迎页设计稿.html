@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbby · 对话欢迎页设计稿</title>
+<style>
+/* ============================================================
+   设计稿自带样式：token 拷贝自 src/renderer/src/styles/tokens.css
+   （暗色默认 + 亮色覆盖），窗口 mock 复刻 MenuApp 的真实结构
+   （顶栏 / 左栏 / 左区 / 右区 / 右栏 / 底栏），三个方案均可直接交互：
+   点 Bot 名片 = 交给该 Bot（出 bot-target 胶囊），点建议 = 填入输入框。
+   ============================================================ */
+:root {
+  --font-ui: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --font-code: 'Microsoft YaHei', 'Cascadia Mono', Consolas, monospace;
+
+  /* Agent 主窗口（menu）— 暗色 */
+  --agent-ground: #17181a;
+  --agent-frame-bg: #26282c;
+  --agent-bg: #191a1c;
+  --agent-surface: #212226;
+  --agent-raised: #202226;
+  --agent-line: #26282c;
+  --agent-rule: #2e3135;
+  --agent-ink: #eceef1;
+  --agent-body: #c6c9ce;
+  --agent-muted: #9a9da3;
+  --agent-quiet: #83868c;
+  --agent-faint: #676a70;
+  --agent-signal: #c6f277;
+  --agent-signal-text: #33450d;
+
+  --surface: #191a1c;
+  --raised: #27282a;
+  --line: #37383a;
+  --line-soft: #2b2c2e;
+  --ink: #f2f2f2;
+  --ink2: #a6a6a6;
+  --ink3: #787878;
+  --hover: #303133;
+  --info: #75a9e6;
+  --info-soft: rgba(117, 169, 230, 0.14);
+  --accent: #ffc145;
+  --danger: #e4705f;
+
+  --radius-control: 8px;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 34px -14px rgba(0, 0, 0, 0.7);
+
+  /* 设计稿页面本身 */
+  --page-bg: #101113;
+  --page-panel: #17181b;
+}
+:root[data-theme='light'] {
+  --agent-ground: #e9ece5;
+  --agent-frame-bg: #dcdfe5;
+  --agent-bg: #ffffff;
+  --agent-surface: #f0f1ef;
+  --agent-raised: #f0f1ef;
+  --agent-line: #e2e5de;
+  --agent-rule: #e7e9e3;
+  --agent-ink: #1d201c;
+  --agent-body: #3b403a;
+  --agent-muted: #6c726b;
+  --agent-quiet: #8b9089;
+  --agent-faint: #a6aba3;
+  --agent-signal: #c6f277;
+  --agent-signal-text: #4f6a17;
+
+  --surface: #fcfcfc;
+  --raised: #ffffff;
+  --line: #e3e3e3;
+  --line-soft: #ececec;
+  --ink: #202020;
+  --ink2: #626262;
+  --ink3: #434343;
+  --hover: #eaeaea;
+  --info: #3e7bc4;
+  --info-soft: #eaf1fa;
+  --accent: #ffc145;
+  --danger: #c0483c;
+
+  --shadow-pop: 0 1px 2px rgba(31, 42, 68, 0.06), 0 14px 30px -12px rgba(31, 42, 68, 0.2);
+
+  --page-bg: #d7dad4;
+  --page-panel: #eceee9;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page-bg);
+  color: var(--ink);
+  font: 14px/1.7 var(--font-ui);
+  transition: background .3s, color .3s;
+}
+button { font: inherit; cursor: pointer; }
+
+/* ---------- 页面框架 ---------- */
+.page-head {
+  display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 20px;
+  width: min(1200px, calc(100% - 48px)); margin: 0 auto; padding: 46px 0 26px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.eyebrow { margin: 0 0 10px; color: var(--agent-signal-text); background: var(--agent-signal); display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+:root[data-theme='dark'] .eyebrow { color: #26320f; }
+.page-head h1 { margin: 0; font-size: clamp(26px, 3.2vw, 40px); font-weight: 600; letter-spacing: -.05em; line-height: 1.15; }
+.page-head .lede { max-width: 62ch; margin: 14px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.85; }
+.head-controls { display: flex; flex-direction: column; gap: 10px; }
+.seg { display: inline-flex; padding: 3px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--page-panel); }
+.seg button { padding: 6px 14px; border: 0; border-radius: 6px; background: transparent; color: var(--ink2); font-size: 12px; white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button.is-on { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+
+.page { width: min(1200px, calc(100% - 48px)); margin: 0 auto; padding: 10px 0 72px; }
+
+/* ---------- 方案卡 ---------- */
+.concept { margin-top: 34px; padding: 26px 26px 24px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--page-panel); }
+.concept-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.concept-head .number { color: var(--agent-signal-text); background: var(--agent-signal); padding: 2px 8px; border-radius: 4px; font-family: var(--font-code); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+:root[data-theme='dark'] .concept-head .number { color: #26320f; }
+.concept-head h2 { margin: 0; font-size: clamp(19px, 2.2vw, 26px); font-weight: 600; letter-spacing: -.04em; }
+.concept-head .pick { padding: 3px 9px; border-radius: 999px; background: var(--agent-signal); color: var(--agent-signal-text); font-size: 11px; font-weight: 700; }
+:root[data-theme='dark'] .concept-head .pick { color: #26320f; }
+.concept-head .state { margin-left: auto; padding: 4px 9px; border: 1px solid var(--line-soft); border-radius: 4px; color: var(--ink2); font-size: 11px; }
+.concept > .desc { max-width: 74ch; margin: 10px 0 0; color: var(--ink2); font-size: 13px; line-height: 1.85; }
+.detail { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 20px; }
+.detail span { padding: 5px 9px; border: 1px solid var(--line-soft); border-radius: 5px; color: var(--ink2); font-size: 11px; }
+
+/* ---------- 窗口 mock：复刻 MenuApp 六布局 ---------- */
+.mock-wrap { overflow-x: auto; padding: 4px 2px 8px; }
+.mock {
+  min-width: 660px; border: 1px solid var(--agent-line); border-radius: 11px;
+  background: var(--agent-ground); overflow: hidden;
+  box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .5);
+}
+.mock-top { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 11px; background: var(--agent-frame-bg); color: var(--agent-quiet); font-size: 9.5px; }
+.mock-top b { color: var(--agent-body); font-size: 11px; font-weight: 600; }
+.mock-top .dots { letter-spacing: .24em; }
+.mock-body { display: grid; grid-template-columns: 34px 1fr 24px; gap: 7px; height: 470px; padding: 0 7px; }
+.mock-bottom { height: 5px; margin: 0 7px 7px; border-radius: 3px; background: var(--agent-frame-bg); }
+
+/* 左栏 / 右栏 */
+.mock-rail { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 10px 0; }
+.rail-mark { width: 15px; height: 15px; border: 2px solid var(--agent-signal); border-radius: 5px 5px 2px 5px; transform: rotate(-15deg); }
+.rail-dot { width: 11px; height: 11px; border-radius: 3px; background: color-mix(in srgb, var(--agent-quiet) 38%, transparent); }
+.rail-dot.active { background: var(--agent-signal); opacity: .85; }
+.mock-side { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 10px 0; }
+
+/* 内容卡：左区 + 右区 */
+.mock-card { display: grid; grid-template-columns: 23% 1fr; min-width: 0; margin: 7px 0; border-radius: 8px; background: var(--agent-bg); overflow: hidden; }
+.mock-side-col { padding: 12px 9px; border-right: 1px solid var(--agent-rule); background: var(--agent-surface); }
+.side-label { color: var(--agent-muted); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; }
+.side-block + .side-block { margin-top: 14px; }
+.side-line { height: 6px; margin-top: 9px; border-radius: 2px; background: color-mix(in srgb, var(--agent-quiet) 26%, transparent); }
+.side-line.short { width: 64%; }
+.side-line.mid { width: 82%; }
+/* 左区 Bot 面板：真实数据行 */
+.side-bot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.side-bot .avatar { width: 16px; height: 16px; }
+.side-bot .name { flex: 1; min-width: 0; overflow: hidden; color: var(--agent-body); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.side-bot .tag { padding: 1px 5px; border-radius: 4px; background: var(--info-soft); color: var(--info); font-size: 9px; font-style: normal; }
+
+/* 右区：视图区 + 输入坞 */
+.mock-main { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 18px 26px 20px; }
+.mock-main.is-shift { transform: translateY(-14px); }
+
+/* 欢迎内容通用 */
+.welcome { display: grid; justify-items: center; gap: 0; text-align: center; }
+.welcome-title { display: flex; align-items: center; gap: 11px; margin: 0; color: var(--agent-ink); font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
+.welcome-title img { width: 30px; height: 30px; flex: none; }
+.welcome-sub { margin: 8px 0 0; color: var(--agent-muted); font-size: 12.5px; }
+/* 归档场景胶囊 */
+.archived-pill { display: none; align-items: center; gap: 7px; margin-bottom: 16px; padding: 5px 13px; border: 1px solid var(--agent-rule); border-radius: 999px; background: var(--agent-surface); color: var(--agent-muted); font-size: 11px; }
+body[data-scene='archived'] .archived-pill { display: inline-flex; }
+.archived-pill svg { flex: none; color: var(--agent-quiet); }
+.archived-pill b { color: var(--agent-body); font-weight: 600; }
+
+/* 头像底色（avatarBg 垫底，同产品规则）；
+   必须块级：inline 的 span 宽高不生效，垫底色区域会错乱 */
+.avatar { display: block; box-sizing: border-box; border-radius: 50%; overflow: hidden; }
+.avatar svg, .avatar img { display: block; width: 100%; height: 100%; }
+.bg-lingo { background: #3B6FE0; } .bg-forge { background: #5c9a4e; } .bg-draft { background: #5daff8; }
+
+/* ---------- 方案一：名片台 ---------- */
+.bot-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.bot-card { width: 168px; padding: 13px 13px 11px; border: 1px solid var(--agent-rule); border-radius: 10px; background: var(--agent-surface); color: var(--agent-ink); text-align: left; transition: transform .18s var(--ease-standard), border-color .18s, box-shadow .18s; }
+.bot-card:hover, .bot-card:focus-visible { transform: translateY(-3px); border-color: color-mix(in srgb, var(--agent-signal) 60%, var(--agent-rule)); box-shadow: var(--shadow-pop); }
+.bot-card.is-on { border-color: var(--agent-signal); box-shadow: 0 0 0 1px var(--agent-signal); }
+.bot-card .card-top { display: flex; align-items: center; gap: 9px; }
+.bot-card .avatar { width: 34px; height: 34px; padding: 3px; flex: none; }
+.bot-card .avatar svg { display: block; width: 100%; height: 100%; }
+.bot-card .card-name { font-size: 13px; font-weight: 600; }
+.bot-card .card-tag { margin-top: 1px; display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--info-soft); color: var(--info); font-size: 10px; }
+.bot-card .card-desc { margin: 9px 0 0; color: var(--agent-muted); font-size: 11px; line-height: 1.6;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.welcome-tips { margin: 18px 0 0; color: var(--agent-faint); font-size: 11px; }
+.welcome-tips kbd { padding: 1px 5px; border: 1px solid var(--agent-rule); border-bottom-width: 2px; border-radius: 4px; background: var(--agent-surface); color: var(--agent-quiet); font-family: var(--font-code); font-size: 10px; }
+
+/* ---------- 方案二：开场建议 ---------- */
+.suggest-list { display: grid; justify-items: center; gap: 8px; margin-top: 18px; }
+.suggest { display: flex; align-items: center; gap: 10px; width: min(560px, 100%); padding: 10px 14px; border: 1px solid var(--agent-rule); border-radius: 10px; background: var(--agent-surface); color: var(--agent-body); text-align: left; font-size: 12.5px; transition: transform .18s var(--ease-standard), border-color .18s, box-shadow .18s; }
+.suggest:hover, .suggest:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--agent-signal) 60%, var(--agent-rule)); box-shadow: var(--shadow-pop); color: var(--agent-ink); }
+.suggest .avatar { width: 24px; height: 24px; padding: 2px; flex: none; }
+.suggest .who { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--info-soft); color: var(--info); font-size: 10px; }
+.suggest .who.self { background: color-mix(in srgb, var(--agent-signal) 22%, transparent); color: var(--agent-signal-text); }
+:root[data-theme='dark'] .suggest .who.self { color: var(--agent-signal); }
+.suggest .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest .go { flex: none; color: var(--agent-faint); font-size: 13px; transition: color .18s, transform .18s; }
+.suggest:hover .go { color: var(--agent-signal); transform: translateX(2px); }
+.suggest-hint { margin: 16px 0 0; color: var(--agent-faint); font-size: 11px; }
+
+/* ---------- 方案三：叠排头像 ---------- */
+/* 只露头像：一排排开，右边遮住左边头像宽的 30%（约 16px）；Bot 多时同排向右延伸。 */
+.stack { display: grid; justify-items: center; margin-top: 20px; }
+.stack-row { display: flex; padding: 0 6px; }
+.stack-bot { position: relative; width: 52px; height: 52px; padding: 3px; margin-left: -16px;
+  border: 0; border-radius: 50%; background: transparent;
+  transition: transform .18s var(--ease-standard); }
+.stack-bot:first-child { margin-left: 0; }
+/* 悬停/选中：浮到最上层并放大 */
+.stack-bot:hover, .stack-bot:focus-visible, .stack-bot.is-on { z-index: 5; transform: translateY(-3px) scale(1.14); }
+.stack-bot .avatar { width: 100%; height: 100%; }
+.stack-caption { min-height: 40px; margin: 16px 0 0; color: var(--agent-muted); font-size: 12px; line-height: 1.6; transition: color .2s; }
+.stack-caption b { color: var(--agent-ink); font-size: 13px; }
+.stack-caption.is-live { color: var(--agent-body); }
+
+/* ---------- 输入坞（三方案共用，复刻真实 composer） ---------- */
+.dock { width: min(600px, 100%); margin: 26px auto 0; }
+.bot-target { display: none; align-items: center; gap: 8px; margin-bottom: 8px; padding: 5px 8px 5px 6px; width: fit-content; border-radius: 8px; background: var(--agent-surface); border: 1px solid var(--agent-rule); color: var(--agent-muted); font-size: 11.5px; }
+.mock.has-target .bot-target { display: flex; }
+.bot-target .avatar { width: 20px; height: 20px; padding: 2px; flex: none; }
+.bot-target .avatar svg { display: block; width: 100%; height: 100%; }
+.bot-target b { color: var(--agent-ink); }
+.bot-target .tag { padding: 1px 6px; border-radius: 4px; background: var(--info-soft); color: var(--info); font-size: 10px; font-style: normal; }
+.bot-target-cancel { display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 5px; background: transparent; color: var(--agent-quiet); font-size: 12px; line-height: 1; }
+.bot-target-cancel:hover { background: var(--hover); color: var(--agent-ink); }
+.composer { display: flex; align-items: flex-end; gap: 9px; padding: 9px 9px 9px 14px; border: 1px solid var(--agent-rule); border-radius: 11px; background: var(--agent-surface);
+  transition: border-color .2s; }
+.composer:focus-within { border-color: color-mix(in srgb, var(--agent-signal) 55%, var(--agent-rule)); }
+.composer textarea { flex: 1; min-width: 0; height: 22px; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--agent-ink); font: 12.5px/1.7 var(--font-ui); }
+.composer textarea::placeholder { color: var(--agent-faint); }
+.composer .send { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border: 0; border-radius: 7px; background: var(--agent-signal); color: var(--agent-signal-text); font-size: 13px; font-weight: 700; }
+:root[data-theme='dark'] .composer .send { color: #26320f; }
+.composer .send:hover { filter: brightness(1.06); }
+
+/* ---------- 落地要点 ---------- */
+.notes { margin-top: 40px; padding: 24px 26px; border: 1px dashed var(--line-soft); border-radius: 16px; background: var(--page-panel); }
+.notes h3 { margin: 0 0 4px; font-size: 16px; }
+.notes ol { margin: 12px 0 0; padding-left: 20px; color: var(--ink2); font-size: 13px; line-height: 2; }
+.notes code { padding: 1px 6px; border-radius: 4px; background: var(--hover); color: var(--ink); font-family: var(--font-code); font-size: 12px; }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 880px) {
+  .mock-card { grid-template-columns: 1fr; }
+  .mock-side-col { display: none; }
+  .mock-body { grid-template-columns: 30px 1fr 22px; gap: 5px; }
+}
+@media (max-width: 560px) {
+  .page, .page-head { width: calc(100% - 28px); }
+  .concept { padding: 16px 14px; }
+  .mock-main { padding: 14px 14px 16px; }
+}
+</style>
+</head>
+<body data-scene="fresh">
+
+<!-- 头与控制 -->
+<header class="page-head">
+  <div>
+    <p class="eyebrow">ORBBY / EMPTY CONVERSATION STUDY</p>
+    <h1>空对话的三种开场</h1>
+    <p class="lede">无对话或归档清空后，右区视图只有一行问候。这份稿子把 Bot 亮成入口：三个方案都可直接交互——点 Bot 等于「交给它」，点建议等于填入输入框；切换右上角场景可预览「归档后」的差别。</p>
+  </div>
+  <div class="head-controls">
+    <div class="seg" id="scene-seg" role="group" aria-label="场景切换">
+      <button type="button" class="is-on" data-scene="fresh">全新对话</button>
+      <button type="button" data-scene="archived">归档后</button>
+    </div>
+    <div class="seg" id="theme-seg" role="group" aria-label="主题切换">
+      <button type="button" class="is-on" data-theme="dark">深色</button>
+      <button type="button" data-theme="light">浅色</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+
+  <!-- ============ 方案一：名片台 ============ -->
+  <section class="concept">
+    <div class="concept-head">
+      <span class="number">01 / 03</span>
+      <h2>名片台 · 一排 Bot 各自介绍</h2>
+      <span class="pick">推荐</span>
+      <span class="state">可交互</span>
+    </div>
+    <p class="desc">保留现有问候「有什么要做的？」，下方平铺 Bot 名片：头像、名字、功能标签与一句话职责，信息完整、扫一眼就能选。点击名片即选中该 Bot，输入坞上方出现「交给 ×××」胶囊，与左区 Bot 面板的交互完全同构。实现成本最低，Bot 多于四个时自动换行。</p>
+    <div class="detail">
+      <span>数据 / BotCard 列表</span><span>点击 / 交给该 Bot</span><span>5+ / 自动换行</span><span>无 Bot / 整块隐藏</span>
+    </div>
+    <div class="mock-wrap">
+      <div class="mock">
+        <div class="mock-top"><b>Orbby</b><span class="dots">— □ ×</span></div>
+        <div class="mock-body">
+          <nav class="mock-rail"><i class="rail-mark"></i><i class="rail-dot active"></i><i class="rail-dot"></i><i class="rail-dot"></i><i class="rail-dot"></i></nav>
+          <div class="mock-card">
+            <aside class="mock-side-col">
+              <div class="side-block"><span class="side-label">待办</span><div class="side-line mid"></div><div class="side-line short"></div></div>
+              <div class="side-block"><span class="side-label">成品</span><div class="side-line"></div><div class="side-line short"></div></div>
+              <div class="side-block">
+                <span class="side-label">Bot</span>
+                <div class="side-bot"><span class="avatar bg-lingo"><svg><use href="#bot-lingo"/></svg></span><span class="name">Lingo</span><em class="tag">翻译</em></div>
+                <div class="side-bot"><span class="avatar bg-forge"><svg><use href="#bot-forge"/></svg></span><span class="name">Forge</span><em class="tag">创建 Bot</em></div>
+                <div class="side-bot"><span class="avatar bg-draft"><svg><use href="#bot-draft"/></svg></span><span class="name">Draft</span><em class="tag">设计稿</em></div>
+              </div>
+            </aside>
+            <div class="mock-main">
+              <div class="welcome">
+                <span class="archived-pill"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h16v12H4zM4 8l2-4h12l2 4M10 12h4"/></svg><span>上文已归档 <b>· 12 个回合</b>，继续输入可回到旧话题</span></span>
+                <h1 class="welcome-title"><img src="./logo.png" alt=""/>有什么要做的？</h1>
+                <p class="welcome-sub">直接输入任务，或交给一位 Bot 分头处理</p>
+                <div class="bot-grid">
+                  <button type="button" class="bot-card" data-assign="lingo" data-name="Lingo" data-tag="翻译" data-avatar="bot-lingo" data-bg="bg-lingo">
+                    <span class="card-top"><span class="avatar bg-lingo"><svg><use href="#bot-lingo"/></svg></span><span><span class="card-name">Lingo</span><br/><span class="card-tag">翻译</span></span></span>
+                    <p class="card-desc">翻译文本，列出原文、译文、语言与主要歧义解释</p>
+                  </button>
+                  <button type="button" class="bot-card" data-assign="forge" data-name="Forge" data-tag="创建 Bot" data-avatar="bot-forge" data-bg="bg-forge">
+                    <span class="card-top"><span class="avatar bg-forge"><svg><use href="#bot-forge"/></svg></span><span><span class="card-name">Forge</span><br/><span class="card-tag">创建 Bot</span></span></span>
+                    <p class="card-desc">按需求创建用户 Bot：身份、规范、头像与自有工具</p>
+                  </button>
+                  <button type="button" class="bot-card" data-assign="draft" data-name="Draft" data-tag="设计稿" data-avatar="bot-draft" data-bg="bg-draft">
+                    <span class="card-top"><span class="avatar bg-draft"><svg><use href="#bot-draft"/></svg></span><span><span class="card-name">Draft</span><br/><span class="card-tag">设计稿</span></span></span>
+                    <p class="card-desc">生成可在浏览器直接预览的单文件 HTML 设计稿</p>
+                  </button>
+                </div>
+                <p class="welcome-tips">输入 <kbd>@</kbd> 唤出全部 Bot · <kbd>/</kbd> 查看命令</p>
+              </div>
+              <div class="dock">
+                <div class="bot-target" aria-live="polite">
+                  <span class="avatar"><svg><use href="#bot-lingo"/></svg></span>
+                  <span>交给</span><b class="t-name">Lingo</b><em class="tag t-tag">翻译</em>
+                  <button type="button" class="bot-target-cancel" aria-label="取消交给">×</button>
+                </div>
+                <div class="composer">
+                  <textarea rows="1" placeholder="有什么想做的，直接说…" aria-label="输入任务"></textarea>
+                  <button type="button" class="send" aria-label="发送">↑</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mock-side"><i class="rail-dot"></i><i class="rail-dot"></i><i class="rail-dot"></i></nav>
+        </div>
+        <div class="mock-bottom"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 方案二：开场建议 ============ -->
+  <section class="concept">
+    <div class="concept-head">
+      <span class="number">02 / 03</span>
+      <h2>开场建议 · 照着说就行</h2>
+      <span class="state">可交互</span>
+    </div>
+    <p class="desc">把「第一句话」替用户想好：四条开场建议按「主 Agent 一条 + 每个 Bot 一条」生成，点击直接填入输入框——Bot 建议会自动带 <code>@</code> 前缀，与真实消息形态一致，用户改几个字就能发。引导性最强，适合新用户；建议文案可先内置，后续换成「最近使用 + 归档话题」动态生成。</p>
+    <div class="detail">
+      <span>建议 / 4 条起步</span><span>点击 / 填入输入框</span><span>Bot 建议 / 带 @ 前缀</span><span>文案 / 可动态化</span>
+    </div>
+    <div class="mock-wrap">
+      <div class="mock">
+        <div class="mock-top"><b>Orbby</b><span class="dots">— □ ×</span></div>
+        <div class="mock-body">
+          <nav class="mock-rail"><i class="rail-mark"></i><i class="rail-dot active"></i><i class="rail-dot"></i><i class="rail-dot"></i><i class="rail-dot"></i></nav>
+          <div class="mock-card">
+            <aside class="mock-side-col">
+              <div class="side-block"><span class="side-label">待办</span><div class="side-line mid"></div><div class="side-line short"></div></div>
+              <div class="side-block"><span class="side-label">成品</span><div class="side-line"></div><div class="side-line short"></div></div>
+              <div class="side-block">
+                <span class="side-label">Bot</span>
+                <div class="side-bot"><span class="avatar bg-lingo"><svg><use href="#bot-lingo"/></svg></span><span class="name">Lingo</span><em class="tag">翻译</em></div>
+                <div class="side-bot"><span class="avatar bg-forge"><svg><use href="#bot-forge"/></svg></span><span class="name">Forge</span><em class="tag">创建 Bot</em></div>
+                <div class="side-bot"><span class="avatar bg-draft"><svg><use href="#bot-draft"/></svg></span><span class="name">Draft</span><em class="tag">设计稿</em></div>
+              </div>
+            </aside>
+            <div class="mock-main">
+              <div class="welcome">
+                <span class="archived-pill"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h16v12H4zM4 8l2-4h12l2 4M10 12h4"/></svg><span>上文已归档 <b>· 12 个回合</b>，继续输入可回到旧话题</span></span>
+                <h1 class="welcome-title"><img src="./logo.png" alt=""/>从这里开始</h1>
+                <p class="welcome-sub">一句任务，Orbby 和 Bot 帮你收尾</p>
+                <div class="suggest-list">
+                  <button type="button" class="suggest" data-fill="帮我把下载文件夹里的截图按日期整理到子文件夹">
+                    <span class="avatar"><img src="./logo.png" alt=""/></span><span class="who self">Orbby</span>
+                    <span class="text">帮我把下载文件夹里的截图按日期整理到子文件夹</span><span class="go">→</span>
+                  </button>
+                  <button type="button" class="suggest" data-fill="@Lingo 把这段话翻译成英文，给出两种常用译法">
+                    <span class="avatar bg-lingo"><svg><use href="#bot-lingo"/></svg></span><span class="who">Lingo</span>
+                    <span class="text">把这段话翻译成英文，给出两种常用译法</span><span class="go">→</span>
+                  </button>
+                  <button type="button" class="suggest" data-fill="@Draft 给一版深色风格的个人主页设计稿">
+                    <span class="avatar bg-draft"><svg><use href="#bot-draft"/></svg></span><span class="who">Draft</span>
+                    <span class="text">给一版深色风格的个人主页设计稿</span><span class="go">→</span>
+                  </button>
+                  <button type="button" class="suggest" data-fill="@Forge 创建一个每天提醒我喝水并做记录的 Bot">
+                    <span class="avatar bg-forge"><svg><use href="#bot-forge"/></svg></span><span class="who">Forge</span>
+                    <span class="text">创建一个每天提醒我喝水并做记录的 Bot</span><span class="go">→</span>
+                  </button>
+                </div>
+                <p class="suggest-hint">输入 <span style="font-family:var(--font-code)">@</span> 唤出全部 Bot</p>
+              </div>
+              <div class="dock">
+                <div class="bot-target" aria-live="polite">
+                  <span class="avatar"><svg><use href="#bot-lingo"/></svg></span>
+                  <span>交给</span><b class="t-name">Lingo</b><em class="tag t-tag">翻译</em>
+                  <button type="button" class="bot-target-cancel" aria-label="取消交给">×</button>
+                </div>
+                <div class="composer">
+                  <textarea rows="1" placeholder="有什么想做的，直接说…" aria-label="输入任务"></textarea>
+                  <button type="button" class="send" aria-label="发送">↑</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mock-side"><i class="rail-dot"></i><i class="rail-dot"></i><i class="rail-dot"></i></nav>
+        </div>
+        <div class="mock-bottom"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 方案三：环轨 ============ -->
+  <section class="concept">
+    <div class="concept-head">
+      <span class="number">03 / 03</span>
+      <h2>叠排 · 一列轻快的头像</h2>
+      <span class="state">可交互</span>
+    </div>
+    <p class="desc">只露头像：Bot 一排排开，右边的头像遮住左边的 30%，干净利落；Bot 多时同排向右延伸。悬停时头像浮到最上层并放大，下方文字切换为该 Bot 的名字与职责，点击即「交给」。</p>
+    <div class="detail">
+      <span>一排 / 右遮左 30%</span><span>悬停 / 显示职责</span><span>点击 / 交给该 Bot</span><span>数据 / BotCard 列表</span>
+    </div>
+    <div class="mock-wrap">
+      <div class="mock">
+        <div class="mock-top"><b>Orbby</b><span class="dots">— □ ×</span></div>
+        <div class="mock-body">
+          <nav class="mock-rail"><i class="rail-mark"></i><i class="rail-dot active"></i><i class="rail-dot"></i><i class="rail-dot"></i><i class="rail-dot"></i></nav>
+          <div class="mock-card">
+            <aside class="mock-side-col">
+              <div class="side-block"><span class="side-label">待办</span><div class="side-line mid"></div><div class="side-line short"></div></div>
+              <div class="side-block"><span class="side-label">成品</span><div class="side-line"></div><div class="side-line short"></div></div>
+              <div class="side-block">
+                <span class="side-label">Bot</span>
+                <div class="side-bot"><span class="avatar bg-lingo"><svg><use href="#bot-lingo"/></svg></span><span class="name">Lingo</span><em class="tag">翻译</em></div>
+                <div class="side-bot"><span class="avatar bg-forge"><svg><use href="#bot-forge"/></svg></span><span class="name">Forge</span><em class="tag">创建 Bot</em></div>
+                <div class="side-bot"><span class="avatar bg-draft"><svg><use href="#bot-draft"/></svg></span><span class="name">Draft</span><em class="tag">设计稿</em></div>
+              </div>
+            </aside>
+            <div class="mock-main">
+              <div class="welcome">
+                <span class="archived-pill"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h16v12H4zM4 8l2-4h12l2 4M10 12h4"/></svg><span>上文已归档 <b>· 12 个回合</b>，继续输入可回到旧话题</span></span>
+                <h1 class="welcome-title"><img src="./logo.png" alt=""/>有什么要做的？</h1>
+                <div class="stack" aria-label="Bot 头像叠排">
+                  <div class="stack-row">
+                    <button type="button" class="stack-bot" data-assign="lingo" data-name="Lingo" data-tag="翻译" data-avatar="bot-lingo" data-bg="bg-lingo" data-desc="翻译文本，列出原文、译文与主要歧义解释"><span class="avatar bg-lingo"><svg><use href="#bot-lingo"/></svg></span></button>
+                    <button type="button" class="stack-bot" data-assign="forge" data-name="Forge" data-tag="创建 Bot" data-avatar="bot-forge" data-bg="bg-forge" data-desc="按需求创建用户 Bot：身份、规范与自有工具"><span class="avatar bg-forge"><svg><use href="#bot-forge"/></svg></span></button>
+                    <button type="button" class="stack-bot" data-assign="draft" data-name="Draft" data-tag="设计稿" data-avatar="bot-draft" data-bg="bg-draft" data-desc="生成可在浏览器直接预览的单文件 HTML 设计稿"><span class="avatar bg-draft"><svg><use href="#bot-draft"/></svg></span></button>
+                  </div>
+                </div>
+                <p class="stack-caption" aria-live="polite">输入 <b>@</b> 唤出全部 Bot，或直接开始任务</p>
+              </div>
+              <div class="dock">
+                <div class="bot-target" aria-live="polite">
+                  <span class="avatar"><svg><use href="#bot-lingo"/></svg></span>
+                  <span>交给</span><b class="t-name">Lingo</b><em class="tag t-tag">翻译</em>
+                  <button type="button" class="bot-target-cancel" aria-label="取消交给">×</button>
+                </div>
+                <div class="composer">
+                  <textarea rows="1" placeholder="有什么想做的，直接说…" aria-label="输入任务"></textarea>
+                  <button type="button" class="send" aria-label="发送">↑</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mock-side"><i class="rail-dot"></i><i class="rail-dot"></i><i class="rail-dot"></i></nav>
+        </div>
+        <div class="mock-bottom"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 落地要点 ============ -->
+  <section class="notes">
+    <h3>落地要点（三案通用）</h3>
+    <ol>
+      <li>数据：欢迎页 Bot 直接复用 <code>BotCard[]</code>（与左区 Bot 面板、@ 面板同一份列表），头像用 avatarBg 垫底，规则同产品。</li>
+      <li>行为：点 Bot 名片 = 现有 <code>chooseBot(id)</code>，输入坞出现「交给 ×××」胶囊（复用 <code>bot-target</code> 组件与取消逻辑），链路零新增。</li>
+      <li>建议填充（方案二）：把文案写入 <code>message</code> 草稿即可；Bot 建议带 <code>@名字</code> 前缀，走既有 @ 语法，无新协议。</li>
+      <li>场景：渲染条件就是现有 <code>!chatMode</code> 分支；「归档后」只在欢迎内容顶部多一条归档胶囊（读归档索引最新一段的回合数），其余一致。</li>
+      <li>兜底：无 Bot 时名片区整块隐藏，只留问候与提示；建议条不依赖 Bot，可始终保留主 Agent 一条。</li>
+      <li>动效克制：入场一次轻浮入（约 200ms）即可，避免与启动动画叠加抢戏；环轨呼吸动画幅度保持当前稿的量级。</li>
+    </ol>
+  </section>
+</main>
+
+<!-- Bot 头像 symbol：图形拷贝自 agent-runtime/bots/<id>/avatar.svg，底色由 bg-* 类垫 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bot-lingo" viewBox="0 0 48 48"><circle cx="24" cy="24" r="24" fill="#3B6FE0"/><path d="M12.5 19.5H29.5M23.5 13.5 29.5 19.5 23.5 25.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M35.5 29.5H18.5M24.5 23.5 18.5 29.5 24.5 35.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="bot-forge" viewBox="0 0 1024 1024"><path d="M791.88 245.53l-120.46-38.15a157.972 157.972 0 0 0-95.44 0l-130.71 41.4a147.331 147.331 0 0 1-88.93 0l-93.21-29.52c-42.2-13.36-85.22 18.14-85.22 62.4v432.52c0 28.54 18.49 53.79 45.69 62.4l132.73 42.04c28.94 9.16 59.99 9.16 88.93 0l130.71-41.4c31.05-9.84 64.39-9.84 95.44 0l75.61 23.95c49.3 15.61 99.56-21.19 99.56-72.91V320.24c0-34.17-22.14-64.4-54.71-74.71z" fill="#333333"/><path d="M762.28 308.06l-127.73-38.51a41.018 41.018 0 0 0-24.78 0.35l-171.21 56.88a112.542 112.542 0 0 1-68.32 0.83l-23.71-7.24c-26.37-8.06-53.02 11.67-53.02 39.24v334.23c0 18.04 11.79 33.97 29.04 39.24l55.92 17.08a85.426 85.426 0 0 0 51.91-0.63l148.2-49.23c28.32-9.41 58.86-9.83 87.43-1.22l90.27 27.22c12.51 3.77 25.11-5.59 25.11-18.66V333.8c0-11.86-7.77-22.31-19.12-25.74z" fill="#FFFFFF"/><path d="M623.22 635.52c-19.33 0-35-15.67-35-35V376.61c0-19.33 15.67-35 35-35s35 15.67 35 35v223.91c0 19.33-15.67 35-35 35z" fill="#2888E8"/></symbol>
+  <symbol id="bot-draft" viewBox="0 0 1024 1024"><path d="M117 190m119.05 0l554.9 0q119.05 0 119.05 119.05l0 404.9q0 119.05-119.05 119.05l-554.9 0q-119.05 0-119.05-119.05l0-404.9q0-119.05 119.05-119.05Z" fill="#333333"/><path d="M255.58 276.22H774.9c29.33 0 53.1 23.78 53.1 53.1v315.92c0 45.86-55.44 68.84-87.89 36.43l-76.79-76.7c-18.54-18.52-48.03-20.16-68.51-3.82L489.12 685.5c-17.25 13.77-41.36 15.01-59.93 3.09l-46.97-30.14c-19.37-12.43-44.63-10.5-61.88 4.73l-34.18 30.16c-33.36 29.44-85.84 5.57-85.57-38.92l1.89-325.37c0.16-29.22 23.89-52.82 53.1-52.82z" fill="#FFFFFF"/><path d="M357 428m-81 0a81 81 0 1 0 162 0 81 81 0 1 0-162 0Z" fill="#2888E8"/></symbol>
+</svg>
+
+<script>
+// ---------- 主题 / 场景切换 ----------
+function bindSeg(id, attr, target) {
+  const seg = document.getElementById(id);
+  seg.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-' + attr + ']');
+    if (!btn) return;
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('is-on', b === btn));
+    const root = target || document.documentElement;
+    if (attr === 'theme') root.dataset.theme = btn.dataset.theme;
+    else root.dataset[attr] = btn.dataset[attr];
+  });
+}
+bindSeg('theme-seg', 'theme');
+bindSeg('scene-seg', 'scene', document.body);
+
+// ---------- 每个 mock 窗口独立交互 ----------
+const DEFAULT_PLACEHOLDER = '有什么想做的，直接说…';
+document.querySelectorAll('.mock').forEach(win => {
+  const target = win.querySelector('.bot-target');
+  const input = win.querySelector('.composer textarea');
+  const tAvatar = target.querySelector('.avatar');
+  const tName = target.querySelector('.t-name');
+  const tTag = target.querySelector('.t-tag');
+
+  function assign(data) {
+    tAvatar.className = 'avatar ' + (data.bg || '');
+    tAvatar.innerHTML = '<svg><use href="#' + data.avatar + '"/></svg>';
+    tName.textContent = data.name;
+    tTag.textContent = data.tag;
+    win.classList.add('has-target');
+    input.placeholder = '已交给 ' + data.name + '（' + data.tag + '），输入任务内容…';
+    // 名片高亮同步（仅方案一 / 三内的同 id 名片）
+    win.querySelectorAll('[data-assign]').forEach(el =>
+      el.classList.toggle('is-on', el.dataset.assign === data.assign && el !== target));
+  }
+  function clearAssign() {
+    win.classList.remove('has-target');
+    input.placeholder = DEFAULT_PLACEHOLDER;
+    win.querySelectorAll('.is-on').forEach(el => el.classList.remove('is-on'));
+  }
+
+  win.addEventListener('click', event => {
+    const cancel = event.target.closest('.bot-target-cancel');
+    if (cancel) { clearAssign(); input.focus(); return; }
+    const card = event.target.closest('[data-assign]');
+    if (card) {
+      // 方案二的建议行：先填充输入框，再进入交给状态
+      if (card.dataset.fill) {
+        input.value = card.dataset.fill;
+        input.focus();
+      }
+      assign(card.dataset);
+      return;
+    }
+    const fill = event.target.closest('[data-fill]');
+    if (fill) { input.value = fill.dataset.fill; input.focus(); }
+  });
+});
+
+// ---------- 方案三：悬停切换介绍文案 ----------
+document.querySelectorAll('.stack').forEach(stack => {
+  const caption = stack.parentElement.querySelector('.stack-caption');
+  const fallback = caption.innerHTML;
+  stack.querySelectorAll('.stack-bot').forEach(bot => {
+    bot.addEventListener('mouseenter', () => {
+      caption.innerHTML = '<b>' + bot.dataset.name + ' · ' + bot.dataset.tag + '</b> — ' + bot.dataset.desc;
+      caption.classList.add('is-live');
+    });
+    bot.addEventListener('focus', () => {
+      caption.innerHTML = '<b>' + bot.dataset.name + ' · ' + bot.dataset.tag + '</b> — ' + bot.dataset.desc;
+      caption.classList.add('is-live');
+    });
+    bot.addEventListener('mouseleave', () => {
+      caption.innerHTML = fallback;
+      caption.classList.remove('is-live');
+    });
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbby · 对话进行中动画设计稿</title>
+<style>
+/* ============================================================
+   设计稿自带样式:token 拷贝自 src/renderer/src/styles/tokens.css
+   (暗色默认 + 亮色覆盖),组件复刻 MessageBubble / ToolSteps /
+   BotTaskCard 的真实结构与尺寸,保证方案在真实 UI 中的观感一致。
+   ============================================================ */
+:root {
+  --font-ui: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --font-code: 'Microsoft YaHei', 'Cascadia Mono', Consolas, monospace;
+
+  --agent-ground: #17181a;
+  --agent-frame-bg: #26282c;
+  --agent-bg: #191a1c;
+  --agent-surface: #212226;
+  --agent-raised: #202226;
+  --agent-line: #26282c;
+  --agent-rule: #2e3135;
+  --agent-ink: #eceef1;
+  --agent-body: #c6c9ce;
+  --agent-muted: #9a9da3;
+  --agent-quiet: #83868c;
+  --agent-faint: #676a70;
+  --agent-avatar-bg: #ffffff;
+  --agent-avatar-atlas: #7fa7cf;
+
+  --surface: #191a1c;
+  --raised: #27282a;
+  --line: #37383a;
+  --line-soft: #2b2c2e;
+  --ink: #f2f2f2;
+  --body-c: #cccccc;
+  --ink2: #a6a6a6;
+  --ink3: #787878;
+  --hover: #303133;
+  --user-message-bg: #2d2e30;
+
+  --accent: #ffc145;
+  --danger: #e4705f;
+  --danger-soft: rgba(228, 112, 95, 0.14);
+  --ok: #5cc98a;
+  --ok-soft: rgba(92, 201, 138, 0.13);
+  --info: #75a9e6;
+  --info-soft: rgba(117, 169, 230, 0.14);
+  --run: #f0a94b;
+  --done: #57c88a;
+  --term: #e4685c;
+
+  --radius-control: 8px;
+  --duration-fast: 0.16s;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --page-bg: #101113;
+  --page-panel: #17181b;
+}
+:root[data-theme='light'] {
+  --agent-ground: #e9ece5;
+  --agent-frame-bg: #dcdfe5;
+  --agent-bg: #ffffff;
+  --agent-surface: #ffffff;
+  --agent-raised: #f0f1ef;
+  --agent-line: #e2e5de;
+  --agent-rule: #e7e9e3;
+  --agent-ink: #1d201c;
+  --agent-body: #3b403a;
+  --agent-muted: #6c726b;
+  --agent-quiet: #8b9089;
+  --agent-faint: #a6aba3;
+  --agent-avatar-bg: #ffffff;
+
+  --surface: #fcfcfc;
+  --raised: #ffffff;
+  --line: #e3e3e3;
+  --line-soft: #ececec;
+  --ink: #202020;
+  --body-c: #202020;
+  --ink2: #626262;
+  --ink3: #434343;
+  --hover: #eaeaea;
+  --user-message-bg: #f2f3f4;
+
+  --accent: #ffc145;
+  --danger: #c0483c;
+  --danger-soft: #fbedea;
+  --ok: #3e9e63;
+  --ok-soft: #eaf6ef;
+  --info: #3e7bc4;
+  --info-soft: #eaf1fa;
+  --run: #e08a2b;
+  --done: #4fb477;
+  --term: #d9534f;
+
+  --page-bg: #d7dad4;
+  --page-panel: #eceee9;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page-bg);
+  color: var(--ink);
+  font: 14px/1.7 var(--font-ui);
+  transition: background .3s, color .3s;
+}
+
+/* ---------- 页面框架 ---------- */
+header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--page-panel);
+}
+header h1 { margin: 0; font-size: 17px; }
+header .sub { margin: 0; color: var(--ink2); font-size: 12px; }
+.controls { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.controls button, .controls label {
+  padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--ink2); font-size: 12px; cursor: pointer;
+  user-select: none;
+}
+.controls button:hover { background: var(--hover); color: var(--ink); }
+.controls input { vertical-align: -2px; margin-right: 4px; }
+
+main { max-width: 1060px; margin: 0 auto; padding: 26px 28px 80px; }
+section { margin: 34px 0; }
+h2 { margin: 0 0 6px; font-size: 15px; }
+h2 .en { margin-left: 8px; color: var(--ink3); font-size: 11px; font-weight: 400; }
+.section-note { margin: 0 0 14px; color: var(--ink2); font-size: 12.5px; }
+
+/* ---------- 原则卡 ---------- */
+.principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.principle {
+  padding: 13px 15px; border: 1px solid var(--line-soft); border-radius: 10px;
+  background: var(--page-panel);
+}
+.principle b { display: block; margin-bottom: 4px; font-size: 13px; }
+.principle span { color: var(--ink2); font-size: 12px; }
+.principle code {
+  padding: 0 4px; border-radius: 4px; background: var(--code-bg, rgba(127,127,127,.12));
+  font: 11px var(--font-code);
+}
+
+/* ---------- 方案卡 ---------- */
+.scene-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.scene-head .no {
+  padding: 1px 8px; border-radius: 6px; background: var(--accent); color: #202020;
+  font-size: 12px; font-weight: 700;
+}
+.scene-now {
+  margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--term);
+  border-radius: 6px; background: var(--danger-soft); color: var(--danger); font-size: 12.5px;
+}
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.option {
+  border: 1.5px solid var(--line-soft); border-radius: 10px;
+  background: var(--page-panel); cursor: pointer; overflow: hidden;
+  transition: border-color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+.option:hover { border-color: var(--ink3); }
+.option.selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,193,69,.12); }
+.option.selected .opt-head .opt-name { color: var(--accent); }
+.opt-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0; }
+.opt-head .opt-name { font-size: 13px; font-weight: 600; }
+.badge {
+  padding: 1px 7px; border-radius: 5px; font-size: 10px; letter-spacing: .04em;
+  background: var(--ok-soft); color: var(--ok);
+}
+.badge.alt { background: var(--info-soft); color: var(--info); }
+.option .demo {
+  margin: 10px 14px; padding: 12px 14px; min-height: 74px;
+  border: 1px solid var(--agent-line); border-radius: 8px; background: var(--agent-bg);
+  display: flex; flex-direction: column; justify-content: center; gap: 6px;
+}
+.option .opt-desc { margin: 0; padding: 0 14px 12px; color: var(--ink2); font-size: 12px; }
+
+/* ---------- 组合预览舞台 ---------- */
+.stage-wrap { border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+.stage-bar {
+  display: flex; align-items: center; gap: 10px; padding: 9px 16px;
+  background: var(--page-panel); border-bottom: 1px solid var(--line-soft);
+  font-size: 12px; color: var(--ink2);
+}
+.stage-bar .phase {
+  padding: 1px 9px; border-radius: 5px; background: var(--run); color: #202020;
+  font-size: 11px; font-weight: 600; opacity: .25; transition: opacity .3s;
+}
+.stage-bar .phase.on { opacity: 1; }
+.stage { padding: 18px 22px 22px; background: var(--agent-bg); }
+
+/* ---------- 消息流(复刻 message-stream.css 关键规则) ---------- */
+.chat { display: flex; flex-direction: column; }
+.msg { display: flex; gap: 16px; min-height: 36px; margin: 12px 0; }
+.msg-avatar {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px;
+  overflow: visible; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); font-size: 10px; font-weight: 600; color: #fff;
+}
+.msg-avatar.agent-avatar { background: var(--agent-avatar-bg); border-color: var(--line); }
+.msg-avatar img { width: 22px; height: 22px; }
+.msg-wrap { flex: 1; min-width: 0; }
+.msg-meta { display: flex; align-items: center; gap: 7px; min-height: 20px; margin: 0 0 5px; font-size: 11px; }
+.msg-meta b { font-size: 12px; font-weight: 600; }
+.msg-meta time { color: var(--agent-faint); font: 8px var(--font-code); }
+.msg-tag {
+  padding: 1px 3px; border-radius: 4px; background: var(--info-soft); color: var(--info);
+  font-size: 10px; letter-spacing: .05em;
+}
+.msg-user { justify-content: flex-end; text-align: right; }
+.msg-user .msg-meta { justify-content: flex-end; }
+.msg-bubble {
+  display: inline-block; padding: 8px 13px; border: 1px solid var(--line);
+  border-radius: 12px 4px 12px 12px; background: var(--agent-raised);
+  color: var(--agent-body); font-size: 13px; line-height: 1.75; text-align: left;
+}
+
+/* ---------- 状态点(场景1) ---------- */
+.dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); }
+.dot.run { display: block; background: var(--run); animation: dot-breathe 1.1s ease-in-out infinite; }
+.dot.done { display: block; background: var(--done); box-shadow: 0 0 0 4px var(--ok-soft); animation: done-burst .45s var(--ease-standard) 1; }
+.dot.fail { display: block; background: var(--term); }
+@keyframes dot-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes done-burst {
+  from { box-shadow: 0 0 0 0 rgba(87, 200, 138, .5); }
+  to { box-shadow: 0 0 0 7px rgba(87, 200, 138, 0); }
+}
+
+/* 头像光环(场景1b / 4b):橙色低频呼吸,工作时「亮灯」 */
+.halo-active { animation: halo-breathe 1.4s ease-in-out infinite; border-color: var(--run) !important; }
+@keyframes halo-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 169, 75, 0), 0 0 6px 0 rgba(240, 169, 75, .22); }
+  50% { box-shadow: 0 0 0 3px rgba(240, 169, 75, .14), 0 0 14px 2px rgba(240, 169, 75, .5); }
+}
+
+/* ---------- 思考期(场景2) ---------- */
+.think { display: none; align-items: center; min-height: 24px; }
+.stage.ph-think .think { display: flex; }
+.think-dots, .think-ellipsis, .think-caret { display: none; }
+.think-dots i {
+  width: 4.5px; height: 4.5px; margin-right: 4.5px; border-radius: 50%; background: var(--run);
+}
+.think-dots i { animation: tri-dot 1.2s ease-in-out infinite; }
+.think-dots i:nth-child(2) { animation-delay: .2s; }
+.think-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes tri-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: .38; }
+  30% { transform: translateY(-3.5px); opacity: 1; }
+}
+.think-ellipsis {
+  color: var(--agent-muted); font-size: 15px; letter-spacing: 2px; line-height: 1;
+  animation: dot-breathe 1.4s ease-in-out infinite;
+}
+.think-caret {
+  width: 2.5px; height: 15px; border-radius: 1px; background: var(--accent);
+  animation: caret-blink .55s step-start infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+/* 舞台按场景2的选择点亮对应实现 */
+.stage.s2-dots .think-dots { display: inline-flex; }
+.stage.s2-ellipsis .think-ellipsis { display: inline; }
+.stage.s2-caret .think-caret { display: inline-block; }
+
+/* ---------- 工具步骤(复刻 ToolSteps,场景3) ---------- */
+.tool-steps { display: none; margin: 6px 0; }
+.stage.ph-tools .tool-steps, .stage.ph-write .tool-steps, .stage.ph-done .tool-steps { display: block; }
+.tool-row2 { display: none; }
+.stage.ph-tools.tool-two .tool-row2, .stage.ph-write .tool-row2, .stage.ph-done .tool-row2 { display: block; }
+.group-head {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 4px;
+  border: 0; border-radius: var(--radius-control); background: none;
+  color: var(--ink2); font: 11px var(--font-ui); text-align: left;
+}
+.group-head .line { flex: 1; border-top: 1px solid var(--line-soft); }
+.tool-item { margin: 2px 0; }
+.tool-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.rail { flex: none; width: 1px; height: 14px; background: var(--line); border-radius: 1px; }
+.rail.running { background: var(--run); animation: rail-breathe 1.3s ease-in-out infinite; }
+.stage.ph-write .rail.running, .stage.ph-done .rail.running { background: var(--done); animation: none; }
+@keyframes rail-breathe {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(240, 169, 75, 0); }
+  50% { opacity: .4; box-shadow: 0 0 4px .5px rgba(240, 169, 75, .55); }
+}
+.title { overflow: hidden; color: var(--ink2); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+/* 聚合行 spinner(方案3b)与动态省略号(方案3c):默认都藏,按选择点亮;结束后一起消失 */
+.group-spin, .group-ellipsis { display: none; }
+.stage.s3-spinner .ph-tools .group-spin { display: inline-block; }
+.stage.s3-ellipsis .ph-tools .group-ellipsis { display: inline; animation: dot-breathe 1.2s ease-in-out infinite; }
+.group-spin {
+  width: 10px; height: 10px; flex: none;
+  border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+.group-ellipsis { color: var(--run); font-weight: 700; line-height: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 正文与流式光标 ---------- */
+.md-body { max-width: 640px; color: var(--agent-body); font-size: 13px; line-height: 1.75; }
+.md-caret {
+  display: none; margin-left: 1px; color: var(--accent);
+  animation: caret-blink .55s step-start infinite;
+}
+.stage.ph-write .md-caret { display: inline; }
+
+/* ---------- Bot 任务卡(复刻 BotTaskCard 关键规则,场景4) ---------- */
+.bot-avatar { padding: 0; border-radius: 50%; }
+.bot-avatar .bot-avatar-photo { box-sizing: border-box; width: 100%; height: 100%; padding: 4px; border-radius: 50%; }
+.bot-task-text { margin: 0; color: var(--agent-muted); font-size: 13px; line-height: 1.75; }
+.bot-result { color: var(--agent-body); font-size: 13px; line-height: 1.75; }
+.bot-result b { color: var(--agent-ink); }
+footer.ops { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+footer.ops button {
+  padding: 4px 9px; border: 0; border-radius: var(--radius-control);
+  background: var(--hover); color: var(--ink2); font-size: 11px;
+}
+.bot-status { font-size: 9px; letter-spacing: .05em; display: inline-flex; align-items: center; gap: 5px; }
+.bot-status.is-run { color: var(--run); }
+.bot-status.is-done { color: var(--done); }
+.bot-status.is-queued { color: var(--ink3); }
+/* 方案4a:状态标签前小 spinner;仅进行中显示 */
+.bot-status .status-spin {
+  display: none; width: 9px; height: 9px; flex: none;
+  border: 1.5px solid var(--line-soft); border-top-color: var(--run); border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+.stage.s4-badge .bot-status.is-run .status-spin, .option .demo .bot-status.is-run .status-spin { display: inline-block; }
+/* 方案4c:未完成正文 shimmer 扫光 */
+.shimmer-body { position: relative; overflow: hidden; }
+.stage.s4-full .bot-msg-body.pending .bot-task-text::after, .option .demo .shimmer-demo::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(240, 169, 75, .13) 50%, transparent 100%);
+  background-size: 200px 100%; background-repeat: no-repeat;
+  animation: shimmer 1.8s linear infinite;
+}
+@keyframes shimmer { from { background-position: -140px 0; } to { background-position: calc(100% + 140px) 0; } }
+
+/* Bot 卡阶段显隐:排队/运行显示任务原文,完成只显示结果 */
+.bot-task-text, .bot-body-result { display: none; }
+.stage.bt-queued .bot-task-text, .stage.bt-running .bot-task-text { display: block; }
+.stage.bt-done .bot-body-result { display: block; }
+.stage.bt-queued .bot-status-st { display: none; }
+.stage.bt-queued .bot-status-queued { display: inline-flex; }
+.stage.bt-running .bot-status-st { display: none; }
+.stage.bt-running .bot-status-run { display: inline-flex; }
+.stage.bt-done .bot-status-st { display: none; }
+.stage.bt-done .bot-status-done { display: inline-flex; }
+.bot-status-run, .bot-status-done, .bot-status-queued { display: none; }
+.bot-msg-body.pending { position: relative; }
+
+/* ---------- 落地清单 ---------- */
+.impl ol { margin: 8px 0 0; padding-left: 22px; }
+.impl li { margin: 6px 0; color: var(--ink2); font-size: 13px; }
+.impl li code { color: var(--info); font: 12px var(--font-code); }
+.impl .cost {
+  margin-top: 14px; padding: 9px 13px; border-radius: 8px;
+  background: var(--ok-soft); color: var(--ok); font-size: 12.5px;
+}
+
+/* ---------- reduced-motion 模拟 ---------- */
+/* 项目先例:spinner 放慢到 2s 不停止(归档 spinner);呼吸/位移类动画停止,退化为静态色 */
+body.reduced .dot.run,
+body.reduced .halo-active,
+body.reduced .rail.running,
+body.reduced .think-dots i,
+body.reduced .think-ellipsis,
+body.reduced .group-ellipsis { animation: none; }
+body.reduced .group-spin, body.reduced .bot-status .status-spin { animation-duration: 2s; }
+body.reduced .stage.s4-full .bot-msg-body.pending .bot-task-text::after,
+body.reduced .option .demo .shimmer-demo::after { animation-duration: 6s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dot.run, .halo-active, .rail.running, .think-dots i, .think-ellipsis, .group-ellipsis { animation: none; }
+  .group-spin, .bot-status .status-spin { animation-duration: 2s; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>对话「进行中」动画设计稿</h1>
+    <p class="sub">Agent 与 Bot 工作时的状态反馈 · 2026-11-19 · 方案可点选,组合预览自动播放剧情</p>
+  </div>
+  <div class="controls">
+    <button id="themeBtn" type="button">🌗 主题:暗</button>
+    <label><input type="checkbox" id="reducedChk">模拟减少动态</label>
+    <button id="playBtn" type="button">⏸ 暂停剧情</button>
+    <button id="replayBtn" type="button">↻ 重播</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ 设计原则 ============ -->
+  <section>
+    <h2>设计原则<span class="en">Principles</span></h2>
+    <div class="principles">
+      <div class="principle"><b>一套状态色,动画只做时间维度</b>
+        <span>进行中橙 <code>--run</code>、完成绿 <code>--done</code>、失败红 <code>--term</code>、排队灰 <code>--ink3</code>。动画不引入新色相,只表达「还活着」。</span></div>
+      <div class="principle"><b>全局只有两种动效原型</b>
+        <span><b>环转 spinner</b>(≤11px,任务级:Bot 标签、工具聚合行,继承归档 spinner 形态)与<b>呼吸 pulse</b>(1.1~1.4s,指示级:状态点、头像光环、运行中竖条)。低频、无位移、不变色相。</span></div>
+      <div class="principle"><b>结束即静</b>
+        <span>进入完成/失败后循环动画立刻停止,由颜色一次性表态;完成允许一次 ≤0.5s 的收尾(绿点光晕扩散),不循环。</span></div>
+      <div class="principle"><b>尊重系统与克制</b>
+        <span><code>prefers-reduced-motion</code> 下 spinner 放慢到 2s(归档 spinner 先例)、呼吸退化为静态色。所有颜色用现有 token,不新增。</span></div>
+    </div>
+  </section>
+
+  <!-- ============ 组合预览 ============ -->
+  <section>
+    <h2>组合预览<span class="en">Stage — 自动循环播放一个完整回合</span></h2>
+    <p class="section-note">下方场景区每选一个方案,这里立即按所选组合重播:用户提问 → Agent 思考 → 工具执行 → 流式生成 → 完成;左侧 Bot 任务同步 排队 → 运行 → 完成。</p>
+    <div class="stage-wrap">
+      <div class="stage-bar">
+        <span class="phase" data-ph="think">① 思考</span>
+        <span class="phase" data-ph="tools">② 工具</span>
+        <span class="phase" data-ph="write">③ 生成</span>
+        <span class="phase" data-ph="done">④ 完成</span>
+        <span style="margin-left:auto">Bot:<span class="phase" id="botPhase">排队</span></span>
+      </div>
+      <div class="stage" id="stage">
+        <div class="chat">
+
+          <!-- 用户消息 -->
+          <div class="msg msg-user">
+            <div class="msg-wrap">
+              <div class="msg-meta"><b>user</b><time>14:32</time></div>
+              <div class="msg-bubble">把翻译 Bot 的多条结果排版改紧凑一点</div>
+            </div>
+            <span class="msg-avatar"><svg viewBox="0 0 36 36" width="100%" height="100%"><circle cx="18" cy="18" r="18" fill="#5B85FD"/><circle cx="18" cy="13.5" r="5.5" fill="#fff"/><path d="M7 31c1.5-6.5 6-9.5 11-9.5s9.5 3 11 9.5z" fill="#fff"/></svg></span>
+          </div>
+
+          <!-- Bot 任务卡(剧情:排队 → 运行 → 完成) -->
+          <article class="msg bot-message">
+            <button class="msg-avatar bot-avatar" id="botAvatar" type="button" style="background:#3B6FE0">
+              <svg class="bot-avatar-photo" viewBox="0 0 36 36" width="100%" height="100%">
+                <rect width="36" height="36" rx="18" fill="#3B6FE0"/>
+                <text x="18" y="23" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">译</text>
+              </svg>
+            </button>
+            <div class="msg-wrap">
+              <div class="msg-meta"><b>Lingo</b><span class="msg-tag">翻译</span><time>14:32</time></div>
+              <div class="bot-msg-body pending" id="botBody">
+                <p class="bot-task-text">翻译:bank 在「河岸」与「银行」两个含义间有歧义,给出主要译法</p>
+                <p class="bot-body-result bot-result"><b>1 · bank(河岸)</b><br>河边的陆地。<br><b style="display:inline-block;margin-top:6px">2 · bank(银行)</b><br>金融机构。</p>
+              </div>
+              <footer class="ops">
+                <span class="bot-status bot-status-st bot-status-queued is-queued">排队中</span>
+                <span class="bot-status bot-status-st bot-status-run is-run"><i class="status-spin"></i>进行中</span>
+                <span class="bot-status bot-status-st bot-status-done is-done">已完成</span>
+                <button type="button">查看过程</button>
+              </footer>
+            </div>
+          </article>
+
+          <!-- Agent 消息(剧情主时间线) -->
+          <div class="msg" id="agentMsg">
+            <span class="msg-avatar agent-avatar" id="agentAvatar"><img src="logo.png" alt="Orbby"></span>
+            <div class="msg-wrap">
+              <div class="msg-meta">
+                <i class="dot" id="agentDot"></i>
+                <b>Orbby</b>
+                <span class="msg-tag">管理员</span>
+                <time>14:32</time>
+              </div>
+
+              <!-- 思考期(场景2 的三种实现,按选择点亮一种) -->
+              <div class="think">
+                <span class="think-dots"><i></i><i></i><i></i></span>
+                <span class="think-ellipsis">···</span>
+                <span class="think-caret"></span>
+              </div>
+
+              <!-- 工具步骤(场景3) -->
+              <div class="tool-steps">
+                <button class="group-head" type="button">
+                  <i class="group-spin"></i>
+                  <span class="group-label">正在执行 2 项操作:读文件、写文件</span><span class="group-ellipsis">…</span>
+                  <i class="line"></i>
+                </button>
+                <div class="rows" style="margin-left:12px">
+                  <div class="tool-item"><div class="tool-row"><i class="rail running"></i><span class="title">read_file:translate\rules.md</span></div></div>
+                  <div class="tool-item tool-row2"><div class="tool-row"><i class="rail running"></i><span class="title">write_file:format-result.ts</span></div></div>
+                </div>
+              </div>
+
+              <!-- 正文 + 流式光标 -->
+              <div class="md-body" id="agentText"></div><span class="md-caret">▍</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 场景1 ============ -->
+  <section data-scene="1">
+    <div class="scene-head"><span class="no">场景 1</span><h2 style="margin:0">Agent 回合指示(元信息行)<span class="en">MessageBubble .msg-meta</span></h2></div>
+    <p class="scene-now">现状:状态点被 <code>display:none</code> 隐藏(MessageBubble.vue:117),Agent 工作期间名字旁没有任何指示,与完成后无差别。</p>
+    <div class="options">
+      <div class="option" data-scene="1" data-opt="1a">
+        <div class="opt-head"><span class="opt-name">1a · 状态点呼吸</span><span class="badge alt">现成代码</span></div>
+        <div class="demo">
+          <div class="msg-meta" style="margin:0"><i class="dot run"></i><b>Orbby</b><span class="msg-tag">管理员</span></div>
+          <div class="msg-meta" style="margin:6px 0 0"><i class="dot done"></i><b>Orbby</b><span class="msg-tag">管理员</span></div>
+        </div>
+        <p class="opt-desc">恢复原本就写好的状态点:进行中橙色呼吸、完成绿(收尾一次光晕扩散)、失败红。改动最小——去掉一行 display:none。</p>
+      </div>
+      <div class="option" data-scene="1" data-opt="1b">
+        <div class="opt-head"><span class="opt-name">1b · 头像光环</span></div>
+        <div class="demo">
+          <div style="display:flex;align-items:center;gap:14px">
+            <span class="msg-avatar agent-avatar halo-active" style="width:36px;height:36px"><img src="logo.png" alt=""></span>
+            <span style="color:var(--agent-muted);font-size:12px">Orbby 工作时头像「亮灯」</span>
+          </div>
+        </div>
+        <p class="opt-desc">拟人化:谁在干活谁的头像亮。橙色光环低频呼吸,注意力抓取比 7px 小点强,但视觉份量更重。</p>
+      </div>
+      <div class="option selected" data-scene="1" data-opt="1c">
+        <div class="opt-head"><span class="opt-name">1c · 状态点 + 头像光环</span><span class="badge">推荐</span></div>
+        <div class="demo">
+          <div style="display:flex;align-items:center;gap:14px">
+            <span class="msg-avatar agent-avatar halo-active" style="width:36px;height:36px"><img src="logo.png" alt=""></span>
+            <div class="msg-meta" style="margin:0"><i class="dot run"></i><b>Orbby</b><span class="msg-tag">管理员</span></div>
+          </div>
+        </div>
+        <p class="opt-desc">点负责状态语义(颜色),光环负责注意力(在干活)。两者都只在回合进行中出现,完成后同时静止。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 场景2 ============ -->
+  <section data-scene="2">
+    <div class="scene-head"><span class="no">场景 2</span><h2 style="margin:0">Agent 思考静默期(发出请求 → 首字之前)<span class="en">MessageBubble 占位</span></h2></div>
+    <p class="scene-now">现状:点击发送后到第一个字出现前,消息流完全静止——尤其在等首 token 的几秒里,像应用卡死。</p>
+    <div class="options">
+      <div class="option selected" data-scene="2" data-opt="2a">
+        <div class="opt-head"><span class="opt-name">2a · 三点起伏</span><span class="badge">推荐</span></div>
+        <div class="demo"><span class="think-dots" style="display:inline-flex;padding:4px 2px"><i></i><i></i><i></i></span></div>
+        <p class="opt-desc">IM 最通用的「正在来」语言,4.5px 橙点依次起伏,相位差 0.2s。渲染条件:streaming 且正文为空;首字出现即被光标取代。</p>
+      </div>
+      <div class="option" data-scene="2" data-opt="2b">
+        <div class="opt-head"><span class="opt-name">2b · 呼吸省略号</span></div>
+        <div class="demo"><span class="think-ellipsis" style="display:inline;padding:2px 4px">···</span></div>
+        <p class="opt-desc">最轻的方案:一组灰色省略号整体呼吸。几乎不占视觉,但也最容易被忽略。</p>
+      </div>
+      <div class="option" data-scene="2" data-opt="2c">
+        <div class="opt-head"><span class="opt-name">2c · 光标提前</span></div>
+        <div class="demo"><span class="think-caret" style="display:inline-block"></span><span style="color:var(--agent-faint);font-size:12px;margin-left:8px">与生成期同一条光标,从空行开始闪</span></div>
+        <p class="opt-desc">思考期与生成期无缝衔接(同一条橙色光标),改动最小;但空行上一条竖线的「正在思考」语义弱于三点。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 场景3 ============ -->
+  <section data-scene="3">
+    <div class="scene-head"><span class="no">场景 3</span><h2 style="margin:0">工具步骤运行中<span class="en">ToolSteps · rail / group-head</span></h2></div>
+    <p class="scene-now">现状:运行中工具行的 1px 竖条是静态橙色;折叠态聚合行「正在执行 N 项操作」也是静态文字,长工具调用期间无活动感。</p>
+    <div class="options">
+      <div class="option" data-scene="3" data-opt="3a">
+        <div class="opt-head"><span class="opt-name">3a · 仅竖条呼吸</span></div>
+        <div class="demo" style="padding-left:20px">
+          <div class="tool-row"><i class="rail running"></i><span class="title">read_file:translate\rules.md</span></div>
+          <div class="tool-row"><i class="rail running"></i><span class="title">write_file:format-result.ts</span></div>
+        </div>
+        <p class="opt-desc">运行中的竖条橙色呼吸 + 微光,完成定格绿。最克制;但折叠态(只看得到聚合行)时依然全静。</p>
+      </div>
+      <div class="option selected" data-scene="3" data-opt="3b">
+        <div class="opt-head"><span class="opt-name">3b · 聚合行 spinner + 竖条呼吸</span><span class="badge">推荐</span></div>
+        <div class="demo">
+          <div class="group-head" style="padding:0 0 6px"><i class="group-spin" style="display:inline-block"></i><span>正在执行 2 项操作:读文件、写文件</span><i class="line"></i></div>
+          <div style="margin-left:12px">
+            <div class="tool-row"><i class="rail running"></i><span class="title">read_file:translate\rules.md</span></div>
+          </div>
+        </div>
+        <p class="opt-desc">折叠时聚合行是唯一可见的行,必须自己会动:文字前加 10px 小 spinner(与归档 spinner 同形态,统一语言);展开后各行竖条呼吸。完成后 spinner 消失、文字变「已执行」。</p>
+      </div>
+      <div class="option" data-scene="3" data-opt="3c">
+        <div class="opt-head"><span class="opt-name">3c · 动态省略号 + 竖条呼吸</span></div>
+        <div class="demo">
+          <div class="group-head" style="padding:0 0 6px"><span>正在执行 2 项操作:读文件、写文件</span><span class="group-ellipsis" style="display:inline;animation:dot-breathe 1.2s ease-in-out infinite">…</span><i class="line"></i></div>
+          <div style="margin-left:12px">
+            <div class="tool-row"><i class="rail running"></i><span class="title">read_file:translate\rules.md</span></div>
+          </div>
+        </div>
+        <p class="opt-desc">「正在执行…」的省略号本身呼吸,不加图形元素,风格最文字化;动感弱于 spinner。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 场景4 ============ -->
+  <section data-scene="4">
+    <div class="scene-head"><span class="no">场景 4</span><h2 style="margin:0">Bot 任务运行中<span class="en">BotTaskCard</span></h2></div>
+    <p class="scene-now">现状:进行中只有一个静态橙色小字「进行中」,正文是弱化的任务原文;后台跑几十秒的任务与失败任务几乎无差别。</p>
+    <div class="options">
+      <div class="option" data-scene="4" data-opt="4a">
+        <div class="opt-head"><span class="opt-name">4a · 状态标签 spinner</span></div>
+        <div class="demo">
+          <footer class="ops" style="margin:0">
+            <span class="bot-status is-run"><i class="status-spin" style="display:inline-block"></i>进行中</span>
+            <span class="bot-status is-done" style="margin-left:10px">已完成</span>
+          </footer>
+        </div>
+        <p class="opt-desc">「进行中」文字前加 9px 小 spinner,环转起来即「后台在跑」;完成/失败消失。与归档、聚合行同一形态。</p>
+      </div>
+      <div class="option selected" data-scene="4" data-opt="4b">
+        <div class="opt-head"><span class="opt-name">4b · 标签 spinner + 头像光环</span><span class="badge">推荐</span></div>
+        <div class="demo">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="msg-avatar bot-avatar halo-active" style="width:36px;height:36px;background:#3B6FE0"><svg viewBox="0 0 36 36" width="100%" height="100%" style="padding:4px;box-sizing:border-box"><text x="18" y="23" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">译</text></svg></span>
+            <span class="bot-status is-run"><i class="status-spin" style="display:inline-block"></i>进行中</span>
+          </div>
+        </div>
+        <p class="opt-desc">在 4a 基础上让 Bot 头像亮光环,与场景 1c 成体系:Agent 和每个 Bot 都是「谁在干活谁亮灯」,多 Bot 并行时一眼分清。</p>
+      </div>
+      <div class="option" data-scene="4" data-opt="4c">
+        <div class="opt-head"><span class="opt-name">4c · 全套(再加正文扫光)</span></div>
+        <div class="demo">
+          <p class="bot-task-text shimmer-demo" style="position:relative;overflow:hidden;display:inline-block;padding:2px 0">翻译:bank 在「河岸」与「银行」两个含义间有歧义…</p>
+          <footer class="ops" style="margin:8px 0 0">
+            <span class="bot-status is-run"><i class="status-spin" style="display:inline-block"></i>进行中</span>
+          </footer>
+        </div>
+        <p class="opt-desc">4b 基础上,弱化的任务原文上再加一道缓慢橙色扫光,提示「这块正在被更新」。信息最足,但也最热闹——容易越界成「装饰」。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 落地清单 ============ -->
+  <section class="impl">
+    <h2>落地改动清单<span class="en">全部在渲染层,协议与主进程零改动</span></h2>
+    <ol>
+      <li><code>MessageBubble.vue</code> — 去掉 <code>.dot { display: none }</code>(恢复现成状态点);新增思考期占位(<code>streaming &amp;&amp; !text</code> 时渲染三点);Agent 回合进行中头像加 <code>halo-active</code>。</li>
+      <li><code>ToolSteps.vue</code> — <code>.rail.running</code> 加呼吸 keyframes;<code>group-head</code> 在 <code>anyRunning</code> 时渲染 spinner、文案「正在执行」。</li>
+      <li><code>BotTaskCard.vue</code> — <code>is-run</code> 状态标签加 spinner;运行中头像加光环(排队态不加)。</li>
+      <li>keyframes 均放各组件 scoped;状态色只用现有 token,不新增颜色变量。</li>
+    </ol>
+    <p class="cost">预估:三个文件、纯模板与样式改动,无数据流/协议变更;typecheck + 手工预览即可验收。</p>
+  </section>
+
+</main>
+
+<script>
+/* ============================================================
+   交互:主题切换 / 减少动态模拟 / 方案点选 / 剧情播放循环
+   ============================================================ */
+const stage = document.getElementById('stage')
+const agentDot = document.getElementById('agentDot')
+const agentAvatar = document.getElementById('agentAvatar')
+const botAvatar = document.getElementById('botAvatar')
+const agentText = document.getElementById('agentText')
+const groupLabel = document.querySelector('#stage .group-label')
+const botPhase = document.getElementById('botPhase')
+const phases = document.querySelectorAll('.stage-bar .phase[data-ph]')
+
+/* 当前各场景选择(与推荐一致);stage 上挂 s1-*/s2-*/s3-*/s4-* 变体 class */
+const choices = { 1: '1c', 2: '2a', 3: '3b', 4: '4b' }
+function applyChoices() {
+  stage.classList.remove(...[...stage.classList].filter(c => /^s[1-4]-/.test(c)))
+  stage.classList.add(`s1-${choices[1]}`, `s2-${choices[2]}`, `s3-${choices[3]}`, `s4-${choices[4]}`)
+  document.querySelectorAll('.option').forEach(o => {
+    o.classList.toggle('selected', choices[o.dataset.scene] === o.dataset.opt)
+  })
+}
+document.querySelectorAll('.option').forEach(o => {
+  o.addEventListener('click', () => { choices[o.dataset.scene] = o.dataset.opt; applyChoices(); replay() })
+})
+
+/* 主题 / reduced */
+const themeBtn = document.getElementById('themeBtn')
+themeBtn.addEventListener('click', () => {
+  const root = document.documentElement
+  const dark = root.dataset.theme !== 'light'
+  root.dataset.theme = dark ? 'light' : 'dark'
+  themeBtn.textContent = dark ? '☀️ 主题:亮' : '🌗 主题:暗'
+})
+document.getElementById('reducedChk').addEventListener('change', e => {
+  document.body.classList.toggle('reduced', e.target.checked)
+})
+
+/* ---------- 剧情时间线(与 phase class 联动) ---------- */
+const REPLY = '已把翻译 Bot 的多条结果排版改成紧凑行式:序号与译文同行,原文和语言合并为元信息行,不再让序号独占一行。'
+let timers = []
+let playing = true
+let typeTimer = null
+
+function clearTimers() { timers.forEach(clearTimeout); timers = []; clearInterval(typeTimer); typeTimer = null }
+function setPhase(name) {
+  stage.classList.remove('ph-think', 'ph-tools', 'ph-write', 'ph-done', 'tool-two', 'bt-queued', 'bt-running', 'bt-done')
+  agentDot.className = 'dot'
+  agentAvatar.classList.remove('halo-active')
+  botAvatar.classList.remove('halo-active')
+  agentText.textContent = ''
+  groupLabel.textContent = '正在执行 2 项操作:读文件、写文件'
+  phases.forEach(p => p.classList.toggle('on', p.dataset.ph === name))
+  if (!name) { botPhase.classList.remove('on'); botPhase.textContent = '—' }
+}
+function at(ms, fn) { timers.push(setTimeout(fn, ms)) }
+
+function runScript() {
+  clearTimers()
+  setPhase('think')
+  stage.classList.add('bt-queued'); botPhase.textContent = '排队'; botPhase.classList.add('on')
+
+  /* ① 思考:状态点呼吸 + 头像光环 + 思考占位 */
+  at(150, () => { agentDot.className = 'dot run'; agentAvatar.classList.add('halo-active') })
+
+  /* Bot:排队 → 运行(与 Agent 并行) */
+  at(900, () => {
+    stage.classList.remove('bt-queued'); stage.classList.add('bt-running')
+    botPhase.textContent = '运行'
+    if (choices[4] !== '4a') botAvatar.classList.add('halo-active')
+  })
+
+  /* ② 工具:聚合行 spinner + 竖条呼吸;第二个工具稍后出现 */
+  at(2600, () => { setPhaseKeep('tools') })
+  at(3100, () => stage.classList.add('tool-two'))
+
+  /* Bot 完成(略早于 Agent,模拟后台先出结果) */
+  at(8200, () => {
+    stage.classList.remove('bt-running'); stage.classList.add('bt-done')
+    botAvatar.classList.remove('halo-active'); botPhase.textContent = '完成'
+  })
+
+  /* ③ 生成:工具定格完成态,正文逐字 + 光标 */
+  at(6800, () => {
+    setPhaseKeep('write')
+    groupLabel.textContent = '已执行 2 项操作:读文件、写文件'
+    let i = 0
+    typeTimer = setInterval(() => {
+      i += 1
+      agentText.textContent = REPLY.slice(0, i)
+      if (i >= REPLY.length) clearInterval(typeTimer)
+    }, 26)
+  })
+
+  /* ④ 完成:状态点绿 + 一次收尾光晕,全部动画静止 */
+  at(6800 + REPLY.length * 26 + 500, () => {
+    setPhaseKeep('done')
+    agentDot.className = 'dot done'
+    agentAvatar.classList.remove('halo-active')
+  })
+
+  /* 循环 */
+  at(13600, () => { if (playing) runScript() })
+}
+function setPhaseKeep(name) {
+  stage.classList.remove('ph-think', 'ph-tools', 'ph-write', 'ph-done')
+  stage.classList.add(`ph-${name}`)
+  phases.forEach(p => p.classList.toggle('on', p.dataset.ph === name))
+}
+
+const playBtn = document.getElementById('playBtn')
+playBtn.addEventListener('click', () => {
+  playing = !playing
+  playBtn.textContent = playing ? '⏸ 暂停剧情' : '▶ 播放剧情'
+  if (!playing) { clearTimers(); setPhase('') } else runScript()
+})
+document.getElementById('replayBtn').addEventListener('click', replay)
+function replay() { playing = true; playBtn.textContent = '⏸ 暂停剧情'; runScript() }
+
+applyChoices()
+runScript()
+</script>
+</body>
+</html>

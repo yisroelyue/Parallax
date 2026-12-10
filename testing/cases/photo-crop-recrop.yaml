@@ -1,0 +1,40 @@
+name: photo-crop-recrop
+description: photo 应用剪裁后再次进入剪裁应显示满幅且草稿从既有裁剪区初始化；二次框选（满幅左半）应用后输出全红、尺寸正确
+fixture: photo-crop
+timeoutMs: 60000
+frozen: [crop-src.bmp]
+steps:
+  - command: { cmd: photo.open, file: '${caseDir}/crop-src.bmp' }
+
+  - command: { cmd: photo.call, action: selectRatio, args: ['1:1'] }
+  - command: { cmd: photo.call, action: applyCrop }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals: { outWidth: 100, outHeight: 100 }
+
+  # 二次进入剪裁（自由比例）：画布切满幅（显示比例回到 2:1 而非裁后的 1:1），
+  # 草稿 = 既有裁剪区（满幅归一化空间）
+  - command: { cmd: photo.call, action: selectRatio, args: ['free'] }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals:
+        mode: crop
+        fullWidth: 200
+        fullHeight: 100
+        viewAspect: 2
+        cropDraft.x: 0.25
+        cropDraft.y: 0
+        cropDraft.w: 0.5
+        cropDraft.h: 1
+
+  # 框选满幅左半（全红区域）并应用：坐标落在满幅空间，输出 100×100 全红
+  - command: { cmd: photo.call, action: setDraft, args: [{ x: 0, y: 0, w: 0.5, h: 1 }] }
+  - command: { cmd: photo.call, action: applyCrop }
+  - command: { cmd: photo.call, action: renderStats }
+    expect:
+      resultEquals: { width: 100, height: 100 }
+      resultNear:
+        leftAvg.r: [255, 12]
+        rightAvg.r: [255, 12]
+        leftAvg.b: [0, 12]
+        rightAvg.b: [0, 12]

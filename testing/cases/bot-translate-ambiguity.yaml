@@ -1,0 +1,17 @@
+# 「翻译」至多保留常见的动词、名词义项，不为凑三条推断职业含义。
+name: bot-translate-ambiguity
+description: 翻译 Bot 按实际主要含义输出，最多两条
+timeoutMs: 180000
+steps:
+  - send:
+      type: chat.start
+      payload:
+        message: 翻译
+    to: bot:lingo
+    expect:
+      done: true
+      noError: true
+      sessionStatus: idle
+      # translation / translate 都包含 translat；不得给出「口译 / interpret」
+      lastAssistantMatches: 'translat'
+      lastAssistantNotMatches: 'interpret|口译'

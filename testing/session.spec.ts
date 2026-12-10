@@ -1,0 +1,261 @@
+/**
+ * 会话存储（session-store）的确定性检查：创建、清空、追加/覆盖消息、
+ * 会话 id 守卫、并发串行与测试清理；数据根使用独立临时目录。
+ */
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import type { SessionEntity } from '../src/shared/session'
+import { entityDirName, entityKey, parseEntityKey } from '../src/shared/session'
+import type { StoredMessage } from '../src/shared/chat'
+
+let home = ''
+let store: typeof import('../src/main/storage/session-store')
+let paths: typeof import('../src/main/storage/paths')
+
+const agent: SessionEntity = { kind: 'agent' }
+
+before(async () => {
+  // 所有数据模块必须在 ORBBY_TEST_HOME 生效后再加载，否则 paths 会在真实用户目录上初始化
+  home = await mkdtemp(join(tmpdir(), 'orbby-session-test-'))
+  process.env.ORBBY_TEST_HOME = home
+  store = await import('../src/main/storage/session-store')
+  paths = await import('../src/main/storage/paths')
+})
+
+beforeEach(async () => {
+  // 每个用例从空会话根开始：清目录的同时也清掉内存里的 active / status / 锁
+  await store.clearAllSessionsForTest()
+})
+
+after(async () => {
+  await store.clearAllSessionsForTest()
+  await rm(home, { recursive: true, force: true })
+})
+
+async function readJsonFile<T>(file: string): Promise<T> {
+  return JSON.parse(await readFile(file, 'utf8')) as T
+}
+
+function message(id: string, content: string, turn: number, role: StoredMessage['role'] = 'user'): StoredMessage {
+  return { id, role, content, turn, at: Date.now() }
+}
+
+test('会话实体只接受 Agent 与合法 Bot，未知实体类型直接拒绝', () => {
+  assert.deepEqual(parseEntityKey('agent'), agent)
+  const bot: SessionEntity = { kind: 'bot', id: 'probe' }
+  assert.deepEqual(parseEntityKey('bot:probe'), bot)
+  assert.equal(entityKey(bot), 'bot:probe')
+  assert.equal(entityDirName(bot), 'bot-probe')
+  for (const key of ['room:probe', 'bot:', 'bot:../probe', 'bot:Probe', 'bot:probe:extra']) {
+    assert.equal(parseEntityKey(key), null, `应拒绝无效实体：${key}`)
+  }
+})
+
+test('ensureSession 创建会话目录、meta 与空对话，重复调用复用同一 id', async () => {
+  const id = await store.ensureSession(agent)
+  assert.match(id, /^\d{8}-\d{6}-\d{3}/)
+
+  // 同一实体再次 ensure 不新建目录
+  assert.equal(await store.ensureSession(agent), id)
+  assert.deepEqual(await store.listSessionDirs(agent), [id])
+
+  const meta = await readJsonFile<{
+    version: number
+    id: string
+    entity: SessionEntity
+    startedAt: string
+    endedAt?: string
+  }>(paths.sessionMetaFile(agent, id))
+  assert.equal(meta.version, 1)
+  assert.equal(meta.id, id)
+  assert.deepEqual(meta.entity, agent)
+  assert.equal(typeof meta.startedAt, 'string')
+  assert.equal(meta.endedAt, undefined)
+
+  const conversation = await readJsonFile<{
+    version: number
+    sessionId: string
+    messages: StoredMessage[]
+  }>(paths.sessionConversationFile(agent, id))
+  assert.equal(conversation.version, 1)
+  assert.equal(conversation.sessionId, id)
+  assert.deepEqual(conversation.messages, [])
+
+  // 会话内固定子目录
+  for (const dir of [
+    paths.sessionAttachmentsDir(agent, id),
+    paths.sessionFilesDir(agent, id),
+    paths.sessionScreenshotsDir(agent, id),
+    paths.sessionTmpDir(agent, id),
+  ]) {
+    assert.equal(existsSync(dir), true, `缺少目录：${dir}`)
+  }
+
+  assert.equal(store.activeSessionId(agent), id)
+  assert.equal(store.getSessionStatus(agent), 'idle')
+  assert.deepEqual(await store.loadSessionMessages(agent), [])
+
+  const snapshot = await store.sessionSnapshot(agent)
+  assert.equal(snapshot.sessionId, id)
+  assert.deepEqual(snapshot.messages, [])
+  assert.equal(snapshot.status, 'idle')
+})
+
+test('clearSession 给旧会话写结束标记、保留旧目录，并新建不同 id 的会话', async () => {
+  const first = await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [message('old-1', '第一轮', 1)])
+  const oldConversationFile = paths.sessionConversationFile(agent, first)
+
+  const second = await store.clearSession(agent, 'manual')
+  assert.notEqual(second, first)
+  assert.equal(store.activeSessionId(agent), second)
+  // 清空后当前会话为空，但旧目录与旧对话原样保留
+  assert.deepEqual(await store.loadSessionMessages(agent), [])
+  assert.equal(existsSync(paths.sessionDir(agent, first)), true)
+  assert.equal(existsSync(oldConversationFile), true)
+  const oldStored = await readJsonFile<{ sessionId: string; messages: StoredMessage[] }>(oldConversationFile)
+  assert.equal(oldStored.sessionId, first)
+  assert.equal(oldStored.messages[0].content, '第一轮')
+
+  const oldMeta = await readJsonFile<{ endedAt?: string; endReason?: string }>(
+    paths.sessionMetaFile(agent, first),
+  )
+  assert.equal(typeof oldMeta.endedAt, 'string')
+  assert.equal(oldMeta.endReason, 'manual')
+  const newMeta = await readJsonFile<{ endedAt?: string }>(paths.sessionMetaFile(agent, second))
+  assert.equal(newMeta.endedAt, undefined)
+
+  assert.deepEqual(await store.listSessionDirs(agent), [first, second].sort())
+
+  // 空闲清空使用 idle 原因
+  const third = await store.clearSession(agent, 'idle')
+  assert.notEqual(third, second)
+  const secondMeta = await readJsonFile<{ endedAt?: string; endReason?: string }>(
+    paths.sessionMetaFile(agent, second),
+  )
+  assert.equal(typeof secondMeta.endedAt, 'string')
+  assert.equal(secondMeta.endReason, 'idle')
+  assert.equal(store.activeSessionId(agent), third)
+})
+
+test('appendSessionMessages 按 id 去重、按 turn 排序，后写覆盖同 id 消息', async () => {
+  await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [
+    message('b', 'B 旧内容', 2),
+    message('a', 'A', 1),
+  ])
+  // 同 id 再次追加：内容更新但数量不增加
+  await store.appendSessionMessages(agent, [message('b', 'B 新内容', 2, 'assistant')])
+  const list = await store.loadSessionMessages(agent)
+  assert.deepEqual(list.map((item) => item.id), ['a', 'b'])
+  assert.equal(list[1].content, 'B 新内容')
+  assert.equal(list[1].role, 'assistant')
+
+  // 无 id 的消息也参与按 turn 排序
+  await store.appendSessionMessages(agent, [message('', '第三轮', 3)])
+  const sorted = await store.loadSessionMessages(agent)
+  assert.deepEqual(sorted.map((item) => item.turn), [1, 2, 3])
+  assert.equal(sorted.length, 3)
+})
+
+test('replaceTurnMessages 只覆盖指定 turn，其余回合与排序保持不变', async () => {
+  await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [
+    message('a1', 'A1', 1),
+    message('a2', 'A2', 1, 'assistant'),
+    message('b1', 'B1', 2),
+    message('b2', 'B2', 2, 'assistant'),
+  ])
+
+  await store.replaceTurnMessages(agent, 2, [
+    message('b1', 'B1 覆盖', 2),
+    message('b2', 'B2 覆盖', 2, 'assistant'),
+  ])
+  let list = await store.loadSessionMessages(agent)
+  assert.deepEqual(list.map((item) => item.turn), [1, 1, 2, 2])
+  assert.deepEqual(list.map((item) => item.id), ['a1', 'a2', 'b1', 'b2'])
+  assert.equal(list[2].content, 'B1 覆盖')
+  assert.equal(list[3].content, 'B2 覆盖')
+
+  // 用更少的消息覆盖时，该 turn 的多余旧消息要删除
+  await store.replaceTurnMessages(agent, 1, [message('a1', '只剩用户消息', 1)])
+  list = await store.loadSessionMessages(agent)
+  assert.deepEqual(list.map((item) => item.turn), [1, 2, 2])
+  assert.equal(list.some((item) => item.id === 'a2'), false)
+  assert.equal(list[0].content, '只剩用户消息')
+})
+
+test('会话 id 守卫：对话文件属于旧会话时，晚到的追加与覆盖都被丢弃', async () => {
+  const first = await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [message('old-1', '旧会话消息', 1)])
+  const second = await store.clearSession(agent, 'manual')
+  assert.notEqual(second, first)
+
+  // 模拟旧回合写入：当前会话目录里的对话文件仍标记着旧 sessionId
+  const currentFile = paths.sessionConversationFile(agent, second)
+  await writeFile(currentFile, JSON.stringify({
+    version: 1,
+    sessionId: first,
+    messages: [message('stale', '旧内容', 0)],
+  }), 'utf8')
+
+  await store.appendSessionMessages(agent, [message('late', '迟到的追加', 1)])
+  await store.replaceTurnMessages(agent, 1, [message('late', '迟到的覆盖', 1)])
+
+  // 守卫按文件里的 sessionId 判定：不是当前会话就整次丢弃，文件保持原样
+  const stored = await readJsonFile<{ sessionId: string; messages: StoredMessage[] }>(currentFile)
+  assert.equal(stored.sessionId, first)
+  assert.deepEqual(stored.messages.map((item) => item.id), ['stale'])
+  // loadSessionMessages 同样校验 sessionId，返回空
+  assert.deepEqual(await store.loadSessionMessages(agent), [])
+})
+
+test('并发追加经实体队列串行执行，不丢消息', async () => {
+  await store.ensureSession(agent)
+  const total = 20
+  await Promise.all(
+    Array.from({ length: total }, (_, index) =>
+      store.appendSessionMessages(agent, [message(`m${index}`, `第 ${index + 1} 条`, index + 1)]),
+    ),
+  )
+  const list = await store.loadSessionMessages(agent)
+  assert.equal(list.length, total)
+  assert.deepEqual(list.map((item) => item.turn), Array.from({ length: total }, (_, index) => index + 1))
+  assert.equal(new Set(list.map((item) => item.id)).size, total)
+})
+
+test('clearAllSessionsForTest 删除会话根并清空内存状态', async () => {
+  await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [message('x', '内容', 1)])
+  assert.equal((await store.loadSessionMessages(agent)).length, 1)
+
+  await store.clearAllSessionsForTest()
+  assert.equal(store.activeSessionId(agent), null)
+  assert.deepEqual(await store.loadSessionMessages(agent), [])
+  assert.equal(existsSync(paths.sessionEntityDir(agent)), false)
+  assert.deepEqual(await store.listSessionDirs(agent), [])
+  assert.equal(store.getSessionStatus(agent), 'idle')
+
+  // 清空后可重新建立会话
+  const next = await store.ensureSession(agent)
+  assert.equal(store.activeSessionId(agent), next)
+  assert.equal(existsSync(paths.sessionDir(agent, next)), true)
+})
+
+test('没有会话时读取为空，不创建任何目录', async () => {
+  assert.deepEqual(await store.loadSessionMessages(agent), [])
+  assert.equal(store.activeSessionId(agent), null)
+  assert.equal(store.getSessionStatus(agent), 'idle')
+  const snapshot = await store.sessionSnapshot(agent)
+  assert.equal(snapshot.sessionId, null)
+  assert.deepEqual(snapshot.messages, [])
+  assert.equal(existsSync(paths.sessionEntityDir(agent)), false)
+
+  // 空会话（刚创建、还没写消息）同样返回 []
+  await store.ensureSession(agent)
+  assert.deepEqual(await store.loadSessionMessages(agent), [])
+})

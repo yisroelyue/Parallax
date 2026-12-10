@@ -1,0 +1,151 @@
+/** IPC 通道名集中定义，主进程 / preload 共用，禁止散落魔法字符串。 */
+export const IPC = {
+  appGetVersion: 'app:get-version',
+  rendererLogWrite: 'renderer-log:write',
+
+  settingsGet: 'settings:get',
+  settingsSave: 'settings:save',
+  settingsChanged: 'settings:changed',
+
+  runtimeStatus: 'runtime:status',
+  runtimeRestart: 'runtime:restart',
+  runtimeStatusChanged: 'runtime:status-changed',
+
+  agentSend: 'agent:send',
+  agentEvent: 'agent:event',
+
+  /** 会话实体：快照 / Agent 上下文投影 / 请求报文 / 会话日志 / 摘要列表 / 清空（新建会话） */
+  sessionCurrent: 'session:current',
+  sessionContext: 'session:context',
+  sessionSelectionMenu: 'session:selection-menu',
+  sessionAnalyze: 'session:analyze',
+  sessionAnalyzeCancel: 'session:analyze-cancel',
+  sessionTrace: 'session:trace',
+  sessionLogs: 'session:logs',
+  sessionList: 'session:list',
+  sessionClear: 'session:clear',
+  /** 记忆库 CRUD（管理页后续接入） */
+  memoryList: 'memory:list',
+  memoryRemember: 'memory:remember',
+  memoryUpdate: 'memory:update',
+  memoryDelete: 'memory:delete',
+  memoryClear: 'memory:clear',
+
+  attachmentsReadClipboard: 'attachments:read-clipboard',
+  attachmentsReadText: 'attachments:read-text',
+  attachmentsPersist: 'attachments:persist',
+  attachmentsThumbnail: 'attachments:thumbnail',
+  attachmentsContent: 'attachments:content',
+  attachmentsOpenFile: 'attachments:open-file',
+  attachmentsPickFile: 'attachments:pick-file',
+  /** 全局热键 Shift+Ctrl+V 读到附件后的主进程推送 */
+  attachmentsClipboardPush: 'attachments:clipboard-push',
+
+  artifactsList: 'artifacts:list',
+  artifactsAdd: 'artifacts:add',
+  artifactsOpen: 'artifacts:open',
+  artifactsDelete: 'artifacts:delete',
+  artifactsOpenDirectory: 'artifacts:open-directory',
+  artifactsChanged: 'artifacts:changed',
+
+  botsList: 'bots:list',
+  botsWelcome: 'bots:welcome',
+  botsDelete: 'bots:delete',
+  botsRulesRead: 'bots:rules:read',
+  botsRulesSave: 'bots:rules:save',
+  botsRulesReset: 'bots:rules:reset',
+  botsRulesChanged: 'bots:rules:changed',
+  panelAppsList: 'panel:apps-list',
+  panelRecentGet: 'panel:recent-get',
+  panelRecentRecord: 'panel:recent-record',
+
+  modelsList: 'models:list',
+
+  /** 项目模型：面板投影 / 增删改 / 选择 / 规范记忆 / 目录浏览 */
+  projectsPanel: 'projects:panel',
+  projectsCreate: 'projects:create',
+  projectsCreateLocal: 'projects:create-local',
+  projectsUpdate: 'projects:update',
+  projectsDelete: 'projects:delete',
+  projectsSelect: 'projects:select',
+  projectsContextRead: 'projects:context-read',
+  projectsContextSave: 'projects:context-save',
+  projectsDir: 'projects:dir',
+  projectsWatchDir: 'projects:watch-dir',
+  projectsDirChanged: 'projects:dir-changed',
+  projectsOpenDir: 'projects:open-dir',
+  projectsChanged: 'projects:changed',
+
+  /** 受控浏览器（CDP 通道）：状态查询 / 启动或复用 */
+  browserStatus: 'browser:status',
+  browserOpen: 'browser:open',
+
+  tokenUsageStats: 'token-usage:stats',
+
+  vaultStatus: 'vault:status',
+  vaultSetup: 'vault:setup',
+  vaultUnlock: 'vault:unlock',
+  vaultLock: 'vault:lock',
+  vaultList: 'vault:list',
+  vaultCopy: 'vault:copy',
+  vaultAdd: 'vault:add',
+  vaultUpdate: 'vault:update',
+  vaultRemove: 'vault:remove',
+
+  todosList: 'todos:list',
+  todosAdd: 'todos:add',
+  todosToggle: 'todos:toggle',
+  todosToggleImportant: 'todos:toggle-important',
+  todosUpdate: 'todos:update',
+  todosRemove: 'todos:remove',
+
+  undoLast: 'undo:last',
+
+  prefsGetPersonality: 'prefs:get-personality',
+  prefsGetUiSettings: 'prefs:get-ui-settings',
+  prefsSaveContactOrder: 'prefs:save-contact-order',
+  prefsSavePersonality: 'prefs:save-personality',
+  prefsResolvePersonality: 'prefs:resolve-personality',
+  prefsGetMenuTheme: 'prefs:get-menu-theme',
+  prefsSaveMenuTheme: 'prefs:save-menu-theme',
+  prefsGetStartupAnimation: 'prefs:get-startup-animation',
+  prefsSaveStartupAnimation: 'prefs:save-startup-animation',
+  prefsGetMenuLayout: 'prefs:get-menu-layout',
+  prefsSaveMenuLayout: 'prefs:save-menu-layout',
+
+  windowPlace: 'window:place',
+  windowShow: 'window:show',
+  windowHide: 'window:hide',
+  windowMinimize: 'window:minimize',
+  windowToggleMaximize: 'window:toggle-maximize',
+  /** 最大化/还原真实状态推送（跨屏切换时原生状态是异步落定的，只能靠事件同步） */
+  windowMaximizedChanged: 'window:maximized-changed',
+  windowClose: 'window:close',
+
+  menuToggle: 'menu:toggle',
+  menuShown: 'menu:shown',
+  menuOpenSettings: 'menu:open-settings',
+
+  appEvent: 'app:event',
+  shellOpenExternal: 'shell:open-external',
+
+  // —— apps 命名空间（自治应用通道，应用注册于 main/apps/registry.ts）——
+  viewerReadFile: 'viewer:read-file',
+  /** 编辑模式 Ctrl+S：把全文写回原文件（invoke） */
+  viewerWriteFile: 'viewer:write-file',
+  /** 模式切换推送：菜单栏「阅读/编辑模式」点选后主进程发给 viewer 窗口 */
+  viewerModeChanged: 'viewer:mode-changed',
+  /** menu Bot·应用页入口：无参打开一个空 viewer 窗口 */
+  viewerLaunch: 'viewer:launch',
+  /** 空态「打开文件」：在调用窗口弹选择器，选中后本窗口加载 */
+  viewerOpenFile: 'viewer:open-file',
+  photoReadFile: 'photo:read-file',
+  /** 保存 / 导出：base64 数据写回磁盘 */
+  photoWriteFile: 'photo:write-file',
+  /** menu Bot·应用页入口：无参打开一个空 photo 窗口 */
+  photoLaunch: 'photo:launch',
+  /** 空态「打开图片」：在调用窗口弹选择器，选中后本窗口加载 */
+  photoOpenFile: 'photo:open-file',
+} as const
+
+export type IpcChannel = (typeof IPC)[keyof typeof IPC]

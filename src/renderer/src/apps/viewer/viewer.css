@@ -1,0 +1,240 @@
+/*
+ * viewer 页面壳：无边框窗口，自绘顶栏与文件菜单。
+ * 正文限宽居中保证长文可读性；body 默认 transparent / 不可选中，
+ * 这里补背景与正文可选中。
+ */
+
+.viewer-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.viewer-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  height: 52px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--bar-bg);
+  -webkit-app-region: drag;
+}
+
+.viewer-app {
+  color: var(--heading);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.viewer-menu-root { position: relative; display: flex; align-items: center; -webkit-app-region: no-drag; }
+.viewer-menu-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.viewer-menu-button:hover { background: var(--hover); color: var(--ink); }
+.viewer-menu-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.viewer-menu {
+  position: absolute;
+  z-index: 10;
+  top: 38px;
+  left: 0;
+  min-width: 128px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+.viewer-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--body);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.viewer-menu button:hover { background: var(--hover); color: var(--ink); }
+
+.viewer-title {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 280px;
+  margin: 0;
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-actions,
+.viewer-window-controls { display: flex; align-items: center; height: 100%; -webkit-app-region: no-drag; }
+.viewer-actions { gap: 2px; margin-left: auto; }
+.viewer-tool {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.viewer-tool:hover:not(:disabled), .viewer-tool.active { background: var(--hover); color: var(--ink); }
+.viewer-tool:disabled { opacity: 0.4; cursor: default; }
+.viewer-window-controls { margin-right: -14px; }
+.viewer-window-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.viewer-window-button:hover { background: var(--hover); color: var(--ink); }
+.viewer-window-button.close:hover { background: var(--danger); color: var(--accent-ink); }
+.viewer-window-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.viewer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 32px 48px;
+}
+
+.viewer-body :deep(.markdown-view) {
+  max-width: 860px;
+  margin: 0 auto;
+  user-select: text;
+}
+
+.viewer-placeholder {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  height: 100%;
+  color: var(--ink3);
+  font-size: 13px;
+  text-align: center;
+}
+
+.viewer-placeholder-text {
+  margin: 0;
+}
+
+.viewer-error {
+  color: var(--danger);
+}
+
+/* 编辑模式：等宽原文编辑；base.css 的 user-select:none 在这里放开 */
+.viewer-editor {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 1.7;
+  user-select: text;
+}
+
+/* 保存失败提示条：保留编辑现场，点击关闭 */
+.viewer-save-error {
+  position: fixed;
+  z-index: 200;
+  top: 12px;
+  left: 50%;
+  max-width: 80%;
+  padding: 8px 16px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 13px;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+/* 未保存关窗确认：beforeunload 拦下后弹出的自绘确认层 */
+.viewer-close-confirm {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.viewer-close-card {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+
+.viewer-close-text {
+  margin: 0 0 16px;
+  color: var(--heading);
+  font-size: 14px;
+}
+
+.viewer-close-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.viewer-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--body);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.viewer-btn:hover {
+  background: var(--hover);
+}
+
+.viewer-btn-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.viewer-btn-primary:hover {
+  background: var(--accent-deep);
+}
+
+.viewer-btn-danger {
+  color: var(--danger);
+}

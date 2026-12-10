@@ -1,0 +1,100 @@
+import { ToolRegistry, type FileUndoHooks } from './tools/types.js';
+import { AgentRuntime } from './agent/runtime.js';
+import { registerFilesystemTools } from './tools/fs-tools.js';
+import { registerShellTools } from './tools/shell-tools.js';
+import { registerGlobTool } from './tools/glob-tools.js';
+import { registerGrepTool } from './tools/grep-tools.js';
+import { registerBotTools } from './tools/bot-tools.js';
+import { registerAskUserTool } from './tools/ask-user.js';
+import { registerMemoryTools } from './tools/memory-tools.js';
+import { registerBotRulesTools } from './tools/bot-rules-tools.js';
+import { registerProjectTools } from './tools/project-tools.js';
+import { registerLoadTools } from './tools/load-tools.js';
+import { registerTodoTools } from './tools/todo-tools.js';
+import { registerScheduleTools } from './tools/schedule-tools.js';
+import { Scheduler } from './services/scheduler.js';
+import type { ScheduledTask } from './services/schedule-store.js';
+import type { LlmConfig } from './llm/client.js';
+import { BotManager, type BotNoticePolicy, type DelegationComplete } from './bot/manager.js';
+import type { AgentQuestion } from './protocol.js';
+import type { SessionEntity, SessionLogEntry, SessionStatus } from '../../shared/session.js';
+import type { StoredMessage } from '../../shared/chat.js';
+
+export interface AgentCoreOptions {
+  onBotStatus: (entity: SessionEntity, status: SessionStatus) => void;
+  onBotMessage: (entity: SessionEntity, message: StoredMessage) => void;
+  onBotQuestion: (entity: SessionEntity, questionId: string, questions: AgentQuestion[]) => void;
+  onBotProgress: (entity: SessionEntity, notice: string, policy: BotNoticePolicy) => void;
+  onBotLog?: (entity: SessionEntity, entry: SessionLogEntry) => void;
+  onDelegationComplete: (payload: DelegationComplete) => void;
+  fileUndo?: FileUndoHooks;
+  getLlmConfig?: () => Promise<LlmConfig | null>;
+}
+
+/**
+ * Agent 核心：工具注册表 + 会话运行时 + Bot 会话执行器 + 调度器。
+ * 与传输层解耦：内嵌 Electron 服务持有同一个 core，channel 只做协议翻译。
+ */
+export class AgentCore {
+  readonly agent: AgentRuntime;
+  readonly bots: BotManager;
+  readonly scheduler: Scheduler;
+  private scheduleHandler: ((task: ScheduledTask) => Promise<string | void>) | null = null;
+
+  constructor(options: AgentCoreOptions) {
+    const registry = new ToolRegistry();
+    registerFilesystemTools(registry);
+    registerShellTools(registry);
+    registerGlobTool(registry);
+    registerGrepTool(registry);
+    registerAskUserTool(registry);
+    // 桌面与浏览器工具保留独立实现，本版暂不注册，Bot 和 Agent 均不可用。
+    registerMemoryTools(registry);
+    registerTodoTools(registry);
+    this.bots = new BotManager({
+      registry,
+      undo: options.fileUndo,
+      getConfig: options.getLlmConfig ?? (async () => null),
+      onStatus: options.onBotStatus,
+      onMessage: options.onBotMessage,
+      onQuestion: options.onBotQuestion,
+      onProgress: options.onBotProgress,
+      onLog: options.onBotLog,
+      onDelegationComplete: options.onDelegationComplete,
+    });
+    registerBotTools(registry, this.bots);
+    registerBotRulesTools(registry);
+    registerProjectTools(registry);
+    registerLoadTools(registry);
+    this.agent = new AgentRuntime(registry, options.fileUndo);
+    this.scheduler = new Scheduler({ onFire: (task) => this.fireScheduled(task) });
+    registerScheduleTools(registry, this.scheduler);
+  }
+
+  setScheduleHandler(handler: (task: ScheduledTask) => Promise<string | void>): void {
+    this.scheduleHandler = handler;
+  }
+
+  private async fireScheduled(task: ScheduledTask): Promise<string | void> {
+    if (task.target === 'bot') {
+      if (!task.botId) throw new Error('定时任务缺少 botId');
+      await this.bots.send(task.botId, task.message, 'agent');
+      return `已启动 Bot 会话`;
+    }
+    if (!this.scheduleHandler) throw new Error('Agent 通道未就绪');
+    return this.scheduleHandler(task);
+  }
+
+  private disposing?: Promise<void>;
+
+  dispose(): Promise<void> {
+    if (this.disposing) return this.disposing;
+    this.scheduler.dispose();
+    this.disposing = this.bots.dispose();
+    return this.disposing;
+  }
+}
+
+export function createAgentCore(options: AgentCoreOptions): AgentCore {
+  return new AgentCore(options);
+}

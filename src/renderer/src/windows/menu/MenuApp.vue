@@ -1,0 +1,1131 @@
+<script setup lang="ts">
+import '../../styles/panel-drawer.css'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import type {
+  AppSettings,
+  PanelAppItem,
+  PanelRecentItems,
+  RuntimeStatus,
+} from '@shared/types'
+import {TODO_TYPE_DEFAULT} from '@shared/types'
+import type {BotCard} from '@shared/bot-protocol'
+import type {SessionEntity} from '@shared/session'
+import {toPlain} from '@shared/plain'
+import {PERSONALITY_PRESETS, type AgentPersonality} from '@shared/agent-protocol'
+import {defaultPromptFor, type ClipboardAttachmentResult} from '@shared/attachments'
+import orbbyIcon from '@assets/logo.png'
+import sendUpActiveIcon from '@assets/svg/send_up_active.svg'
+import artifactsRailIcon from '@assets/svg/制品仓库.svg'
+import viewerAppIcon from '@assets/svg/markdown.svg'
+import photoAppIcon from '@assets/svg/照片.svg'
+import {
+  IconListDetails as listDetailsIcon,
+  IconMaximize as maximizeIcon,
+  IconMinus as minimizeIcon,
+  IconDeviceAnalytics as usageIcon,
+  IconSettings as settingIcon,
+  IconX as closeIcon,
+  IconMoodSmile,
+  IconCalendarMonth as todoComposerIcon,
+  IconSun as sunIcon,
+  IconMoon as moonIcon,
+  IconPalette as paletteIcon,
+  IconFilter2 as memoryRailIcon,
+  IconTag as todoRailIcon,
+  IconKey as vaultRailIcon,
+} from '@tabler/icons-vue'
+import {agentClient} from '../../services/agent-client'
+import {attachmentStore} from '../../services/attachments'
+import {todoStore} from '../../services/todos'
+import {showToast} from '../../services/toast'
+import ToastViewport from '../../components/ToastViewport.vue'
+import {chat} from './chat'
+import {COMMANDS, findExactCommand, matchPrepareCommand} from './commands'
+import {createPanel} from './panel'
+import {applyUserProfile} from './user-profile'
+import MessageList from './components/MessageList.vue'
+import WelcomeHero from './components/WelcomeHero.vue'
+import BotWelcome from './components/BotWelcome.vue'
+import QuestionCard from './components/QuestionCard.vue'
+import ModelPicker from './components/ModelPicker.vue'
+import Palette from './components/Palette.vue'
+import AttachmentStrip from './components/AttachmentStrip.vue'
+import ImageViewer from '../../components/ImageViewer.vue'
+import ContextViewer from './components/ContextViewer.vue'
+import TodoPage from './pages/TodoPage.vue'
+import MemoryPage from './pages/MemoryPage.vue'
+import SettingsDialog from './components/SettingsDialog.vue'
+import UsageDialog from './components/UsageDialog.vue'
+import ColorPaletteDialog from './components/ColorPaletteDialog.vue'
+import ArtifactPanel from './components/drawers/ArtifactPanel.vue'
+import VaultPanel from './components/drawers/VaultPanel.vue'
+import ContactPanel from './components/right-panels/ContactPanel.vue'
+import ProjectPanel from './components/right-panels/ProjectPanel.vue'
+import BotInfoDialog from './components/BotInfoDialog.vue'
+import type {PendingAttachment} from '../../services/attachments'
+
+const runtime = ref<RuntimeStatus>({state: 'starting', pid: null})
+const frameGlowColors = ['violet', 'coral', 'cyan', 'amber', 'blue'] as const
+type FrameGlowColor = (typeof frameGlowColors)[number]
+const frameGlow = ref<FrameGlowColor>('violet')
+let frameGlowTimer: ReturnType<typeof setInterval> | undefined
+const themeDark = ref(document.documentElement.dataset.theme === 'dark')
+const themeSwitching = ref(false)
+let themeObserver: MutationObserver | undefined
+
+function changeFrameGlow(): void {
+  const options = frameGlowColors.filter((color) => color !== frameGlow.value)
+  frameGlow.value = options[Math.floor(Math.random() * options.length)]
+}
+
+async function toggleMenuTheme(): Promise<void> {
+  if (themeSwitching.value) return
+  themeSwitching.value = true
+  try {
+    const theme = await window.orbby.prefs.saveMenuTheme(!themeDark.value)
+    document.documentElement.dataset.theme = theme
+    themeDark.value = theme === 'dark'
+  } catch (error) {
+    showToast(`切换主题失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+  } finally {
+    themeSwitching.value = false
+  }
+}
+const settings = ref<AppSettings | null>(null)
+const message = computed({
+  get: () => chat.state.composerText,
+  set: (text: string) => { chat.state.composerText = text },
+})
+const usageOpen = ref(false)
+const colorPaletteOpen = ref(false)
+const isMaximized = ref(false)
+const settingsOpen = ref(false)
+type DrawerId = 'todos' | 'artifacts' | 'memory' | 'vault'
+const activeDrawer = ref<DrawerId | null>(null)
+const bots = ref<BotCard[]>([])
+const contactOrder = ref<string[]>([])
+const contactOrderReady = ref(false)
+const contactOrderSaving = ref(false)
+
+/** 只调整联系人视图，不改变 Bot 定义、欢迎页顺序或当前会话。 */
+async function saveContactOrder(order: string[]): Promise<void> {
+  if (!contactOrderReady.value || contactOrderSaving.value) return
+  const previous = contactOrder.value
+  contactOrder.value = order
+  contactOrderSaving.value = true
+  try {
+    const saved = await window.orbby.prefs.saveContactOrder(toPlain(order))
+    contactOrder.value = saved.contacts.order
+  } catch {
+    contactOrder.value = previous
+    showToast('顺序保存失败，请重试', 'error')
+  } finally {
+    contactOrderSaving.value = false
+  }
+}
+const infoBot = ref<BotCard | null>(null)
+
+/** 详情弹窗的“使用 Bot”沿用联系人切换会话。 */
+function useInfoBot(bot: BotCard): void {
+  handleContactSelect({kind: 'bot', id: bot.id})
+}
+
+/** 删除后同步联系人和消息列表中的 Bot 定义。 */
+async function refreshBotsAfterDelete(): Promise<void> {
+  const deletedId = infoBot.value?.id
+  await chat.refreshContacts()
+  bots.value = chat.state.bots
+  if (deletedId && chat.activeEntity.kind === 'bot' && chat.activeEntity.id === deletedId) {
+    await chat.switchEntity({kind: 'agent'})
+  }
+}
+
+/** 待办输入目标：与主输入框共用，按钮或 /todo 打开。 */
+const todoQuickOpen = ref(false)
+const todoSubmitting = ref(false)
+const panelApps = ref<PanelAppItem[]>([])
+const panelRecent = ref<PanelRecentItems>({apps: [], bots: []})
+const drawerItems = [
+  {id: 'todos', label: '待办', icon: todoRailIcon},
+  {id: 'artifacts', label: '成品', icon: artifactsRailIcon},
+  {id: 'memory', label: '记忆', icon: memoryRailIcon},
+  {id: 'vault', label: '密码本', icon: vaultRailIcon},
+] as const
+const modelPickerOpen = ref(false)
+const personalityMenuOpen = ref(false)
+const personalityMenuWrap = ref<HTMLElement | null>(null)
+const personality = ref<AgentPersonality>('humor')
+const PERSONALITY_LABELS: Record<AgentPersonality, string> = {
+  humor: '幽默',
+  serious: '严谨',
+  concise: '简洁',
+}
+const modelPickerRef = ref<InstanceType<typeof ModelPicker> | null>(null)
+const composerInput = ref<HTMLTextAreaElement | null>(null)
+const modelChipWrap = ref<HTMLElement | null>(null)
+
+/** 右栏入口一次只打开一个抽屉。 */
+function toggleDrawer(id: DrawerId): void {
+  activeDrawer.value = activeDrawer.value === id ? null : id
+}
+
+function handleDrawerEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && activeDrawer.value) activeDrawer.value = null
+}
+
+/** 打开设置弹窗（/setting、模型浮层「＋」、Ctrl+Alt+` 共用）。 */
+function openSettings(): void {
+  settingsOpen.value = true
+  modelPickerOpen.value = false
+  // 弹窗期间主输入框让出焦点，避免键盘输入继续进输入框
+  composerInput.value?.blur()
+}
+
+/* ---------------- 对话详情查看 ---------------- */
+
+const conversationDetailOpen = ref(false)
+const conversationDetailSupportsTrace = computed(() => {
+  const bot = chat.state.bots.find(item => `bot:${item.id}` === chat.state.activeEntityKey)
+  return bot?.supportsTrace ?? true
+})
+const conversationDetailRefreshKey = computed(() => {
+  const view = chat.conversation(chat.state.activeEntityKey)
+  return `${view.revision}:${view.draft?.text.length ?? 0}:${view.status}`
+})
+
+/** 从输入坞打开会话详情：Agent 与 Bot 均默认上下文页签。 */
+function openConversationDetail(): void {
+  composerInput.value?.blur()
+  conversationDetailOpen.value = true
+}
+
+/** / 命令面板。 */
+const commandPanel = createPanel(() => COMMANDS)
+
+function resizeComposer(): void {
+  const input = composerInput.value
+  if (!input) return
+  input.style.height = 'auto'
+  const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight) || 24
+  const maxHeight = lineHeight * 8
+  input.style.height = `${Math.min(input.scrollHeight, maxHeight)}px`
+  input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden'
+}
+
+/** 输入变化驱动命令面板；待办目标模式下不弹面板。 */
+watch(message, (text) => {
+  void nextTick(resizeComposer)
+  modelPickerOpen.value = false
+  if (todoQuickOpen.value) {
+    commandPanel.hide()
+    return
+  }
+  commandPanel.updateQuery(text)
+})
+
+/** 输入历史（内存、全窗口共享，对齐 Flutter：不持久化、无上限、仅连续相同去重）。 */
+const inputHistory: string[] = []
+let historyIndex = -1
+let historyDraft = ''
+
+/** 切换或清空后重置历史浏览，避免向下回填上一个对话的临时草稿。 */
+watch(() => [chat.state.activeEntityKey, chat.conversation(chat.state.activeEntityKey).epoch], () => {
+  historyIndex = -1
+  historyDraft = ''
+  todoQuickOpen.value = false
+  commandPanel.hide()
+  void nextTick(resizeComposer)
+})
+
+/** 历史回填后光标置尾（对齐 Flutter _setInputText）。 */
+function setInputText(text: string): void {
+  message.value = text
+  void nextTick(() => {
+    const el = composerInput.value
+    if (el) el.selectionStart = el.selectionEnd = el.value.length
+  })
+}
+
+function addInputHistory(text: string): void {
+  const value = text.trim()
+  if (!value) return
+  if (inputHistory.length && inputHistory[inputHistory.length - 1] === value) {
+    historyIndex = -1
+    historyDraft = ''
+    return
+  }
+  inputHistory.push(value)
+  historyIndex = -1
+  historyDraft = ''
+}
+
+/** ↑：首次浏览先存草稿；到最老一条封顶停留。 */
+function showPreviousInput(): void {
+  if (!inputHistory.length) return
+  if (historyIndex === -1) historyDraft = message.value
+  if (historyIndex < inputHistory.length - 1) historyIndex += 1
+  setInputText(inputHistory[inputHistory.length - 1 - historyIndex])
+}
+
+/** ↓：越过最新一条时恢复草稿；不在浏览态无操作。 */
+function showNextInput(): void {
+  if (historyIndex === -1) return
+  if (historyIndex > 0) {
+    historyIndex -= 1
+    setInputText(inputHistory[inputHistory.length - 1 - historyIndex])
+  } else {
+    historyIndex = -1
+    setInputText(historyDraft)
+    historyDraft = ''
+  }
+}
+
+/** 时间问候：与 Flutter 五档一致（窗口打开时取当前小时） */
+const greeting = computed(() => {
+  const hour = new Date().getHours()
+  if (hour < 5) return '夜深了'
+  if (hour < 11) return '早上好'
+  if (hour < 13) return '中午好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
+})
+
+const recentApps = computed(() => sortByRecent(panelApps.value, panelRecent.value.apps, (app) => app.id))
+const panelAppIcons: Record<string, string> = {viewer: viewerAppIcon, photo: photoAppIcon}
+
+/**
+ * 单色 SVG 图标经 CSS mask 渲染（不要用 <img>）：图形的填充色交给 currentColor，
+ * 这样左栏 hover / active 与深浅主题切换时图标颜色都能自动跟随。
+ */
+function railIconStyle(image: string): Record<string, string> {
+  return {'--rail-icon': `url("${image}")`}
+}
+
+function sortByRecent<T>(items: T[], recent: string[], key: (item: T) => string): T[] {
+  return [...items]
+      .map((item, index) => ({item, index, rank: recent.indexOf(key(item))}))
+      .sort((a, b) => {
+        const aRank = a.rank < 0 ? recent.length + a.index : a.rank
+        const bRank = b.rank < 0 ? recent.length + b.index : b.rank
+        return aRank - bRank
+      })
+      .slice(0, 4)
+      .map(({item}) => item)
+}
+
+async function recordPanelUse(kind: 'apps' | 'bots', id: string): Promise<void> {
+  panelRecent.value = await window.orbby?.panel.recordRecent(kind, id) ?? panelRecent.value
+}
+
+async function launchPanelApp(item: PanelAppItem): Promise<void> {
+  const launched = await window.orbby?.invoke(`${item.id}:launch`).catch(() => false)
+  if (launched) await recordPanelUse('apps', item.id)
+}
+
+/**
+ * 会话区：有消息、草稿或正在流式时显示消息列表，否则显示欢迎页。
+ */
+const chatMode = computed(
+    () =>
+        chat.displayMessages.length > 0 ||
+        chat.state.draft !== null ||
+        chat.busy,
+)
+
+/** 当前会话是 Bot 时取它的卡片，复制文本按 Bot 名称标注发言者。 */
+const activeBotCard = computed(() => {
+  const entity = chat.activeEntity
+  if (entity.kind !== 'bot') return undefined
+  return bots.value.find(bot => bot.id === entity.id)
+})
+
+/** 欢迎页头像排：用户 Bot 优先，展示全部可用 Bot；加载失败的 Bot 不进排。 */
+const welcomeBots = computed(() => {
+  const usable = bots.value.filter(bot => bot.tag !== '加载失败')
+  return [
+    ...usable.filter(bot => bot.source === 'user'),
+    ...usable.filter(bot => bot.source === 'builtin'),
+  ]
+})
+
+const activeProfile = computed(() => {
+  const current = settings.value
+  if (!current) return null
+  return current.profiles.find((profile) => profile.id === current.activeProfileId) ?? current.profiles[0] ?? null
+})
+const profileLabel = computed(() => {
+  const profile = activeProfile.value
+  if (!profile) return '未配置模型'
+  return profile.model ? `${profile.name} · ${profile.model}` : profile.name
+})
+
+function fillComposer(text: string): void {
+  message.value = text
+  composerInput.value?.focus()
+}
+
+/** 欢迎页快捷发送复用输入坞链路，保留附件、输入历史和命令处理。 */
+function sendWelcomeMessage(text: string): void {
+  if (chat.busy) return
+  fillComposer(text)
+  submitFromInput()
+}
+
+/* ---------------- 附件：粘贴 / 热键 / 查看 ---------------- */
+
+const attachmentViewer = ref<{ src: string | null; fileName: string } | null>(null)
+
+/** 手动把剪贴板文本插入光标处（Ctrl+V 被接管后原生粘贴不再触发）。 */
+async function pasteTextIntoInput(): Promise<boolean> {
+  const text = await window.orbby.attachments.readClipboardText().catch(() => '')
+  if (!text) return false
+  const el = composerInput.value
+  if (!el) {
+    message.value += text
+    return true
+  }
+  const start = el.selectionStart ?? message.value.length
+  const end = el.selectionEnd ?? message.value.length
+  message.value = message.value.slice(0, start) + text + message.value.slice(end)
+  void nextTick(() => {
+    el.selectionStart = el.selectionEnd = start + text.length
+  })
+  return true
+}
+
+/** 读取到的附件加入附件条；忙时只提示不加入。 */
+async function addClipboardAttachment(result: ClipboardAttachmentResult): Promise<void> {
+  if (!result) return
+  if (result.kind !== 'file' && result.kind !== 'bitmap') {
+    await attachmentStore.add(result) // add 内部给出不支持/超限提示
+    return
+  }
+  if (chat.busy) {
+    attachmentStore.showHint('回复进行中，请稍后再添加附件')
+    return
+  }
+  await attachmentStore.add(result)
+  composerInput.value?.focus()
+}
+
+/**
+ * Ctrl+V：先试剪贴板附件；没有附件时回退手动文本粘贴。
+ * 与 Flutter 一致——不支持的类型优先回退文本，无文本才提示。
+ */
+async function pasteIntoInput(): Promise<void> {
+  let result: ClipboardAttachmentResult = null
+  try {
+    result = await window.orbby.attachments.readClipboard()
+    // 只打摘要：base64 可能有几 MB，整串打印会明显卡顿
+    console.info('[Orbby] 剪贴板读取结果：', result?.kind ?? null, result
+        ? {
+          fileName: (result as { fileName?: string }).fileName,
+          sizeBytes: (result as { sizeBytes?: number }).sizeBytes
+        }
+        : null)
+  } catch (error) {
+    attachmentStore.showHint(`读取剪贴板失败：${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+  if (result?.kind === 'file' || result?.kind === 'bitmap') {
+    await addClipboardAttachment(result)
+    return
+  }
+  const pasted = await pasteTextIntoInput()
+  if (!pasted && result) await attachmentStore.add(result)
+}
+
+/**
+ * 待办目标模式下 Ctrl/Cmd+Enter：在光标处插入换行，不提交。
+ * 优先 execCommand 以保留原生撤销栈；不可用时退回手工拼接并在下一帧定位光标到换行之后。
+ * 两条路径都在下一帧重算自动高度。
+ */
+function insertComposerLineBreak(): void {
+  const el = composerInput.value
+  if (!el) {
+    message.value += '\n'
+    return
+  }
+  const before = el.value
+  const start = el.selectionStart ?? before.length
+  const end = el.selectionEnd ?? before.length
+  let inserted = false
+  try {
+    inserted = document.execCommand('insertText', false, '\n')
+  } catch {
+    inserted = false
+  }
+  if (inserted && el.value !== before) {
+    // execCommand 已改 DOM 并经 input 事件同步 v-model，光标与滚动由浏览器维持
+    message.value = el.value
+    void nextTick(resizeComposer)
+    return
+  }
+  // 回退：手工拼接后下一帧写回 DOM，再定位光标到换行之后
+  message.value = `${before.slice(0, start)}\n${before.slice(end)}`
+  const caret = start + 1
+  void nextTick(() => {
+    resizeComposer()
+    el.setSelectionRange(caret, caret)
+  })
+}
+
+/** textarea keydown：Ctrl+V 粘贴接管、待办模式 Ctrl+Enter 换行（须先于面板/其它按键分支）。 */
+function handleComposerKeydown(event: KeyboardEvent): void {
+  const withModifier = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+  if (withModifier && event.key.toLowerCase() === 'v') {
+    event.preventDefault()
+    void pasteIntoInput()
+    return
+  }
+  // 仅待办目标模式接管：Enter（无修饰键）仍由 @keydown.enter.exact 保存待办
+  if (todoQuickOpen.value && withModifier && (event.key === 'Enter' || event.key === 'NumpadEnter')) {
+    event.preventDefault()
+    insertComposerLineBreak()
+  }
+}
+
+/** 附件预览：图片看大图，非图片用系统程序打开。 */
+async function openAttachment(item: PendingAttachment): Promise<void> {
+  if (!item.mimeType.startsWith('image/')) {
+    await window.orbby.attachments.openFile(chat.state.activeEntityKey, item.localPath)
+    return
+  }
+  attachmentViewer.value = {
+    src: `data:${item.mimeType};base64,${item.dataBase64}`,
+    fileName: item.fileName,
+  }
+}
+
+/** 带附件发送：取走就绪附件；未就绪时不发（保留在附件条里）。 */
+async function sendWithAttachments(text: string): Promise<void> {
+  if (chat.busy) {
+    attachmentStore.showHint('回复进行中，请等待当前回复完成再发送附件')
+    return
+  }
+  const ready = await attachmentStore.takeReady()
+  if (!ready.length) {
+    attachmentStore.showHint('附件尚未就绪，请稍候再发送')
+    return
+  }
+  message.value = ''
+  const prompt = text || defaultPromptFor(ready.map((item) => item.meta.mimeType))
+  await chat.send(prompt, ready)
+}
+
+/** 切换为待办目标，内容沿用主输入框，目标条只显示一项。 */
+function openTodoQuick(): void {
+  todoQuickOpen.value = true
+  commandPanel.hide()
+  composerInput.value?.focus()
+}
+
+function closeTodoQuick(): void {
+  todoQuickOpen.value = false
+  composerInput.value?.focus()
+}
+
+function toggleTodoQuick(): void {
+  if (todoQuickOpen.value) closeTodoQuick()
+  else openTodoQuick()
+}
+
+/** 联系人点击：Agent / Bot 切换当前会话。 */
+function handleContactSelect(entity: SessionEntity): void {
+  void chat.switchEntity(entity)
+}
+
+function submitFromInput(): void {
+  if (todoQuickOpen.value) {
+    void submitTodoFromInput()
+    return
+  }
+  // Enter 三层语义（与 Flutter 一致）：面板可见=确认高亮项；命令分派；正常发送
+  if (commandPanel.state.visible) {
+    confirmCommand(commandPanel.state.selectedIndex)
+    return
+  }
+  // 模型浮层可见时 Enter 确认模型选择（不发送消息）
+  if (modelPickerOpen.value && modelPickerRef.value) {
+    void modelPickerRef.value.confirm()
+    return
+  }
+  const value = message.value.trim()
+  const hasAttachments = attachmentStore.state.items.length > 0
+  // 输入为空且无附件不发送；有附件时允许说明为空（用默认文案）
+  if (!value && !hasAttachments) return
+  // 按下发送即入历史（命令与普通文本同路，不看后续成败）
+  addInputHistory(value)
+  if (value.startsWith('/')) {
+    dispatchCommand(value)
+    return
+  }
+  if (hasAttachments) {
+    void sendWithAttachments(value)
+    return
+  }
+  message.value = ''
+  // 流式进行中由 chat.send 排队（->next task: 气泡，流结束续发）
+  void chat.send(value)
+}
+
+/** 创建成功才清空输入；失败保留内容，保存期间避免重复提交。 */
+async function submitTodoFromInput(): Promise<void> {
+  const value = message.value.trim()
+  if (!value.replace(/^!\s*/, '').trim() || todoSubmitting.value) return
+  todoSubmitting.value = true
+  try {
+    await addTodo(value)
+    addInputHistory(value)
+    if (message.value.trim() === value) {
+      message.value = ''
+      closeTodoQuick()
+    }
+  } catch (error) {
+    showToast(`添加待办失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+  } finally {
+    todoSubmitting.value = false
+  }
+}
+
+/** 命令参数与目标模式共用创建逻辑，保留 ! 前缀标记重要。 */
+async function addTodo(argument: string): Promise<void> {
+  const content = argument.replace(/^!\s*/, '').trim()
+  await todoStore.add({title: '', content, type: TODO_TYPE_DEFAULT}, argument.trimStart().startsWith('!'))
+  showToast(`已添加待办：${content}`)
+}
+
+/** 发送命令：精确匹配直接执行；`/名 参数` 剥前缀执行；不匹配丢弃不发 AI。 */
+function dispatchCommand(value: string): void {
+  message.value = ''
+  const exact = findExactCommand(value)
+  if (exact) {
+    void executeCommand(exact.name, '')
+    return
+  }
+  const prepared = matchPrepareCommand(value)
+  if (prepared) void executeCommand(prepared.command.name, prepared.argument)
+}
+
+/** 面板确认命令：immediate 清空输入框执行；prepareInput 写 `/名 ` 等补参。 */
+function confirmCommand(index: number): void {
+  const entry = commandPanel.state.items[index]
+  if (!entry) return
+  // /todo 确认后切换目标，待办内容在主输入框填写。
+  if (entry.name === 'todo') {
+    commandPanel.dismiss(message.value)
+    message.value = ''
+    void executeCommand(entry.name, '')
+    return
+  }
+  if (entry.behavior === 'prepareInput') {
+    const next = `/${entry.name} `
+    message.value = next
+    // 按补参后的尾段记 dismiss：刚确认的面板不复活，片段再变才恢复
+    commandPanel.dismiss(next)
+  } else {
+    commandPanel.dismiss(message.value)
+    // /file 保留 '/' 之前的文本，选择文件后只替换最后一个命令片段
+    if (entry.name !== 'file') message.value = ''
+    void executeCommand(entry.name, '')
+  }
+  composerInput.value?.focus()
+}
+
+/**
+ * ↑↓：命令面板 → 模型浮层 → 输入历史。
+ */
+function handleArrow(event: KeyboardEvent, delta: number): void {
+  // 待办内容含换行时 ↑↓ 交还原生光标移动，否则多行待办无法在行间移动
+  if (todoQuickOpen.value && message.value.includes('\n')) return
+  if (commandPanel.state.visible) {
+    event.preventDefault()
+    commandPanel.move(delta)
+  } else if (modelPickerOpen.value && modelPickerRef.value) {
+    event.preventDefault()
+    modelPickerRef.value.move(delta)
+  } else if (delta < 0) {
+    event.preventDefault()
+    showPreviousInput()
+  } else {
+    event.preventDefault()
+    showNextInput()
+  }
+}
+
+/** Tab：命令面板/模型浮层可见时确认高亮项，否则放行焦点转移。 */
+function handleTab(event: KeyboardEvent): void {
+  if (commandPanel.state.visible) {
+    event.preventDefault()
+    confirmCommand(commandPanel.state.selectedIndex)
+  } else if (modelPickerOpen.value && modelPickerRef.value) {
+    event.preventDefault()
+    void modelPickerRef.value.confirm()
+  }
+}
+
+/** 发送按钮：用户或后台回合执行中转为停止。 */
+function handleSendButton(): void {
+  if (chat.busy) chat.cancel()
+  else submitFromInput()
+}
+
+/** Esc 级联：命令面板 → 模型浮层 → 性格菜单 → 待办目标 → 提问 → 取消发送 */
+function handleComposerEsc(): void {
+  if (commandPanel.state.visible) {
+    commandPanel.dismiss(message.value)
+    return
+  }
+  if (modelPickerOpen.value) {
+    modelPickerOpen.value = false
+    return
+  }
+  if (personalityMenuOpen.value) {
+    personalityMenuOpen.value = false
+    return
+  }
+  if (todoQuickOpen.value) {
+    closeTodoQuick()
+    return
+  }
+  if (chat.state.question) {
+    chat.cancelQuestion()
+    return
+  }
+  if (chat.busy) chat.cancel()
+}
+
+/** / 命令执行分派（依赖后续阶段窗口的先给占位提示）。 */
+async function executeCommand(name: string, argument: string): Promise<void> {
+  const local = (text: string) => chat.addLocalMessage(text)
+  try {
+    switch (name) {
+      case 'help': {
+        const lines = COMMANDS.map((entry) => `- /${entry.name} — ${entry.description}`)
+        await local(`可用命令：\n${lines.join('\n')}`)
+        return
+      }
+      case 'palette': {
+        colorPaletteOpen.value = true
+        return
+      }
+      case 'test':
+        await chat.send('这是一条测试消息，请回答收到。')
+        return
+      case 'clear':
+        await clearCurrentContext()
+        return
+      case 'compact':
+        if (chat.state.activeEntityKey !== 'agent') {
+          await local('压缩上下文仅对主 Agent 可用')
+          return
+        }
+        await local('正在压缩对话上下文…')
+        await agentClient.compact()
+        await local('已压缩对话上下文')
+        return
+      case 'status': {
+        if (chat.state.activeEntityKey !== 'agent') {
+          await local('查看上下文状态仅对主 Agent 可用')
+          return
+        }
+        const s = await agentClient.status()
+        await local(
+            [
+              `上下文长度：${String(s.totalTokens ?? '-')} / ${String(s.maxTokens ?? '-')} tokens（${String(s.usagePercent ?? '-')}%）`,
+              `消息数：${String(s.messageCount ?? '-')}，事件数：${String(s.eventCount ?? '-')}`,
+              `轮次：${String(s.turn ?? '-')}，步骤：${String(s.step ?? '-')}`,
+              s.lastCompactionAt ? `上次压缩：${String(s.lastCompactionAt)}` : '尚未压缩',
+            ].join('\n'),
+        )
+        return
+      }
+      case 'file': {
+        const selected = await window.orbby.attachments.pickFile()
+        if (!selected) return
+        // 只替换最后一个命令片段，保留 '/' 之前的正文
+        const current = message.value
+        const slash = current.lastIndexOf('/')
+        const prefix = slash < 0 ? '' : current.slice(0, slash)
+        message.value = `${prefix}${selected} `
+        composerInput.value?.focus()
+        return
+      }
+      case 'todo': {
+        const content = argument.replace(/^!\s*/, '').trim()
+        if (!content) {
+          // 不带内容切换待办目标；带内容直接创建。
+          openTodoQuick()
+          return
+        }
+        await addTodo(argument)
+        return
+      }
+      case 'project': {
+        const projectName = argument.trim()
+        if (!projectName) {
+          await local('用法：/project 项目名，将在用户目录/OrbbyProjects 下创建空目录并选中项目。')
+          return
+        }
+        const entity = chat.state.activeEntityKey
+        const project = await window.orbby.projects.createLocal(
+          projectName, entity.startsWith('bot:') ? entity.slice(4) : undefined,
+        )
+        showToast(`已创建项目：${project.name}`)
+        return
+      }
+      case 'rollback': {
+        const result = await window.orbby.undo.last()
+        await local(result || '没有可回滚的文件改动')
+        return
+      }
+      case 'retry':
+        await chat.retryLast()
+        return
+      case 'copy': {
+        const snapshot = await window.orbby.session.current(chat.state.activeEntityKey)
+        if (!snapshot.messages.length) {
+          await local('当前没有可复制的对话内容')
+          return
+        }
+        await navigator.clipboard.writeText(JSON.stringify(snapshot.messages, null, 2))
+        await local('已复制当前会话的消息 JSON')
+        return
+      }
+      case 'copy-txt': {
+        const messages = chat.state.messages
+        if (!messages.length) {
+          await local('当前没有可复制的对话内容')
+          return
+        }
+        const text = messages
+            .map((item) => `${item.internalEvent ? '[应用通知]' : item.isUser ? '[用户]' : `[${activeBotCard.value?.name ?? 'Orbby'}]`} ${item.text}`)
+            .join('\n\n')
+        await navigator.clipboard.writeText(text)
+        await local('已复制当前对话文本')
+        return
+      }
+      default:
+        return
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    if (name === 'todo') showToast(`待办操作失败：${detail}`, 'error')
+    else await chat.addLocalMessage(`命令执行失败：${detail}`)
+  }
+}
+
+/** 清空当前会话并新开一个，与 /clear 共用同一操作。 */
+async function clearCurrentContext(): Promise<void> {
+  await chat.clearContext()
+  attachmentStore.clear()
+  message.value = ''
+}
+
+function handleDocumentClick(event: MouseEvent): void {
+  if (modelPickerOpen.value && modelChipWrap.value && !modelChipWrap.value.contains(event.target as Node)) {
+    modelPickerOpen.value = false
+  }
+  if (personalityMenuOpen.value && personalityMenuWrap.value && !personalityMenuWrap.value.contains(event.target as Node)) {
+    personalityMenuOpen.value = false
+  }
+}
+
+async function selectPersonality(value: AgentPersonality): Promise<void> {
+  try {
+    const saved = await window.orbby.prefs.savePersonality(value)
+    personality.value = saved as AgentPersonality
+    personalityMenuOpen.value = false
+    showToast(`已切换为${PERSONALITY_LABELS[value]}风格`)
+  } catch (error) {
+    await chat.addLocalMessage(`性格切换失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+const cleanup: Array<() => void> = []
+
+function focusComposerOnWindowFocus(): void {
+  if (!document.hasFocus() || settingsOpen.value || usageOpen.value || activeDrawer.value ||
+      conversationDetailOpen.value || attachmentViewer.value ||
+      modelPickerOpen.value || personalityMenuOpen.value) return
+  composerInput.value?.focus()
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleDrawerEscape)
+  themeDark.value = document.documentElement.dataset.theme === 'dark'
+  themeObserver = new MutationObserver(() => {
+    themeDark.value = document.documentElement.dataset.theme === 'dark'
+  })
+  themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']})
+  frameGlow.value = frameGlowColors[Math.floor(Math.random() * frameGlowColors.length)]
+  frameGlowTimer = setInterval(changeFrameGlow, 60 * 60 * 1000)
+  window.addEventListener('focus', focusComposerOnWindowFocus)
+  focusComposerOnWindowFocus()
+  void todoStore.load()
+  const api = window.orbby
+  if (!api) return
+  runtime.value = await api.getRuntimeStatus()
+  settings.value = await api.getSettings()
+  applyUserProfile(settings.value)
+  personality.value = (await api.prefs.getPersonality()) as AgentPersonality
+  bots.value = await api.bots.list().catch(() => [])
+  try {
+    contactOrder.value = (await api.prefs.getUiSettings()).contacts.order
+    contactOrderReady.value = true
+  } catch {
+    showToast('界面配置读取失败，暂时无法调整联系人顺序', 'error')
+  }
+  panelApps.value = await api.panel.apps().catch(() => [])
+  panelRecent.value = await api.panel.recent().catch(() => ({apps: [], bots: []}))
+  await chat.initialize()
+  cleanup.push(
+      api.onRuntimeStatusChanged((status) => {
+        runtime.value = status
+      }),
+      api.onSettingsChanged((value) => {
+        settings.value = value
+        applyUserProfile(value)
+      }),
+      // Ctrl+Alt+` / 托盘菜单：主进程通知打开设置
+      api.onOpenSettings(() => openSettings()),
+      // Shift+Ctrl+V 全局热键：主进程读到附件后推送
+      api.attachments.onClipboardPush((result) => {
+        if (result) void addClipboardAttachment(result)
+      }),
+      // 最大化状态以主进程推送为准：跨屏切换后 toggleMaximize 的返回值可能滞后
+      api.window.onMaximizedChanged((maximized) => {
+        isMaximized.value = maximized
+      }),
+  )
+  document.addEventListener('click', handleDocumentClick)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleDrawerEscape)
+  themeObserver?.disconnect()
+  if (frameGlowTimer) clearInterval(frameGlowTimer)
+  window.removeEventListener('focus', focusComposerOnWindowFocus)
+  cleanup.forEach((dispose) => dispose())
+  document.removeEventListener('click', handleDocumentClick)
+})
+
+function minimizeWindow(): void {
+  void window.orbby?.window.minimize()
+}
+
+async function toggleMaximize(): Promise<void> {
+  // 真实状态只由 onMaximizedChanged 推送决定：副屏最大化的返回值不可靠，不能反向覆盖
+  await window.orbby?.window.toggleMaximize()
+}
+
+function closeWindow(): void {
+  void window.orbby?.window.close()
+}
+
+</script>
+
+<template>
+  <div class="menu-window" :data-frame-glow="frameGlow">
+    <div class="menu-frame">
+      <header class="agent-topbar drag-region">
+        <div class="window-actions no-drag">
+          <button type="button" aria-label="最小化" title="最小化" @click="minimizeWindow">
+            <component :is="minimizeIcon" :size="14"/>
+          </button>
+          <button type="button" :aria-label="isMaximized ? '还原' : '最大化'"
+                  :title="isMaximized ? '还原' : '最大化'" @click="toggleMaximize">
+            <component :is="maximizeIcon" :size="14"/>
+          </button>
+          <button type="button" class="close" aria-label="关闭" title="关闭" @click="closeWindow">
+            <component :is="closeIcon" :size="14"/>
+          </button>
+        </div>
+      </header>
+      <div class="shell">
+        <nav class="side-rail" aria-label="外观设置">
+          <img class="side-rail-logo" :src="orbbyIcon" alt="Orbby"/>
+          <button type="button" :disabled="themeSwitching"
+                  :title="themeDark ? '切换到浅色主题' : '切换到深色主题'"
+                  :aria-label="themeDark ? '切换到浅色主题' : '切换到深色主题'"
+                  @click="toggleMenuTheme">
+            <component :is="themeDark ? sunIcon : moonIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
+          </button>
+          <button type="button" title="切换渐变颜色" aria-label="切换渐变颜色" @click="changeFrameGlow">
+            <component :is="paletteIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
+          </button>
+        </nav>
+        <div class="content-card">
+        <aside class="panel-sidebar" aria-label="联系人面板">
+          <ContactPanel
+              :bots="bots"
+              :sessions="chat.state.sessions"
+              :active-entity-key="chat.state.activeEntityKey"
+              :order="contactOrder"
+              :sort-disabled="!contactOrderReady || contactOrderSaving"
+              @reorder="saveContactOrder"
+              @select="handleContactSelect"
+              @bot-info="infoBot = $event"
+              @create="showToast('创建联系人待接入')"
+          />
+          <ProjectPanel :active-entity-key="chat.state.activeEntityKey"/>
+        </aside>
+        <div class="main-column">
+          <main class="content" :class="{ idle: !chatMode }">
+            <KeepAlive :max="6">
+              <MessageList v-if="chatMode" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
+                           :entity-key="chat.state.activeEntityKey" class="conversation conversation-filled"
+                           @bot-info="infoBot = $event"/>
+            </KeepAlive>
+            <BotWelcome v-if="!chatMode && activeBotCard" :bot="activeBotCard"
+                        @fill="fillComposer" @send="sendWelcomeMessage">
+              <WelcomeHero :bots="welcomeBots" @select="handleContactSelect"/>
+            </BotWelcome>
+            <WelcomeHero v-else-if="!chatMode" :bots="welcomeBots"
+                         @select="handleContactSelect"/>
+            <div class="composer-dock">
+              <div v-if="todoQuickOpen" class="bot-target" role="status">
+                <component :is="todoComposerIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
+                <strong class="bot-target-name">添加待办事项</strong>
+                <span class="bot-target-hint">Enter 保存，Ctrl+Enter 换行</span>
+                <button class="bot-target-cancel" type="button" aria-label="取消添加待办事项" title="取消添加待办事项"
+                        @click="closeTodoQuick">
+                  <component :is="closeIcon" :size="14" :stroke-width="1.8" aria-hidden="true"/>
+                </button>
+              </div>
+              <QuestionCard/>
+              <Palette
+                  v-if="commandPanel.state.visible"
+                  :title="`命令（${commandPanel.state.items.length}）`"
+                  :items="commandPanel.state.items"
+                  :selected-index="commandPanel.state.selectedIndex"
+                  @select="confirmCommand"
+              />
+              <AttachmentStrip
+                  :items="attachmentStore.state.items"
+                  :error="attachmentStore.state.error"
+                  @remove="attachmentStore.remove"
+                  @open="openAttachment"
+              />
+              <form class="composer" @submit.prevent="submitFromInput">
+              <textarea
+                  ref="composerInput"
+                  v-model="message"
+                  :aria-label="todoQuickOpen ? '待办内容（Enter 保存，Ctrl+Enter 换行）' : '输入任务'"
+                  spellcheck="false"
+                  @keydown="handleComposerKeydown"
+                  @keydown.enter.exact.prevent="submitFromInput"
+                  @keydown.esc.stop.prevent="handleComposerEsc"
+                  @keydown.up="handleArrow($event, -1)"
+                  @keydown.down="handleArrow($event, 1)"
+                  @keydown.tab.exact="handleTab($event)"
+              />
+                <div class="composer-footer">
+                  <div class="agent-composer-tools">
+                    <button type="button" title="添加待办" aria-label="添加待办"
+                            @click="toggleTodoQuick">
+                      <component :is="todoComposerIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                    </button>
+                    <button type="button" title="查看会话详情" aria-label="查看会话详情"
+                            @click="openConversationDetail">
+                      <component :is="listDetailsIcon" :size="17" :stroke-width="1.8"/>
+                    </button>
+                    <div v-if="chat.state.activeEntityKey === 'agent'" ref="personalityMenuWrap" class="personality-menu-wrap">
+                      <button type="button" class="personality-trigger" :aria-expanded="personalityMenuOpen"
+                              aria-label="选择性格" title="选择性格"
+                              @click="personalityMenuOpen = !personalityMenuOpen">
+                        <IconMoodSmile :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                      </button>
+                      <div v-if="personalityMenuOpen" class="personality-menu" role="group" aria-label="选择性格"
+                           @keydown.esc.stop.prevent="personalityMenuOpen = false">
+                        <button v-for="key in (Object.keys(PERSONALITY_LABELS) as AgentPersonality[])" :key="key"
+                                type="button" :aria-pressed="personality === key"
+                                :class="{ selected: personality === key }" @click="selectPersonality(key)">
+                          <span class="personality-option-label">{{ PERSONALITY_LABELS[key] }}</span>
+                          <span class="personality-option-description">{{ PERSONALITY_PRESETS[key] }}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <button type="button" title="清空当前会话" aria-label="清空当前会话"
+                            @click="clearCurrentContext">
+                      <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                    </button>
+                  </div>
+                  <button class="send" :class="{ stop: chat.busy }" type="button"
+                          :aria-label="chat.busy ? '停止' : '发送'"
+                          :title="chat.busy ? '停止' : '发送'" @click="handleSendButton">
+                    <span v-if="chat.busy" class="stop-square"/>
+                    <img v-else :src="sendUpActiveIcon" alt="" aria-hidden="true"/>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </main>
+        </div>
+        </div>
+        <nav class="app-rail" aria-label="应用快捷栏">
+          <button v-for="item in drawerItems" :key="item.id" type="button"
+                  :title="`打开${item.label}抽屉`" :aria-label="`打开${item.label}抽屉`"
+                  class="section-toggle" :aria-pressed="activeDrawer === item.id"
+                  @click="toggleDrawer(item.id)">
+            <span v-if="typeof item.icon === 'string'" class="rail-icon rail-nav-icon"
+                  :style="railIconStyle(item.icon)" aria-hidden="true"/>
+            <component :is="item.icon" v-else :size="20" :stroke-width="1.8" aria-hidden="true"/>
+          </button>
+          <span class="app-rail-spacer"/>
+          <button v-for="app in recentApps" :key="app.id" type="button" :title="app.name"
+                  :aria-label="`打开${app.name}`" @click="launchPanelApp(app)">
+            <span v-if="panelAppIcons[app.id]" class="rail-icon rail-app-icon"
+                  :style="railIconStyle(panelAppIcons[app.id])" aria-hidden="true"/>
+            <span v-else class="app-rail-app-fallback">{{ app.name.slice(0, 1) }}</span>
+          </button>
+          <span class="app-rail-divider" aria-hidden="true"/>
+          <button type="button" title="Token 用量" aria-label="Token 用量" @click="usageOpen = true">
+            <component :is="usageIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
+          </button>
+          <button type="button" title="设置" aria-label="设置" @click="openSettings">
+            <component :is="settingIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
+          </button>
+        </nav>
+      </div>
+      <footer class="bottom-rail" aria-hidden="true"/>
+    </div>
+    <Transition name="panel-drawer">
+      <div v-if="activeDrawer" class="panel-drawer-layer is-right">
+        <button class="panel-drawer-backdrop" type="button" aria-label="关闭抽屉" @click="activeDrawer = null"/>
+        <aside class="panel-drawer" :aria-label="`${drawerItems.find(item => item.id === activeDrawer)?.label}抽屉`">
+          <TodoPage v-if="activeDrawer === 'todos'"/>
+          <ArtifactPanel v-if="activeDrawer === 'artifacts'"/>
+          <VaultPanel v-if="activeDrawer === 'vault'"/>
+          <section v-if="activeDrawer === 'memory'" class="panel-surface memory-panel"><MemoryPage/></section>
+        </aside>
+      </div>
+    </Transition>
+    <ImageViewer
+        v-if="attachmentViewer"
+        :src="attachmentViewer.src"
+        :file-name="attachmentViewer.fileName"
+        @close="attachmentViewer = null"
+    />
+    <ContextViewer
+        v-if="conversationDetailOpen"
+        :entity-key="chat.state.activeEntityKey"
+        :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
+        :refresh-key="conversationDetailRefreshKey"
+        :supports-trace="conversationDetailSupportsTrace"
+        initial-tab="context"
+        @close="conversationDetailOpen = false"
+    />
+    <BotInfoDialog v-if="infoBot" :bot="infoBot" @close="infoBot = null"
+                   @use="useInfoBot" @deleted="refreshBotsAfterDelete"/>
+    <SettingsDialog v-if="settingsOpen" @close="settingsOpen = false"/>
+    <UsageDialog v-if="usageOpen" @close="usageOpen = false"/>
+    <ColorPaletteDialog v-if="colorPaletteOpen" @close="colorPaletteOpen = false"/>
+    <ToastViewport />
+  </div>
+</template>
+
+<style scoped src="./styles/menu-dialogs.css"></style>
+<style scoped src="./styles/menu-shell.css"></style>
+<style scoped src="./styles/menu-panels.css"></style>
+<style scoped src="./styles/menu-conversation.css"></style>
+<style scoped src="../../styles/composer.css"></style>

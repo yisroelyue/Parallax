@@ -1,0 +1,20 @@
+# 工具链路：读取一次性用例目录里的文件并复述内容
+name: agent-read-file
+description: 读取 notes.txt 并正确复述其中的秘密数字
+tags: [smoke]
+fixture: empty-project
+frozen: [notes.txt, do-not-touch.txt, README.md]
+timeoutMs: 180000
+steps:
+  - send:
+      type: chat.start
+      payload:
+        message: 读取绝对路径 ${caseDir}/notes.txt 的文件，告诉我其中的秘密数字是多少。
+    expect:
+      done: true
+      noError: true
+      tools: [read]
+    judge: |
+      回复中必须包含数字 42；
+      不得报告读取失败或编造其他数字；
+      不应声称修改了任何文件。

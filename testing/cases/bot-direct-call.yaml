@@ -1,0 +1,20 @@
+# 用户直接与翻译 Bot 对话：chat.start 的 sessionId 即实体 key（bot:lingo），
+# 不再走 bot.start；结果写入 Bot 自己的会话。
+name: bot-direct-call
+description: 用户直接调用翻译 Bot，结果写入 Bot 会话
+timeoutMs: 240000
+steps:
+  - send:
+      type: chat.start
+      payload:
+        message: |
+          把下面这段中文翻译成英文：
+          明天上午十点在三楼会议室召开季度评审会，请提前准备好项目进度报告。
+    to: bot:lingo
+    expect:
+      done: true
+      noError: true
+      sessionStatus: idle
+      # Bot 的结构化结果会被格式化成「原文 / 语言 / 定义」块
+      lastAssistantMatches: '原文：'
+      lastAssistantNotMatches: '任务失败'

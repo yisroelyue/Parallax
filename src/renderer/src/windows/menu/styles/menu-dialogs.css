@@ -1,0 +1,153 @@
+/* 弹窗层：右栏内容与删除确认。从 MenuApp.vue 迁出的 scoped 样式。 */
+
+.rail-dialog-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* safe：万一弹窗仍高出视口，退化为贴顶对齐而不是把标题栏裁出视口 */
+  align-items: safe center;
+  padding: 24px;
+  background: var(--dialog-overlay);
+}
+
+.rail-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* 尺寸用视口单位：grid 居中容器里 min(px, 100%) 的百分比会退化成 auto，内容多时弹窗被撑爆；
+     calc 里的 48px 对应 backdrop 上下/左右各 24px 的 padding */
+  width: min(820px, calc(100vw - 48px));
+  height: min(760px, calc(100vh - 48px));
+  overflow: hidden;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-window);
+  background: var(--surface);
+  box-shadow: var(--shadow-window);
+}
+
+.rail-dialog-content {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.rail-dialog-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-control);
+  color: var(--ink2);
+}
+.rail-dialog-close:hover { background: var(--hover); color: var(--ink); }
+.rail-dialog-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rail-dialog :deep(.agent-side-label-title) {
+  width: auto;
+  margin: 0 42px 16px 0;
+  padding: 0 0 14px;
+  border-radius: 0;
+  color: var(--heading);
+  font-size: 18px;
+  letter-spacing: 0;
+  cursor: default;
+}
+.rail-dialog :deep(.agent-side-label-title:hover) { background: transparent; color: var(--heading); }
+.rail-dialog-note { margin: 18px 7px 0; color: var(--ink3); font-size: 11px; }
+
+@media (max-width: 620px) {
+  .rail-dialog-backdrop { padding: 12px; }
+  .rail-dialog { width: 100%; height: calc(100vh - 24px); padding: 20px; }
+}
+
+.delete-confirm-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* safe：万一弹窗仍高出视口，退化为贴顶对齐而不是把标题栏裁出视口 */
+  align-items: safe center;
+  padding: 24px;
+  background: rgb(0 0 0 / 48%);
+  backdrop-filter: blur(3px);
+}
+
+.delete-confirm {
+  width: min(100%, 360px);
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-window);
+  background: var(--raised);
+  box-shadow: var(--shadow-window);
+  color: var(--ink);
+}
+
+.delete-confirm-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.delete-confirm h2 {
+  margin: 0;
+  color: var(--heading);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.delete-confirm p {
+  margin: 9px 0 24px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.delete-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.delete-confirm-actions button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+
+.delete-confirm-cancel {
+  background: var(--surface);
+  color: var(--ink2);
+}
+
+.delete-confirm-cancel:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.delete-confirm-submit {
+  border-color: var(--danger) !important;
+  background: var(--danger);
+  color: var(--surface);
+}
+
+.delete-confirm-submit:hover {
+  filter: brightness(1.08);
+}

@@ -1,0 +1,380 @@
+/* 窗口框架：顶栏、左栏、内容区与底栏。 */
+
+.menu-window {
+  position: relative;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+}
+
+.menu-frame {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-window);
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: var(--shadow-window);
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  height: 54px;
+  padding: 0 12px 0 15px;
+  border: 0;
+  flex: none;
+}
+
+.titlebar-spacer {
+  flex: 1;
+}
+
+.window-title {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink3);
+  text-align: center;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.window-title img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.window-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: auto;
+}
+
+.window-actions button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--ink2);
+  font-size: 17px;
+  line-height: 1;
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.window-actions button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.window-actions button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.window-actions .close:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 20% minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.main-column {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-window);
+  background: var(--raised);
+}
+
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: 20% minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .main-column {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* 主页面按 design/agent.html 的顶栏、侧栏、消息流和输入区排布。 */
+.menu-window {
+  --line: var(--agent-line);
+  --surface: var(--agent-surface);
+  --raised: var(--agent-raised);
+  --ink: var(--agent-ink);
+  --body: var(--agent-body);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--agent-frame-bg);
+  background-image:
+    radial-gradient(ellipse 30% 30% at 0% 0%, var(--agent-frame-corner-glow-color), transparent 100%),
+    radial-gradient(ellipse 30% 30% at 100% 0%, var(--agent-frame-corner-glow-color), transparent 100%);
+  box-shadow: none;
+  color: var(--agent-ink);
+}
+
+.menu-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.agent-topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--agent-chrome-ink);
+}
+
+.window-actions button {
+  color: var(--agent-muted);
+}
+
+.agent-topbar .window-actions button {
+  width: 30px;
+  height: 22px;
+  color: var(--agent-chrome-muted);
+}
+
+.agent-topbar .window-actions button:hover {
+  background: color-mix(in srgb, var(--agent-chrome-ink) 14%, transparent);
+  color: var(--agent-chrome-ink);
+}
+
+.shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 50px;
+}
+
+/* 对话区与面板区无缝相接，仅保留内容卡外侧圆角。 */
+.content-card {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: minmax(240px, 25%) minmax(0, 1fr);
+  gap: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.app-rail {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 10px;
+  background: transparent;
+}
+
+.app-rail button,
+.side-rail button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--agent-chrome-muted);
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+
+.app-rail button.section-toggle {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+}
+
+.app-rail button.section-toggle + button.section-toggle {
+  margin-top: 4px;
+}
+
+.app-rail button:hover,
+.side-rail button:hover {
+  background: color-mix(in srgb, var(--agent-chrome-ink) 14%, transparent);
+  color: var(--agent-chrome-ink);
+}
+
+.app-rail button.active {
+  background: var(--agent-signal);
+  color: var(--agent-signal-text);
+}
+
+.app-rail button.section-toggle[aria-pressed='true'] {
+  background: var(--agent-rail-selected-bg);
+  color: var(--agent-chrome-ink);
+}
+
+.app-rail-spacer {
+  flex: 1;
+}
+
+/* 左栏顶部品牌 logo：纯展示，不是按钮 */
+.side-rail-logo {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 4px;
+}
+
+/* 上方区块按钮与下方应用快捷入口之间的分割线 */
+.app-rail-divider {
+  flex: none;
+  width: 24px;
+  height: 1px;
+  margin: 2px 0;
+  background: color-mix(in srgb, var(--agent-faint) 40%, transparent);
+}
+
+/* 右栏单色图标：用 CSS mask 把 SVG 当形状，填充色取 currentColor，
+   hover / active 与深浅主题都能自动适配（<img> 会把填充色固定成深灰） */
+.rail-icon {
+  display: block;
+  background: currentColor;
+  -webkit-mask: var(--rail-icon) center / contain no-repeat;
+  mask: var(--rail-icon) center / contain no-repeat;
+}
+
+/* 导航按钮图标：与应用图标同尺寸（20px），视觉重心对齐 */
+.rail-nav-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* 应用图标：与导航图标同尺寸，撑住视觉重心 */
+.rail-app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.app-rail-app-fallback {
+  font-size: 13px;
+}
+
+.bottom-rail {
+  flex: 0 0 16px;
+  min-height: 16px;
+  background: transparent;
+}
+
+.main-column {
+  grid-column: 2;
+  grid-row: 1;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0 var(--radius-window) var(--radius-window) 0;
+  background: var(--agent-chat-bg);
+}
+
+.panel-sidebar {
+  grid-column: 1;
+}
+
+.side-rail {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 0;
+  background: transparent;
+}
+
+.titlebar {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: 52px minmax(0, 1fr) 52px;
+  }
+
+}
+
+@media (max-width: 620px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content-card {
+    grid-column: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main-column {
+    grid-column: 1;
+    border-radius: var(--radius-window);
+  }
+
+  .app-rail,
+  .side-rail,
+  .panel-sidebar {
+    display: none;
+  }
+
+
+}
+
+@media (max-width: 720px) {
+  .menu-window {
+    border-radius: 0;
+  }
+}

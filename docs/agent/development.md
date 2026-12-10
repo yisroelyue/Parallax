@@ -1,0 +1,48 @@
+# 开发链路、命令与常见问题
+
+新增 IPC、窗口或工具，运行开发／构建／打包命令，或排查环境问题前阅读。
+
+全局约定与按任务读取索引见 [AGENTS.md](../../AGENTS.md)。文中源码路径以项目根目录为基准；模块内缩写路径结合上下文理解。
+
+## 常见任务链路
+
+- 应用统一关闭拼写检查：`main/index.ts` 在 `session-created` 时调用 `session.setSpellCheckerEnabled(false)`，覆盖主窗口、子应用与新建分区会话；新增窗口无需逐个输入框配置。
+
+**加 IPC 通道**：`shared/channels.ts` 加常量 → `main/ipc/index.ts` 注册 `ipcMain.handle`（推送用 `webContents.send`）→ `preload/index.ts` 的 `api` 加方法（同步更新 `shared/types.ts` 的 `OrbbyApi`）→ 渲染层 `window.orbby.xxx` 调用。
+
+**加窗口**：`electron.vite.config.ts` 的 renderer `rollupOptions.input` 加入口 → `src/renderer/*.html` → `src/renderer/src/entries/*.ts` + `windows/*.vue` → `main/windows/manager.ts` 加创建逻辑。
+
+**加 Agent 工具**：`agent-runtime/tools/xxx-tools.ts` 导出 `registerXxxTools(registry)`（参数 schema 内联在 register 里）→ `core.ts` 注册。写文件的工具使用 `ToolContext.undo` 钩子（供 `/rollback`）；文件路径使用绝对路径。低频工具标 `lazy: true` 并给一句 `summary`：默认不进请求的 `tools` 数组，只在 system 前缀的工具索引里出现，模型调用 `load_tools` 激活后本会话可用（Bot 作用域不启用 lazy，白名单内全量注入）。
+
+**加子应用**：建目录 + `registry.ts` 加一行即可，不改 index.ts / preload；完整规范见 [子应用开发规范](./apps.md)。
+
+## 命令
+
+```powershell
+npm install                 # 安装全部依赖（含 unpdf）
+npm run dev                 # 开发
+npm run typecheck           # tsc + vue-tsc（node + web 两段，基础验证手段）
+npm run build               # electron-vite 构建
+npm run dist:win            # 打包 Windows 安装包（NSIS）
+npm run t -- "消息" ...     # 即席测试（不写用例；参数见 testing/README.md）
+npm run mem -- [关键词|选项] # 手动查记忆库（只读；别名 scripts/query-memory.mjs，参数见 --help）
+npm run test:e2e            # 全量自动化测试（先 build 再跑；LLM 凭据读用户配置文件，零配置，见 testing.md）
+npm run test:e2e:nobuild    # 复用上次 out/ 产物直接跑（单用例迭代时用）
+npm run typecheck:testing   # testing/ 测试装备的类型检查
+npm run test:session        # 会话目录、清空换目录、写入守卫的确定性检查
+npm run test:bot            # Bot 定义、加载、会话执行与工具权限的确定性检查
+npm run test:trace          # 请求报文确定性检查（脱敏/内联省略/单条 4MB/错误合并/换会话后文件）
+```
+
+## 坑
+
+- menu 窗口：首次打开默认在屏幕工作区居中，宽 60%、高 70%；用户调整后的位置与尺寸由主进程记忆；内容四周留 8px 阴影边距（`MENU_MARGIN`）。具体几何数字一律以 `windows/manager.ts` 为准。
+- 全局热键见 `main/services/shortcuts.ts`：`Win+\`` menu、`Ctrl+Alt+\`` 设置、`Shift+Ctrl+V` 剪贴板取附件。注意 `Shift+Ctrl+V` 是系统级注册，按下时前台应用收不到该组合键。
+- Windows 构建坑：DSH 沙箱的「工作区内修改」会把项目目录标成 Low integrity，`node_modules` 里的 `esbuild.exe` 之后在沙箱外运行时删不掉 `%TEMP%\esbuild-*`，报 `[vite:esbuild-transpile] remove ... Access is denied`。修复：`icacls "<项目根>" /setintegritylevel (OI)(CI)Medium /T`，再清理残留的 `%TEMP%\esbuild-*`；之后避免在沙箱里重装依赖，否则 node_modules 会被重新标低。
+
+- dev 期测不了文件关联（无 exe、无安装器写注册表）：用 `npm run dev -- C:\xxx.md` 模拟启动意图（`--` 后参数转发给 electron），关联行为留到安装包验证。
+- **重启即新会话**：主进程只在内存里记当前会话 id，应用重启后不恢复旧目录；重启后第一次 `session.current` 只是空快照，第一次发消息才 `ensureSession` 建会话目录。需要旧内容请直接读 `~/.orbby/sessions/` 下的文件。
+- **流式中禁止切换实体**：`chat.switchEntity` 在有流式回复时直接拒绝并提示先等待或点停止；切换先加载目标实体快照，成功后一次切换视图，再丢弃离开实体的本地草稿、提问卡与排队文本，详见 [主界面布局与交互](./ui.md)。
+- **Bot 忙时消息排队**：同一 Bot 的直聊与主 Agent 委托都进内存队列，上一个回合结束才落盘并执行；全局排队上限 50，应用重启后排队消息丢失（已落盘的用户消息保留）。
+
+测试隔离、执行策略和迭代契约见 [自动化测试文档](./testing.md)；测试 CLI 参数见 [testing/README.md](../../testing/README.md)。

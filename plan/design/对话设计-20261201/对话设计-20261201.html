@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbby · 对话设计-20261201</title>
+<link rel="stylesheet" href="./tokens.css">
+<style>
+/* 沿用项目主题。通知作为消息流中的回执，与助手正文左边缘对齐。 */
+*{box-sizing:border-box}body{margin:0;font-family:var(--font-ui);color:var(--agent-body);font-size:14px;background:var(--agent-frame-bg)}button,input,textarea,select{font:inherit}button{cursor:pointer}button,select{color:inherit}button{border:0;background:transparent}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--info);outline-offset:3px}button:hover{background:var(--agent-raised)}svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}button svg{vertical-align:middle}img{object-fit:contain}time{font-size:11px;color:var(--agent-quiet);font-variant-numeric:tabular-nums}p{margin:0 0 13px;line-height:1.95}p:last-child{margin:0}.window{height:100dvh;min-height:640px;display:grid;grid-template-columns:50px minmax(0,1fr) 50px;grid-template-rows:36px minmax(0,1fr) 16px}.topbar{grid-column:1/-1;display:flex;align-items:center;padding:0 15px;gap:8px;font-size:11px;color:var(--agent-muted)}.topbar>img{width:16px;height:16px}.topbar .spacer{flex:1}.window-controls{display:flex;gap:20px}.window-controls svg{width:13px;height:13px}.rail{display:flex;align-items:center;flex-direction:column;gap:8px;padding:8px 0;color:var(--agent-muted)}.rail button{width:34px;height:34px;border-radius:var(--radius-control)}.rail>img{width:25px;height:25px;margin:3px 0 6px}.rail .push{flex:1}.rail hr{border:0;border-top:1px solid var(--agent-line);width:22px;margin:9px 0}.workspace{min-width:0;overflow:hidden;border-radius:var(--radius-window);background:var(--agent-bg);display:grid;grid-template-columns:352px minmax(0,1fr)}.contacts{background:var(--agent-bg);border-right:1px solid var(--agent-rule);padding:9px 8px;overflow:auto}.search{display:flex;align-items:center;gap:9px;padding:0 9px 14px}.search label{display:flex;align-items:center;gap:8px;border:1px solid var(--agent-line);border-radius:var(--radius-card);padding:7px 9px;min-width:0;flex:1;color:var(--agent-quiet)}.search svg{width:16px;height:16px}.search input{width:100%;border:0;outline:none;background:transparent;color:var(--agent-body);font-size:12px}.search>button{font-size:24px;line-height:1;color:var(--agent-muted)}.contact{width:100%;text-align:left;display:flex;align-items:center;gap:11px;padding:13px 9px;min-width:0;position:relative;border-radius:var(--radius-tag)}.contact:after{content:'';position:absolute;bottom:0;right:9px;left:55px;border-bottom:1px solid var(--agent-rule)}.contact.selected{background:var(--contact-selected-bg);color:var(--check-ink)}.contact.selected:after{display:none}.avatar{height:36px;width:36px;flex-shrink:0;border-radius:var(--radius-avatar);background:var(--avatar-bg,var(--agent-raised));padding:5px}.contact .avatar.orbby{padding:7px}.orbby{background:var(--agent-avatar-bg);padding:5px}.person{min-width:0;flex:1}.person strong{font-size:13px;color:var(--agent-ink)}.selected .person strong{color:inherit}.tag{display:inline-block;border-radius:var(--radius-tag);background:var(--agent-raised);color:var(--agent-muted);padding:2px 4px;font-size:11px;font-weight:400;margin-left:5px;vertical-align:1px}.contact .tag{background:var(--agent-raised);color:var(--agent-ink)}.contact.selected .tag{background:color-mix(in srgb,var(--accent-ink) 28%,transparent);color:var(--check-ink)}.preview{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:7px;color:var(--agent-muted)}.selected .preview{color:inherit}.chat{background:var(--agent-chat-bg);display:flex;flex-direction:column;min-width:0;min-height:0}.stream{flex:1;overflow:auto;padding:36px 32px 16px;scrollbar-width:thin;scrollbar-color:var(--agent-line) transparent}.message{display:flex;gap:16px;margin-bottom:25px;min-width:0}.message-body{min-width:0;flex:1}.meta{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--agent-ink);height:19px}.meta .tag{background:var(--info-soft);color:var(--info);margin:0}.dot{width:6px;height:6px;border-radius:50%;background:var(--done);box-shadow:0 0 0 4px var(--ok-soft)}.user{justify-content:flex-end;margin:6px 0 26px}.user .message-body{flex:0 1 auto}.user .meta{justify-content:flex-end}.user-avatar{background:var(--agent-avatar-atlas);display:grid;place-items:center;color:var(--check-ink);font-size:13px}.bubble{padding:10px 15px;border:0;border-radius:var(--radius-window);background:color-mix(in srgb,var(--ok) 20%,var(--agent-bg));color:var(--agent-ink)}.tool{display:flex;gap:6px;align-items:center;color:var(--agent-muted);font-size:12px;margin:16px 0 21px}.tool svg{width:14px;height:14px}.notification{margin:0 0 25px 52px;max-width:680px;border:1px solid var(--agent-line);background:var(--agent-bg);border-radius:var(--radius-control);overflow:hidden}.notice-head{display:flex;gap:8px;align-items:center;padding:13px 16px 0;min-width:0;font-size:12px;color:var(--agent-muted)}.notice-head img{width:22px;height:22px;border-radius:var(--radius-tag)}.notice-head strong{font-size:12px;color:var(--agent-ink)}.notice-head .sep{color:var(--agent-faint)}.state{display:inline-flex;gap:4px;align-items:center;color:var(--ok)}.state svg{width:13px;height:13px}.notice-head time{margin-left:auto}.notice-summary{margin:9px 16px 7px 46px;display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}.notice-summary strong{font-size:15px;font-weight:600;color:var(--agent-ink)}.notice-summary .translation{color:var(--agent-quiet)}.notice-description{margin:0 16px 13px 46px;font-size:12px;color:var(--agent-muted);line-height:1.8}.composer{margin:0 12px 8px;border:1px solid var(--agent-line);background:var(--agent-bg);border-radius:var(--radius-card);box-shadow:var(--shadow-card);padding:12px 16px 10px}.composer textarea{resize:none;background:transparent;color:var(--agent-body);border:0;outline:none;width:100%;height:48px;font-size:13px}.composer textarea::placeholder{color:var(--agent-faint)}.composer-actions{display:flex;align-items:center;gap:10px;color:var(--agent-muted)}.composer-actions button{padding:3px;border-radius:var(--radius-tag)}.composer-actions svg{width:17px;height:17px}.composer-actions .send{margin-left:auto;border-radius:var(--radius-control);width:28px;height:28px;background:var(--agent-chrome-ink);color:var(--agent-bg);display:grid;place-items:center}.composer-actions .send svg{width:17px;height:17px}.bottom{grid-column:1/-1}.toast{position:fixed;bottom:145px;left:50%;transform:translateX(-50%);padding:9px 16px;background:var(--agent-chrome-ink);color:var(--agent-bg);font-size:12px;border-radius:var(--radius-control);box-shadow:var(--shadow-card)}.toast[hidden]{display:none}
+/* 宽度构成：左右栏各 50px，联系人 352px，其余空间归对话区。 */
+@media(min-width:1600px){.stream{padding-left:44px;padding-right:44px}}@media(max-width:1200px){.workspace{grid-template-columns:285px minmax(0,1fr)}.stream{padding:25px 24px 12px}.notification{margin-left:52px}.notice-head{gap:6px}.notice-description{margin-left:16px}.notice-summary{margin-left:16px}}@media(max-width:850px){.workspace{grid-template-columns:230px minmax(0,1fr)}.stream{padding:24px 18px 10px}.message{gap:10px}.notification{margin-left:46px}.notice-head{flex-wrap:wrap}.notice-head time{font-size:11px}.window-controls{gap:12px}.meta{gap:6px}}@media(max-width:650px){.window{grid-template-columns:40px minmax(0,1fr);grid-template-rows:36px minmax(0,1fr) 8px;min-height:560px}.workspace{grid-template-columns:minmax(0,1fr);margin-right:8px}.contacts,.right-rail,.window-controls{display:none}.topbar{padding:0 10px}.topbar>span{display:none}.stream{padding:23px 15px 8px}.notification{margin-left:0}.message>.avatar{height:28px;width:28px}.meta .tag{display:none}p{font-size:13px}.message{gap:10px}.notice-description{font-size:12px}.composer{margin:0 8px 8px;padding:10px 12px}.composer textarea{height:42px}.rail button{width:32px}.notice-head time{margin-left:auto}}
+/* 极简通知：身份与状态一行，结果摘要一行截断。 */
+.notice-head{padding:10px 12px 0;flex-wrap:nowrap;gap:7px}
+.notice-head img{width:20px;height:20px;flex-shrink:0}
+.notice-head strong{white-space:nowrap}
+.notice-head .tag{margin:0;padding:1px 4px;white-space:nowrap}
+.notice-head time{margin-left:auto;white-space:nowrap}
+.notice-head .state{font-size:11px;white-space:nowrap;flex-shrink:0}
+.notice-summary{display:block;margin:7px 12px 8px 39px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:1.7;color:var(--agent-body)}
+@media(max-width:650px){.notice-head{gap:6px}.notice-summary{margin-left:12px}}
+/* Bot 结果独立成消息，头像和身份沿用助手消息的对齐方式。 */
+.bot-result .notification{margin:0;max-width:680px}
+.bot-result .meta{gap:8px}
+.bot-result .meta .tag{display:inline-block}
+.bot-result .state{font-size:11px;margin-left:3px}
+.bot-result .notice-summary{margin:10px 12px}
+
+/* 工具组沿用实际组件：连续调用共用折叠区，显示中文名与对应图标。 */
+.tool-group{margin:8px 0 16px;min-width:0}
+.tool-group>summary{display:flex;align-items:center;gap:6px;list-style:none;padding:7px 10px;cursor:pointer;border-radius:var(--radius-control);font-size:13px;color:var(--agent-body)}
+.tool-group>summary::-webkit-details-marker{display:none}
+.tool-group>summary:hover{background:var(--agent-raised)}
+.tool-group>summary svg{width:14px;height:14px;color:var(--agent-quiet);transition:transform var(--duration-fast)}
+.tool-group[open]>summary svg{transform:rotate(90deg)}
+.tool-group .tool-names{font-size:12px;color:var(--agent-quiet);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tool-group>summary>span:first-of-type{flex:none}
+.command-list .tool-icon{width:14px;height:14px;align-self:center;stroke-width:1.8}
+.command-list{margin:0;padding:10px 12px 12px;list-style:none;display:grid;gap:12px}
+.command-list li{display:flex;align-items:baseline;gap:7px;min-width:0;font-size:12px;color:var(--agent-body)}
+.command-list li:before{content:'';width:1px;height:15px;background:var(--agent-line);flex:none;align-self:center}
+.command-list code{font-family:var(--font-code);overflow-wrap:anywhere;min-width:0}
+/* 三种折叠方案使用相同工具明细，只改变信息层级与展开方式。 */
+.fold-preview{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 26px;padding-bottom:12px;border-bottom:1px solid var(--agent-line);font-size:12px;color:var(--agent-muted)}
+.fold-options{display:flex;flex-wrap:wrap;gap:4px}
+.fold-options button{padding:7px 10px;border-radius:var(--radius-control);color:var(--agent-muted)}
+.fold-options button[aria-pressed="true"]{background:var(--agent-raised);color:var(--agent-ink)}
+.fold-note{flex-basis:100%;margin:0;line-height:1.7;font-size:12px;color:var(--agent-quiet)}
+.fold-state,.fold-action{display:none;font-size:11px;color:var(--agent-quiet);white-space:nowrap}
+.tool-badges{display:none;gap:6px;flex-wrap:wrap;min-width:0}
+.tool-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;background:var(--agent-raised);border-radius:var(--radius-tag);font-size:12px;color:var(--agent-muted)}
+.tool-badge svg{width:14px;height:14px}
+.tool-badge b{font-weight:400;font-variant-numeric:tabular-nums;color:var(--agent-quiet)}
+.chat[data-fold-style="line"] .tool-group{border-left:1px solid var(--agent-line);padding-left:14px;margin-left:2px}
+.chat[data-fold-style="line"] .tool-group>summary{padding:9px 0;flex-wrap:wrap;column-gap:8px;row-gap:6px}
+.chat[data-fold-style="line"] .tool-group>summary:hover{background:transparent;color:var(--agent-ink)}
+.chat[data-fold-style="line"] .tool-group>summary>.tool-names{order:6;flex-basis:100%;padding-left:0}
+.chat[data-fold-style="line"] .tool-group>summary>.fold-state{display:inline;margin-left:auto}
+.chat[data-fold-style="line"] .tool-group>summary>.fold-action{display:inline}
+.chat[data-fold-style="line"] .tool-group>summary>svg{order:5}
+.chat[data-fold-style="line"] .command-list{padding:12px 0 9px;gap:15px}
+.chat[data-fold-style="line"] .command-list li:before{display:none}
+.chat[data-fold-style="line"] .command-list li{position:relative;align-items:flex-start}
+.chat[data-fold-style="line"] .command-list li:after{content:'';position:absolute;left:-17px;top:6px;width:5px;height:5px;border-radius:50%;background:var(--agent-quiet)}
+.chat[data-fold-style="line"] .command-list .tool-icon{align-self:flex-start;margin-top:2px}
+.chat[data-fold-style="tags"] .tool-group>summary{flex-wrap:wrap;padding:9px 0;gap:9px}
+.chat[data-fold-style="tags"] .tool-group>summary:hover{background:transparent}
+.chat[data-fold-style="tags"] .tool-group>summary>.tool-names{display:none}
+.chat[data-fold-style="tags"] .tool-badges{display:flex}
+.chat[data-fold-style="tags"] .tool-group>summary>.fold-state{display:inline;margin-left:auto}
+.chat[data-fold-style="tags"] .command-list{border-top:1px solid var(--agent-line);margin-top:6px;padding-top:16px;padding-left:0}
+.tool-group>summary .tool-badges svg{transform:none}
+/* 组合方案：左侧竖线、中间工具标签、右侧折叠箭头。 */
+.chat[data-fold-style="combined"] .tool-group{border-left:1px solid var(--agent-line);padding-left:14px;margin-left:2px}
+.chat[data-fold-style="combined"] .tool-group>summary{padding:9px 0;gap:10px;flex-wrap:wrap}
+.chat[data-fold-style="combined"] .tool-group>summary:hover{background:transparent}
+.chat[data-fold-style="combined"] .tool-group>summary>.tool-names{display:none}
+.chat[data-fold-style="combined"] .tool-badges{display:flex;flex:1}
+.chat[data-fold-style="combined"] .tool-group>summary>svg{order:5;margin-left:auto}
+.chat[data-fold-style="combined"] .command-list{padding:12px 0 9px;gap:15px}
+.chat[data-fold-style="combined"] .command-list li:before{display:none}
+.chat[data-fold-style="combined"] .command-list li{position:relative;align-items:flex-start}
+.chat[data-fold-style="combined"] .command-list li:after{content:'';position:absolute;left:-17px;top:6px;width:5px;height:5px;border-radius:50%;background:var(--agent-quiet)}
+.chat[data-fold-style="combined"] .command-list .tool-icon{align-self:flex-start;margin-top:2px}
+@media(max-width:650px){.chat[data-fold-style="combined"] .tool-badges{order:6;flex-basis:100%}.chat[data-fold-style="combined"] .command-list code{padding-left:21px}}
+@media(max-width:650px){.fold-preview{gap:6px}.fold-options button{padding:9px 8px}.chat[data-fold-style="tags"] .tool-badges{order:5;flex-basis:100%}.command-list li{flex-wrap:wrap}.command-list code{flex-basis:100%;padding-left:22px}.chat[data-fold-style="line"] .command-list code{padding-left:21px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z"/></symbol>
+<symbol id="palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-4c-1-1 0-3 2-3h2c5 0 3-11-6-11Z"/><path d="M7 10h.01M11 7h.01M16 9h.01"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10H3Z"/></symbol>
+<symbol id="todo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/></symbol>
+<symbol id="bot" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="14" rx="3"/><path d="M12 3v3M2 12h3m14 0h3M9 20v2m6-2v2M9 11v3m6-3v3"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 4 2 2v3l4 3h3l2 2 4-2 1-3 2-2-1-5-3-1-2-3Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m4 18 6-6 4 4 6-7"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M10 5h10M10 12h10M10 19h7"/><rect x="3" y="3" width="3" height="3" rx=".5"/><rect x="3" y="10" width="3" height="3" rx=".5"/><rect x="3" y="17" width="3" height="3" rx=".5"/></symbol>
+<symbol id="document" viewBox="0 0 24 24"><path d="M13 21H5V3h12v9M8 7h6M8 11h4m4 5 3 3-3 3m-3-3h6"/></symbol>
+<symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 9h.01M16 9h.01M8 14q4 5 8 0"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="m3 10 18-7-7 18-3-8-8-3Zm8 3L21 3"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></symbol>
+<symbol id="brain" viewBox="0 0 24 24"><path d="M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8M17.5 16a3.5 3.5 0 0 0 0 -7h-.5M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0M6.5 16a3.5 3.5 0 0 1 0 -7h.5M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 19h7"/></symbol>
+</defs></svg>
+<div class="window">
+<header class="topbar"><div class="spacer"></div><div class="window-controls" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg><svg><use href="#close"/></svg></div></header>
+<nav class="rail" aria-label="外观"><img src="./logo.png" alt="Orbby"><button id="theme" title="切换深浅主题" aria-label="切换深浅主题"><svg><use href="#moon"/></svg></button><button id="appearance" title="设计说明" aria-label="查看设计说明"><svg><use href="#palette"/></svg></button></nav>
+<main class="workspace">
+<aside class="contacts" aria-label="联系人"><div class="search"><label><svg><use href="#search"/></svg><input id="contact-search" placeholder="搜索联系人" aria-label="搜索联系人"></label><button title="创建 Bot" data-hint="此设计稿仅演示通知交互">+</button></div><div id="contacts"></div></aside>
+<section class="chat" aria-label="Agent 对话">
+<div class="stream" id="stream">
+<article class="message"><img class="avatar orbby" src="./logo.png" alt="Orbby"><div class="message-body"><div class="meta"><i class="dot"></i><strong>Orbby</strong><span class="tag">助手</span><time>14:05</time></div><p>老大，Lingo 已经完成翻译：</p><p><strong>「天使」 → angel</strong>（中文 → 英文）</p><p><strong>定义：</strong> 宗教或文学中传达神意的使者，也用来比喻纯洁、善良的人。</p><p>补充一句：如果你想表达「小天使」那种亲昵感，用 little angel 会更自然；想表达投资领域的「天使投资人」，则是 angel investor。两者不是同一个含义。</p></div></article>
+<article class="message user"><div class="message-body"><div class="meta"><strong>Yisroel Yue</strong><time>14:24</time></div><div class="bubble">让lingo翻译宽度</div></div><div class="avatar user-avatar">Y</div></article>
+<article class="message"><img class="avatar orbby" src="./logo.png" alt="Orbby"><div class="message-body"><div class="meta"><i class="dot"></i><strong>Orbby</strong><span class="tag">助手</span><time>14:24</time></div><div class="tool"><svg><use href="#chevron"/></svg>调用1个工具 <span>「 委托 Bot 」</span></div><p>我已经把「宽度」派给 Lingo 了，老大。翻译结果出来后我会告诉你，估计主译是 width。</p></div></article>
+<!-- Bot 结果为独立消息：身份在卡片外，卡片只展示结果摘要。 -->
+<article class="message bot-result" id="notice" data-state="done" aria-label="Bot 结果消息">
+<img class="avatar" style="--avatar-bg:var(--bot-avatar-lingo)" id="notice-avatar" src="./lingo-avatar.svg" alt="Lingo">
+<div class="message-body">
+<div class="meta"><strong id="notice-source">Lingo</strong><span class="tag" id="notice-kind">翻译</span><time>14:24</time><span class="state"><svg><use id="state-icon" href="#check"/></svg><span id="notice-state">已完成</span></span></div>
+<div class="notification">
+<div class="notice-summary" id="notice-title" title="宽度 → width · 物体横向的尺寸，或某一范围在横向上的跨度。">宽度 → width · 物体横向的尺寸，或某一范围在横向上的跨度。</div>
+</div></div>
+</article>
+<article class="message" id="final-reply"><img class="avatar orbby" src="./logo.png" alt="Orbby"><div class="message-body"><div class="meta"><i class="dot"></i><strong>Orbby</strong><span class="tag">助手</span><time>14:24</time></div><p>老大，Lingo 返工完毕：</p><p><strong>「宽度」 → width</strong>（中文 → 英文）</p><p><strong>定义：</strong> 物体横向的尺寸，或某一范围在横向上的跨度。</p><p>补充说明：在 CSS 里，宽度主要用 width，但如果你说的是“知识面很广”那种宽度，就得用 breadth，例如 the breadth of knowledge；如果是“河道的宽度”，则用 span 或 breadth 也可以，所以具体要看语境。</p></div></article>
+</div>
+<form class="composer" id="composer"><textarea aria-label="消息" placeholder="发送消息给 Orbby…" id="message-input"></textarea><div class="composer-actions"><button type="button" title="查看上下文" data-hint="此处为对话输入区示意"><svg><use href="#document"/></svg></button><button type="button" title="查看轨迹" data-hint="此处为对话输入区示意"><svg><use href="#list"/></svg></button><button type="button" title="表情" data-hint="此处为对话输入区示意"><svg><use href="#smile"/></svg></button><button type="button" id="clear-input" title="清空输入"><svg><use href="#close"/></svg></button><button type="submit" class="send" title="发送预览消息"><svg><use href="#send"/></svg></button></div></form>
+</section></main>
+<nav class="rail right-rail" aria-label="应用"><button title="待办" data-hint="设计稿：待办入口"><svg><use href="#todo"/></svg></button><button title="成品" data-hint="设计稿：成品入口"><svg><use href="#folder"/></svg></button><button title="Bot" data-hint="设计稿：Bot 入口"><svg><use href="#bot"/></svg></button><div class="push"></div><button title="记忆" data-hint="设计稿：记忆入口"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 16V8l4 5 4-5v8"/></svg></button><button title="图片" data-hint="设计稿：图片入口"><svg><use href="#image"/></svg></button><hr><button title="应用" data-hint="设计稿：应用入口"><svg><use href="#list"/></svg></button><button title="设置" data-hint="设计稿：设置入口"><svg><use href="#gear"/></svg></button></nav><footer class="bottom"></footer>
+</div><div class="toast" id="toast" role="status" hidden></div>
+
+<template id="draft-conversation">
+<div class="fold-preview" aria-label="工具折叠样式预览"><span>折叠样式</span><div class="fold-options" role="group" aria-label="选择折叠样式"><button type="button" data-fold="text" aria-pressed="false">文字摘要</button><button type="button" data-fold="line" aria-pressed="true">细线步骤</button><button type="button" data-fold="tags" aria-pressed="false">紧凑标签</button></div><p class="fold-note" id="fold-note">细线串起操作过程，展开后沿同一条线查看步骤。</p></div>
+<article class="message user"><div class="message-body"><div class="meta"><strong>Yisroel Yue</strong><time>14:30</time></div><div class="bubble">帮我做一个待办清单的 HTML 设计稿，支持新增、完成和筛选。</div></div><div class="avatar user-avatar">Y</div></article>
+<article class="message"><img class="avatar" style="--avatar-bg:var(--bot-avatar-draft)" src="./draft-avatar.svg" alt="Draft"><div class="message-body"><div class="meta"><strong>Draft</strong><span class="tag">设计稿</span><time>14:30</time></div><p>老大，我会把待办列表、输入区和筛选放在同一页，做成可直接打开的 HTML 设计稿。</p>
+<details class="tool-group"><summary><svg aria-hidden="true"><use href="#chevron"/></svg><span class="tool-count">调用6个工具</span><span class="tool-names">「 查看记忆,执行命令 」</span><span class="tool-badges"></span><span class="fold-state">已完成</span><span class="fold-action">明细</span></summary><ol class="command-list">
+<li data-tool="list_memories"><svg class="tool-icon" aria-hidden="true"><use href="#brain"/></svg><span>查看记忆</span></li>
+<li data-tool="execute_command"><svg class="tool-icon" aria-hidden="true"><use href="#terminal"/></svg><span>执行命令：</span><code>查看设计目录与现有素材</code></li>
+<li data-tool="execute_command"><svg class="tool-icon" aria-hidden="true"><use href="#terminal"/></svg><span>执行命令：</span><code>读取主题变量与字体配置</code></li>
+<li data-tool="execute_command"><svg class="tool-icon" aria-hidden="true"><use href="#terminal"/></svg><span>执行命令：</span><code>生成待办清单.html</code></li>
+<li data-tool="execute_command"><svg class="tool-icon" aria-hidden="true"><use href="#terminal"/></svg><span>执行命令：</span><code>检查页面脚本与资源引用</code></li>
+<li data-tool="execute_command"><svg class="tool-icon" aria-hidden="true"><use href="#terminal"/></svg><span>执行命令：</span><code>打开浏览器预览设计稿</code></li>
+</ol></details>
+<p>设计稿已完成：支持新增待办、切换完成状态，以及按全部、待完成、已完成筛选。</p></div></article>
+</template>
+<script>
+// 设计稿固定展示成功回执，不连接主进程或真实会话。
+const $ = id => document.getElementById(id);
+const agentConversation=$('stream').innerHTML;
+let activeContact='Agent';
+let foldStyle='combined';
+const foldDescriptions={text:'一行文字概括工具调用，视觉最轻，点击箭头查看明细。',line:'细线串起操作过程，展开后沿同一条线查看步骤。',tags:'按工具类型汇总为标签，数字表示调用次数，点击整行查看全部操作。',combined:'左侧竖线串起步骤，中间标签汇总工具，右侧箭头展开或收起明细。'};
+function applyFoldStyle(){
+document.querySelector('.chat').dataset.foldStyle=foldStyle;
+document.querySelectorAll('[data-fold]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.fold===foldStyle)));
+if($('fold-note'))$('fold-note').textContent=foldDescriptions[foldStyle];
+}
+function prepareToolPreview(){
+const options=document.querySelector('.fold-options');
+if(options&&!options.querySelector('[data-fold="combined"]')){const button=document.createElement('button');button.type='button';button.dataset.fold='combined';button.textContent='竖线＋标签';button.setAttribute('aria-pressed','false');options.append(button)}
+document.querySelectorAll('#stream .tool-group').forEach(group=>{
+const rows=[...group.querySelectorAll('.command-list li')];
+const types=new Map();
+rows.forEach(row=>{const key=row.dataset.tool;const previous=types.get(key);if(previous)previous.count++;else types.set(key,{name:row.querySelector('span').textContent.replace(/：$/,''),icon:row.querySelector('use').getAttribute('href'),count:1})});
+group.querySelector('.tool-count').textContent=`调用${rows.length}个工具`;
+group.querySelector('.tool-names').textContent=`「 ${[...types.values()].map(tool=>tool.name).join(',')} 」`;
+const badges=group.querySelector('.tool-badges');badges.replaceChildren();
+types.forEach(tool=>{const badge=document.createElement('span');badge.className='tool-badge';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',tool.icon);svg.append(use);const count=document.createElement('b');count.textContent=tool.count;badge.append(svg,document.createTextNode(tool.name),count);badges.append(badge)});
+});
+applyFoldStyle();
+}
+$('stream').addEventListener('click',event=>{const button=event.target.closest('[data-fold]');if(!button)return;foldStyle=button.dataset.fold;applyFoldStyle()});
+function selectContact(name){
+if(name!=='Agent'&&name!=='Draft'){toast('此设计稿提供 Agent 与 Draft 会话示例');return}
+activeContact=name;
+$('stream').innerHTML=name==='Draft'?$('draft-conversation').innerHTML:agentConversation;
+if(name==='Draft')prepareToolPreview();
+$('stream').scrollTop=0;
+$('message-input').value='';
+$('message-input').placeholder='发送消息给 '+(name==='Agent'?'Orbby':name)+'…';
+document.querySelector('.chat').setAttribute('aria-label',name+' 对话');
+document.querySelectorAll('.contact').forEach(row=>row.classList.toggle('selected',row.dataset.name===name));
+}
+const bots=[['Agent','助手','老大，Lingo 返工完毕：宽度 → width','./logo.png','agent'],['Draft','设计稿','生成可直接在浏览器预览的单文件 HTML 设计稿','draft'],['Lingo','翻译','翻译文本：宽度（列出原文、译文、语言和定义）','lingo'],['Forge','创建 Bot','根据任务需求创建用户 Bot，包括身份、规范、头像…','forge'],['Probe','桌面操作','Agent 的桌面操作助手：观察 Windows 窗口','probe'],['Claude','CLI 编程代理','把本机 Claude Code CLI 当后台编程代理','claude'],['程序员小胖','编程开发','阅读项目代码，完成编程需求、修复问题、重构与代码审查','programmer-pang']];
+bots.forEach(([name,tag,preview,asset,key])=>{const row=document.createElement('button');row.type='button';row.className='contact'+(key==='agent'?' selected':'');row.innerHTML=`<img class="avatar ${key==='agent'?'orbby':''}" src="${key==='agent'?asset:'./'+asset+'-avatar.svg'}" style="--avatar-bg:var(--bot-avatar-${key==='agent'?'agent':asset},var(--agent-raised))" alt=""><span class="person"><strong>${name}</strong><span class="tag">${tag}</span><span class="preview">${preview}</span></span>`;row.dataset.name=name;row.onclick=()=>selectContact(name);$('contacts').append(row)});
+$('contact-search').oninput=e=>document.querySelectorAll('.contact').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
+// 显式隐藏，避免联系人行的布局规则覆盖 hidden。
+document.head.insertAdjacentHTML('beforeend','<style>.contact[hidden]{display:none}</style>');
+let toastTimer;function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2600)}
+$('theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='light'?'dark':'light'};
+$('appearance').onclick=()=>toast('通知与正文对齐 · 仅展示结果摘要');
+document.querySelectorAll('[data-hint]').forEach(el=>el.onclick=()=>toast(el.dataset.hint));
+$('clear-input').onclick=()=>{$('message-input').value='';$('message-input').focus()};
+$('composer').onsubmit=e=>{e.preventDefault();const text=$('message-input').value.trim();if(!text)return;const msg=document.createElement('article');msg.className='message user';const body=document.createElement('div');body.className='message-body';const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=text;body.append(bubble);msg.append(body);$('stream').append(msg);$('message-input').value='';$('stream').scrollTop=$('stream').scrollHeight;toast('预览消息已显示')};
+$('message-input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('composer').requestSubmit()}};
+// 打开设计稿直接进入折叠方案预览，仍可切回 Agent 查看原有对话。
+selectContact('Draft');
+</script>
+</body>
+</html>

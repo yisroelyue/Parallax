@@ -1,0 +1,948 @@
+{
+ "url": "plan/design/对话设计-20261201/对话设计-20261201.html",
+ "at": "2026-12-01T06:43:48.010Z",
+ "allow": [
+  "no-title"
+ ],
+ "viewports": [
+  {
+   "width": 1440,
+   "height": 900,
+   "load": "load",
+   "screens": 1,
+   "filled": [
+    0.87
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "page": {
+     "height": 900,
+     "screens": 1,
+     "words": 111,
+     "img": 12,
+     "video": 0,
+     "canvas": 0,
+     "svg": 25,
+     "sections": 1,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 0,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "width",
+     "words": 1,
+     "chars": 5,
+     "lines": 1,
+     "size": 15,
+     "vw": 1,
+     "font": "Microsoft YaHei",
+     "weight": 700,
+     "tracking": 0,
+     "leading": 1.85,
+     "top": 669,
+     "tag": "h3",
+     "kind": "heading",
+     "align": "left",
+     "position": "left"
+    },
+    "h1": null,
+    "headings": [],
+    "headingSummary": {
+     "count": 0,
+     "maxLines": 0,
+     "over2Lines": 0,
+     "statements": 0,
+     "centered": 0,
+     "medianWords": null,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Microsoft YaHei",
+       "share": 1,
+       "mono": false
+      }
+     ],
+     "familyCount": 1,
+     "sizes": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      24
+     ],
+     "sizeCount": 6,
+     "notLoaded": [
+      "Microsoft YaHei"
+     ],
+     "body": {
+      "font": "Microsoft YaHei",
+      "size": 14,
+      "leading": 1.95,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 9.7
+     },
+     "measureChars": 125,
+     "max": {
+      "size": 24,
+      "vw": 1.7,
+      "font": "Microsoft YaHei",
+      "text": "+"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.03,
+     "centerShare": 0.01,
+     "smallText": 9
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#d4d3d3",
+     "bodyBgHsl": {
+      "h": 0,
+      "s": 0.01,
+      "l": 0.83
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#ffffff",
+       "top": 36,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      },
+      {
+       "color": "#f5f5f5",
+       "top": 36,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 0.96
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#3b403a",
+       "share": 0.53
+      },
+      {
+       "color": "#6c726b",
+       "share": 0.27
+      },
+      {
+       "color": "#8b9089",
+       "share": 0.08
+      },
+      {
+       "color": "#1d201c",
+       "share": 0.08
+      },
+      {
+       "color": "#ffffff",
+       "share": 0.03
+      }
+     ],
+     "button": {
+      "bg": "#15ab6f",
+      "hsl": {
+       "h": 156,
+       "s": 0.78,
+       "l": 0.38
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": [
+      {
+       "text": "Agent",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 13,
+       "fg": "#ffffff",
+       "bg": "#15ab6f"
+      },
+      {
+       "text": "老大，Lingo 返工完毕：宽度 → width",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#ffffff",
+       "bg": "#15ab6f"
+      },
+      {
+       "text": "14:05",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "14:24",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "14:24",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "中文 → 英文",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      }
+     ]
+    },
+    "buttons": {
+     "count": 1,
+     "inHero": 1,
+     "radius": 4,
+     "height": 67,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Agent助手 老大，Lingo 返工完毕：宽度 → width"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 1,
+     "shadowOverlay": 0,
+     "shadowSamples": [
+      "form#composer.composer → rgba(31, 42, 68, 0.04) 0px 1px 2px 0px"
+     ],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 3,
+     "hairlineSamples": [
+      "aside.contacts 352px",
+      "div.detail-content 654px",
+      "span.event-rule 513px rule"
+     ],
+     "outlinedBoxes": 1,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 2,
+     "boxRadius": 12,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 0,
+     "fixed": false,
+     "height": 36,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": []
+   },
+   "layout": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "pageH": 900,
+    "margins": {
+     "left": 39,
+     "right": 8
+    },
+    "sections": [
+     {
+      "sel": "article.message",
+      "tag": "article",
+      "top": 72,
+      "height": 202,
+      "words": 23,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 486,
+      "right": 90,
+      "textLeft": 486,
+      "textRight": 90,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "article#final-reply.message",
+      "tag": "article",
+      "top": 671,
+      "height": 202,
+      "words": 11,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 486,
+      "right": 729,
+      "textLeft": 486,
+      "textRight": 729,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 486,
+      "n": 1
+     },
+     {
+      "x": 582,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 2,
+    "bodySize": 14,
+    "stage": false,
+    "explains": false,
+    "slivers": [],
+    "voidShare": 0.1,
+    "voidBox": {
+     "x": 0,
+     "y": 600,
+     "w": 420,
+     "h": 300
+    }
+   },
+   "app": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "dark": false,
+    "ground": "#ffffff",
+    "sidebar": null,
+    "topbar": {
+     "h": 36
+    },
+    "canvas": {
+     "left": 8,
+     "right": 8
+    },
+    "hero": {
+     "text": "width",
+     "words": 1,
+     "chars": 5,
+     "lines": 1,
+     "size": 15,
+     "vw": 1,
+     "font": "Microsoft YaHei",
+     "weight": 700,
+     "tracking": 0,
+     "leading": 1.85,
+     "top": 669,
+     "tag": "h3",
+     "kind": "heading",
+     "align": "left",
+     "position": "left"
+    },
+    "charts": 0,
+    "layout": {
+     "panels": 1,
+     "firstScreen": 1,
+     "ragged": [],
+     "voids": []
+    },
+    "tiles": 0,
+    "panels": {
+     "count": 1,
+     "radii": [
+      [
+       0,
+       1
+      ]
+     ],
+     "heavyBorders": 0,
+     "borderSamples": [],
+     "heavyShadows": 0,
+     "softShadows": 0,
+     "shadowSamples": [],
+     "glass": 0
+    },
+    "chips": {
+     "count": 0,
+     "hues": 0,
+     "samples": []
+    },
+    "numbers": {
+     "cells": 0,
+     "leftAligned": 0,
+     "figures": 0,
+     "tabularShare": null,
+     "kpiMax": null
+    },
+    "rows": null,
+    "chartHues": 0,
+    "placeholders": [],
+    "type": {
+     "under13": 0.43,
+     "tiny": 0,
+     "tinySamples": [],
+     "sizes": [
+      11,
+      12,
+      13,
+      14,
+      15
+     ]
+    },
+    "title": null,
+    "colourShare": 0.02
+   },
+   "consoleErrors": []
+  },
+  {
+   "width": 390,
+   "height": 844,
+   "load": "load",
+   "screens": 1,
+   "filled": [
+    0.87
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "page": {
+     "height": 844,
+     "screens": 1,
+     "words": 76,
+     "img": 12,
+     "video": 0,
+     "canvas": 0,
+     "svg": 25,
+     "sections": 1,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 0,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "width",
+     "words": 1,
+     "chars": 5,
+     "lines": 1,
+     "size": 15,
+     "vw": 3.8,
+     "font": "Microsoft YaHei",
+     "weight": 700,
+     "tracking": 0,
+     "leading": 1.85,
+     "top": 746,
+     "tag": "h3",
+     "kind": "heading",
+     "align": "left",
+     "position": "left"
+    },
+    "h1": null,
+    "headings": [],
+    "headingSummary": {
+     "count": 0,
+     "maxLines": 0,
+     "over2Lines": 0,
+     "statements": 0,
+     "centered": 0,
+     "medianWords": null,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Microsoft YaHei",
+       "share": 1,
+       "mono": false
+      }
+     ],
+     "familyCount": 1,
+     "sizes": [
+      11,
+      12,
+      13,
+      14,
+      15
+     ],
+     "sizeCount": 5,
+     "notLoaded": [
+      "Microsoft YaHei"
+     ],
+     "body": {
+      "font": "Microsoft YaHei",
+      "size": 13,
+      "leading": 1.95,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 9.7
+     },
+     "measureChars": 42,
+     "max": {
+      "size": 15,
+      "vw": 3.8,
+      "font": "Microsoft YaHei",
+      "text": "width"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0,
+     "centerShare": 0.01,
+     "smallText": 2
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#d4d3d3",
+     "bodyBgHsl": {
+      "h": 0,
+      "s": 0.01,
+      "l": 0.83
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#ffffff",
+       "top": 36,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      },
+      {
+       "color": "#f5f5f5",
+       "top": 36,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 0.96
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#3b403a",
+       "share": 0.73
+      },
+      {
+       "color": "#8b9089",
+       "share": 0.11
+      },
+      {
+       "color": "#6c726b",
+       "share": 0.09
+      },
+      {
+       "color": "#1d201c",
+       "share": 0.06
+      },
+      {
+       "color": "#3e9e63",
+       "share": 0
+      }
+     ],
+     "button": null,
+     "lowContrast": [
+      {
+       "text": "14:05",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "14:24",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "14:24",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "中文 → 英文",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "中文 → 英文",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 13,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      },
+      {
+       "text": "任务编号 4a6b1c9d-6451-4620-a735-3992f5adcb9",
+       "ratio": 3,
+       "need": 4.5,
+       "size": 11,
+       "fg": "#8b9089",
+       "bg": "#f5f5f5"
+      }
+     ]
+    },
+    "buttons": {
+     "count": 0,
+     "inHero": 0,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": []
+    },
+    "surfaces": {
+     "shadowStatic": 1,
+     "shadowOverlay": 0,
+     "shadowSamples": [
+      "form#composer.composer → rgba(31, 42, 68, 0.04) 0px 1px 2px 0px"
+     ],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 1,
+     "hairlineSamples": [
+      "div.detail-content 286px"
+     ],
+     "outlinedBoxes": 1,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 2,
+     "boxRadius": 12,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 0,
+     "fixed": false,
+     "height": 36,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": []
+   },
+   "layout": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "pageH": 844,
+    "margins": {
+     "left": 4,
+     "right": 23
+    },
+    "sections": [
+     {
+      "sel": "article.message",
+      "tag": "article",
+      "top": 59,
+      "height": 269,
+      "words": 22,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 93,
+      "right": 23,
+      "textLeft": 93,
+      "textRight": 23,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "article.message",
+      "tag": "article",
+      "top": 445,
+      "height": 123,
+      "words": 10,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 93,
+      "right": 34,
+      "textLeft": 93,
+      "textRight": 34,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "article#notice.notification",
+      "tag": "article",
+      "top": 592,
+      "height": 128,
+      "words": 15,
+      "media": 0,
+      "middle": 1,
+      "heading": null,
+      "left": 79,
+      "right": 23,
+      "textLeft": 79,
+      "textRight": 23,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "article#final-reply.message",
+      "tag": "article",
+      "top": 748,
+      "height": 294,
+      "words": 0,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": null,
+      "right": null,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [],
+    "edgeText": [],
+    "edges": [],
+    "leftBlocks": 0,
+    "bodySize": 13,
+    "stage": false,
+    "explains": false,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "dark": false,
+    "ground": "#ffffff",
+    "sidebar": null,
+    "topbar": {
+     "h": 36
+    },
+    "canvas": {
+     "left": 4,
+     "right": 23
+    },
+    "hero": {
+     "text": "width",
+     "words": 1,
+     "chars": 5,
+     "lines": 1,
+     "size": 15,
+     "vw": 3.8,
+     "font": "Microsoft YaHei",
+     "weight": 700,
+     "tracking": 0,
+     "leading": 1.85,
+     "top": 746,
+     "tag": "h3",
+     "kind": "heading",
+     "align": "left",
+     "position": "left"
+    },
+    "charts": 0,
+    "layout": {
+     "panels": 1,
+     "firstScreen": 1,
+     "ragged": [],
+     "voids": []
+    },
+    "tiles": 0,
+    "panels": {
+     "count": 1,
+     "radii": [
+      [
+       0,
+       1
+      ]
+     ],
+     "heavyBorders": 0,
+     "borderSamples": [],
+     "heavyShadows": 0,
+     "softShadows": 0,
+     "shadowSamples": [],
+     "glass": 0
+    },
+    "chips": {
+     "count": 0,
+     "hues": 0,
+     "samples": []
+    },
+    "numbers": {
+     "cells": 0,
+     "leftAligned": 0,
+     "figures": 0,
+     "tabularShare": null,
+     "kpiMax": null
+    },
+    "rows": null,
+    "chartHues": 0,
+    "placeholders": [],
+    "type": {
+     "under13": 0.42,
+     "tiny": 0,
+     "tinySamples": [],
+     "sizes": [
+      11,
+      12,
+      13,
+      14,
+      15
+     ]
+    },
+    "title": null,
+    "colourShare": 0.003
+   },
+   "consoleErrors": []
+  }
+ ],
+ "findings": [
+  {
+   "level": "WARN",
+   "id": "contrast",
+   "width": 1440,
+   "message": "Low-contrast text: \"Agent\" 3:1 needs 4.5:1; \"老大，Lingo 返工完毕：宽度 → width\" 3:1 needs 4.5:1; \"14:05\" 3:1 needs 4.5:1; \"14:24\" 3:1 needs 4.5:1",
+   "fix": "Darken or lighten the text colour.",
+   "alsoAt": [
+    390
+   ]
+  },
+  {
+   "level": "WARN",
+   "id": "font-fallback",
+   "width": 1440,
+   "message": "Typeface(s) declared but not loaded, so a fallback is rendering: Microsoft YaHei",
+   "fix": "Fix the font URL / family name, or the screenshots you are judging are not the design.",
+   "alsoAt": [
+    390
+   ]
+  }
+ ],
+ "images": [
+  {
+   "viewport": "desktop",
+   "width": 1440,
+   "fold": "C:\\Users\\yisro\\Nodejs Project\\orbby-agent\\plan\\design\\对话设计-20261201\\预览检查\\desktop-fold.jpg",
+   "pages": [
+    "C:\\Users\\yisro\\Nodejs Project\\orbby-agent\\plan\\design\\对话设计-20261201\\预览检查\\desktop-page-01.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "mobile",
+   "width": 390,
+   "fold": "C:\\Users\\yisro\\Nodejs Project\\orbby-agent\\plan\\design\\对话设计-20261201\\预览检查\\mobile-fold.jpg",
+   "pages": [
+    "C:\\Users\\yisro\\Nodejs Project\\orbby-agent\\plan\\design\\对话设计-20261201\\预览检查\\mobile-page-01.jpg"
+   ],
+   "film": []
+  }
+ ]
+}

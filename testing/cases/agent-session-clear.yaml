@@ -1,0 +1,56 @@
+# 会话清空：清空 = 换新的会话目录，旧消息不再出现在当前会话里。
+name: agent-session-clear
+description: 清空 Agent 会话后开启新会话，消息为空且新回合从 turn 1 开始
+tags: [session]
+timeoutMs: 180000
+steps:
+  - send:
+      type: chat.start
+      payload:
+        message: 只回复：收到。
+    expect:
+      done: true
+      noError: true
+      maxToolCalls: 2
+
+  # 记录清空前的会话 id
+  - command:
+      cmd: session.get
+      entity: agent
+    expect:
+      resultPaths: [sessionId]
+
+  # 清空会立即新建时间戳目录：返回的 sessionId 必须与清空前不同
+  - command:
+      cmd: session.clear
+      entity: agent
+    expect:
+      resultPaths: [sessionId]
+      sessionIdChanged: true
+
+  # 新会话里没有任何消息，状态回到 idle
+  - command:
+      cmd: session.get
+      entity: agent
+    expect:
+      resultEquals:
+        'messages.length': 0
+        status: idle
+
+  # 再发一轮，确认新会话从 turn 1 开始
+  - send:
+      type: chat.start
+      payload:
+        message: 只回复：收到。
+    expect:
+      done: true
+      noError: true
+      maxToolCalls: 2
+
+  - command:
+      cmd: session.get
+      entity: agent
+    expect:
+      resultEquals:
+        'messages.0.role': user
+        'messages.0.turn': 1

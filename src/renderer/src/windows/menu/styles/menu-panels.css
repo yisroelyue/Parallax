@@ -1,0 +1,48 @@
+/* 面板区与窗口级抽屉共用的区块布局。 */
+:deep(.panel-surface) {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--radius-window);
+  background: var(--agent-bg);
+}
+
+.panel-sidebar {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  /* 面板自身不滚动：联系人列表内部滚动，项目区用下拉层，避免菜单被裁切 */
+  overflow: hidden;
+  border-radius: var(--radius-window) 0 0 var(--radius-window);
+}
+
+/* 联系人列表占上方并独立滚动，项目区在下、高度固定，不挤压上方列表。 */
+.panel-sidebar > :deep(.contact-panel) {
+  flex: 1 1 auto;
+  min-height: 140px;
+  padding: 0;
+  overflow: auto;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.panel-sidebar > :deep(.project-panel) {
+  flex: 0 0 auto;
+  overflow: visible;
+  border-radius: 0;
+}
+
+.panel-drawer > :deep(.panel-surface) {
+  flex: 1 1 auto;
+  padding-top: 12px;
+}
+
+.memory-panel :deep(.memory-toolbar) {
+  flex-wrap: wrap;
+}

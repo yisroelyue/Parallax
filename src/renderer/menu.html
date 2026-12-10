@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orbby</title>
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/startup.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="startup-screen" class="startup-screen" data-animation="progress" role="status" aria-live="polite">
+      <div class="startup-content">
+        <div class="startup-mark" aria-hidden="true">
+          <img class="startup-logo" alt="" />
+          <span class="startup-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="startup-tiles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <i class="startup-caret"></i>
+          <span class="startup-track"><i></i></span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/entries/menu.ts"></script>
+  </body>
+</html>

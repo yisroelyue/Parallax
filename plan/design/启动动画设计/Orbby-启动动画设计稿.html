@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbby · 启动动画设计稿</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: #111316; color: #e9ebed; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button { font: inherit; cursor: pointer; }
+    .page { width: min(1260px, calc(100% - 48px)); margin: 0 auto; padding: 52px 0 80px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 32px; padding-bottom: 34px; border-bottom: 1px solid #35383d; }
+    .eyebrow { margin: 0 0 12px; color: #c6f277; font-size: 11px; font-weight: 700; letter-spacing: .18em; }
+    h1 { margin: 0; font-size: clamp(30px, 3.5vw, 48px); font-weight: 600; letter-spacing: -.055em; line-height: 1.12; }
+    .intro p:last-child { margin: 16px 0 0; color: #aeb3ba; font-size: 14px; line-height: 1.8; }
+    .all-button, .play-button { border: 1px solid #5b6660; border-radius: 8px; background: #c6f277; color: #26320f; font-weight: 700; white-space: nowrap; }
+    .all-button { padding: 12px 17px; }
+    .all-button:hover, .play-button:hover { background: #daf7a8; }
+    .gallery { display: grid; gap: 24px; margin-top: 28px; }
+    .concept { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); gap: 30px; min-height: 340px; padding: 22px; border: 1px solid #31343a; border-radius: 16px; background: #1a1d21; }
+    .concept-copy { display: flex; flex-direction: column; align-items: flex-start; padding: 14px 10px 12px; }
+    .concept-head { display: flex; align-items: center; gap: 12px; }
+    .number { color: #c6f277; font-family: Consolas, monospace; font-size: 12px; letter-spacing: .1em; }
+    .state { padding: 4px 8px; border: 1px solid #41464b; border-radius: 4px; color: #aeb3ba; font-size: 11px; }
+    .concept.is-done .state { border-color: #617c42; color: #c6f277; }
+    h2 { margin: 24px 0 12px; font-size: clamp(23px, 2.5vw, 32px); font-weight: 600; letter-spacing: -.04em; }
+    .concept-copy p { max-width: 44ch; margin: 0; color: #aeb3ba; font-size: 13px; line-height: 1.85; }
+    .detail { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+    .detail span { padding: 6px 9px; border: 1px solid #41464b; border-radius: 5px; color: #bdc2c6; font-size: 11px; }
+    .play-button { margin-top: auto; padding: 9px 13px; font-size: 12px; }
+    .preview { display: grid; place-items: center; min-height: 296px; overflow: hidden; border: 1px solid #41464b; border-radius: 11px; background: #121416; }
+    .window { position: relative; width: min(100% - 30px, 520px); aspect-ratio: 1.73; overflow: hidden; border: 1px solid #3b4045; border-radius: 10px; background: #191a1c; box-shadow: 0 20px 42px #0007; }
+    .window-top { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 11px; background: #26282c; color: #a2a7ac; font-size: 9px; }
+    .window-top b { font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+    .window-dots { letter-spacing: .22em; }
+    .app-body { display: grid; grid-template-columns: 38px 26% 1fr 32px; height: calc(100% - 28px); }
+    .app-rail, .app-side { background: #26282c; }
+    .app-rail { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 12px; }
+    .rail-mark { width: 15px; height: 15px; border: 2px solid #c6f277; border-radius: 5px 5px 2px 5px; transform: rotate(-15deg); }
+    .rail-dot { width: 12px; height: 12px; border-radius: 3px; background: #44484d; }
+    .rail-dot.active { background: #8ba25f; }
+    .app-left { padding: 13px 10px; border-right: 1px solid #32363a; background: #212226; }
+    .tiny-label { color: #a6aaae; font-size: 9px; font-weight: 700; }
+    .left-line { height: 6px; margin-top: 12px; border-radius: 2px; background: #3a3d41; }
+    .left-line.short { width: 63%; }
+    .left-line.mid { width: 82%; }
+    .app-main { display: flex; flex-direction: column; justify-content: space-between; padding: 19px 18px 14px; }
+    .app-main h3 { margin: 0; color: #e9ebed; font-size: clamp(12px, 1.4vw, 19px); font-weight: 600; }
+    .app-main p { margin: 6px 0 0; color: #9ea2a8; font-size: 9px; }
+    .chat-line { width: 70%; height: 7px; margin-top: 9px; border-radius: 2px; background: #303338; }
+    .chat-line.short { width: 43%; }
+    .input { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 9px; border: 1px solid #3b3e42; border-radius: 6px; color: #83888d; font-size: 9px; }
+    .input i { width: 13px; height: 13px; border-radius: 3px; background: #c6f277; }
+    .app-side { border-left: 1px solid #34373c; }
+    .splash { position: absolute; inset: 28px 0 0; display: grid; place-items: center; overflow: hidden; background: #17181a; opacity: 1; z-index: 3; }
+    .splash-inner { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; }
+    .brand { margin-top: 13px; color: #eceef1; font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
+    .caption { margin-top: 5px; color: #8d9298; font-size: 9px; }
+    .concept.is-done .splash { display: none; }
+    .concept.is-revealing .splash { pointer-events: none; }
+    .logo-mark { position: relative; display: grid; place-items: center; width: 92px; height: 92px; overflow: visible; }
+    .logo-mark img { position: relative; z-index: 1; display: block; width: 72px; height: 72px; object-fit: contain; }
+    .is-playing .logo-orbit .orbit-path { animation: orbit-path 1.8s linear infinite; }
+    .is-playing .logo-orbit .orbit-node { animation: orbit-node 1.8s linear infinite; }
+    .is-playing .logo-orbit img { animation: orbit-logo 5s ease-in-out infinite alternate; }
+    .logo-pulse .pulse-bars { position: absolute; left: 15px; right: 15px; bottom: 1px; display: flex; align-items: center; justify-content: center; gap: 4px; height: 15px; }
+    .logo-pulse .pulse-bars i { width: 3px; height: 5px; border-radius: 3px; background: #70e2dc; box-shadow: 0 0 8px #50c7d477; }
+    .is-playing .logo-pulse img { animation: pulse-logo 700ms cubic-bezier(.2,.75,.3,1) infinite alternate; }
+    .is-playing .pulse-bars i { animation: pulse-bar 700ms ease-in-out infinite alternate; }
+    .pulse-bars i:nth-child(2), .pulse-bars i:nth-child(6) { animation-delay: 100ms; }.pulse-bars i:nth-child(3), .pulse-bars i:nth-child(5) { animation-delay: 200ms; }.pulse-bars i:nth-child(4) { animation-delay: 300ms; }
+    .logo-type { width: 118px; }
+    .logo-type img { width: 90px; height: 68px; }
+    .logo-type .type-caret { position: absolute; z-index: 2; top: 12px; bottom: 12px; left: 12px; width: 2px; background: #c6f277; box-shadow: 0 0 10px #c6f27799; opacity: 0; }
+    .is-playing .logo-type img { animation: type-reveal 1.65s steps(12, end) infinite; }
+    .is-playing .logo-type .type-caret { animation: type-caret 1.65s steps(12, end) infinite; }
+    .logo-tiles { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); gap: 2px; transform: rotate(-8deg); }
+    .logo-tiles i { display: block; width: 22px; height: 22px; background-image: url('./logo.png'); background-size: 300% 300%; background-repeat: no-repeat; opacity: .18; transform: translateY(8px) scale(.84); }
+    .logo-tiles i:nth-child(1) { background-position: 0 0; }.logo-tiles i:nth-child(2) { background-position: 50% 0; }.logo-tiles i:nth-child(3) { background-position: 100% 0; }
+    .logo-tiles i:nth-child(4) { background-position: 0 50%; }.logo-tiles i:nth-child(5) { background-position: 50% 50%; }.logo-tiles i:nth-child(6) { background-position: 100% 50%; }
+    .logo-tiles i:nth-child(7) { background-position: 0 100%; }.logo-tiles i:nth-child(8) { background-position: 50% 100%; }.logo-tiles i:nth-child(9) { background-position: 100% 100%; }
+    .is-playing .logo-tiles i { animation: tile-arrive 950ms cubic-bezier(.2,.75,.3,1) infinite alternate; }
+    .logo-tiles i:nth-child(2), .logo-tiles i:nth-child(4), .logo-tiles i:nth-child(6), .logo-tiles i:nth-child(8) { animation-delay: 100ms; }.logo-tiles i:nth-child(3), .logo-tiles i:nth-child(7) { animation-delay: 200ms; }.logo-tiles i:nth-child(5) { animation-delay: 300ms; }
+    .is-playing .logo-horizon .scan-line { animation: horizon-scan 1.5s cubic-bezier(.55,.05,.35,1) infinite; }.is-playing .logo-horizon .scan-head { animation: horizon-head 1.5s cubic-bezier(.55,.05,.35,1) infinite; }.is-playing .logo-horizon img { animation: horizon-glow 1.5s ease-in-out infinite alternate; }
+    @keyframes pulse-logo { to { transform: translateY(-5px) scale(1.06); filter: drop-shadow(0 0 12px #55d9d466); } } @keyframes pulse-bar { to { height: 14px; opacity: .45; } }
+    @keyframes type-reveal { 0%, 8% { clip-path: inset(0 100% 0 0); } 68%, 88% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } } @keyframes type-caret { 0%, 8% { left: 12px; opacity: 1; } 68%, 88% { left: calc(100% - 16px); opacity: 1; } 100% { left: 12px; opacity: 0; } }
+    @keyframes tile-arrive { to { opacity: 1; transform: translateY(0) scale(1); } } @keyframes horizon-scan { 0%, 100% { transform: scaleX(.12); } 50% { transform: scaleX(1); } } @keyframes horizon-head { 0%, 100% { left: 8px; } 50% { left: calc(100% - 14px); } } @keyframes horizon-glow { to { filter: drop-shadow(0 0 12px #70e2dc77); } }
+    .logo-progress { width: min(210px, 78%); grid-template-rows: 62px 4px; row-gap: 10px; }
+    .logo-progress img { width: 58px; height: 58px; animation: none; }
+    .logo-progress .load-track { display: block; width: 100%; height: 3px; overflow: hidden; border-radius: 3px; background: #34383c; box-shadow: 0 0 0 1px #ffffff08; }
+    .logo-progress .load-track i { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8168ee 0%, #59d9d2 54%, #f7b85f 100%); box-shadow: 0 0 12px #66d6d088; }
+    .is-playing .logo-progress .load-track i { animation: load-forward 2s cubic-bezier(.18,.7,.22,1) forwards; }
+    .is-loaded .logo-progress .load-track i { width: 100%; }
+    .is-playing .logo-progress img { animation: progress-logo 2s ease-out forwards; }
+    .is-loaded .logo-progress img { opacity: 1; filter: drop-shadow(0 0 9px #77d9d066); transform: scale(1); }
+    @keyframes load-forward { from { width: 0; } to { width: 100%; } }
+    @keyframes progress-logo { 0% { opacity: .62; transform: scale(.92); } 75%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 9px #77d9d066); } }
+    .splash-orbit.is-revealing .splash { animation: reveal-soft 600ms ease-in forwards; }
+    .splash-pulse.is-revealing .splash { animation: reveal-rise 600ms cubic-bezier(.2,.7,.2,1) forwards; }
+    .splash-type.is-revealing .splash { animation: reveal-soft 600ms ease-in forwards; }
+    .splash-type.is-revealing .app-main { animation: page-rise 600ms ease-out both; }
+    .splash-tiles.is-revealing .splash { animation: reveal-zoom 650ms ease-in forwards; }
+    .splash-progress.is-revealing .splash { animation: reveal-wipe 600ms ease-in-out forwards; }
+    .progress { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; color: #798088; font-family: Consolas, monospace; font-size: 10px; }
+    .progress-track { flex: 1; height: 2px; overflow: hidden; background: #363a3e; }
+    .progress-track i { display: block; width: 0; height: 100%; background: #c6f277; }
+    .is-playing .progress-track i { animation: progress 2s linear forwards; }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    @keyframes counter-orbit { to { transform: rotate(-360deg); } }
+    @keyframes pulse { to { height: 38px; opacity: .45; } }
+    @keyframes type-in { 0%, 10% { width: 0; } 72%, 100% { width: 5ch; } }
+    @keyframes caret { 50% { opacity: 0; } }
+    @keyframes tile { to { transform: translateY(-7px); opacity: .42; } }
+    @keyframes sweep { 0% { transform: translateX(0); } 55%, 75% { transform: translateX(90px); } 100% { transform: translateX(0); } }
+    @keyframes horizon-dot { 0% { transform: translateX(0); } 55%, 75% { transform: translateX(120px); } 100% { transform: translateX(0); } }
+    @keyframes progress { to { width: 100%; } }
+    @keyframes reveal-soft { to { opacity: 0; } }
+    @keyframes reveal-rise { to { opacity: 0; transform: translateY(-28px); } }
+    @keyframes reveal-zoom { to { opacity: 0; transform: scale(1.08); } }
+    @keyframes reveal-wipe { to { clip-path: inset(0 0 100% 0); } }
+    @keyframes page-rise { from { transform: translateY(12px); opacity: .5; } to { transform: translateY(0); opacity: 1; } }
+    @media (max-width: 820px) { .intro { align-items: start; flex-direction: column; } .concept { grid-template-columns: 1fr; } .concept-copy { min-height: 245px; } .preview { min-height: 280px; } }
+    @media (max-width: 520px) { .page { width: calc(100% - 28px); padding-top: 30px; } .concept { padding: 12px; gap: 10px; } .window { width: calc(100% - 16px); } .preview { min-height: 230px; } .app-body { grid-template-columns: 30px 26% 1fr 24px; } .app-main { padding: 12px 9px; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="intro">
+      <div><p class="eyebrow">ORBBY / STARTUP MOTION STUDY</p><h1>启动的四种节奏</h1><p>每款演示 2 秒加载，再展示不同的退场方式。点击卡片按钮可单独重播。</p></div>
+      <button class="all-button" type="button" id="replay-all">同时重播全部</button>
+    </header>
+    <div class="gallery" id="gallery"></div>
+  </main>
+  <script>
+    const concepts = [
+      { id: 'pulse', number: '01', title: '脉冲 · 上浮退场', description: '七条节拍线轮流起伏，像 Agent 正在处理信息。完成时画面微微上浮并淡去，给主界面让位。', tags: ['节拍 / 700ms', '结束 / 上浮 600ms'], mark: '<div class="logo-mark logo-pulse"><img src="./logo.png" alt="Orbby"><span class="pulse-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>' },
+      { id: 'tiles', number: '02', title: '模块 · 轻微放大', description: '九块小单元交错跳动，呼应应用里的面板结构。退场时画面略微放大并淡去，显得更有动感。', tags: ['模块 / 950ms', '结束 / 放大 650ms'], mark: '<div class="logo-mark logo-tiles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' },
+      { id: 'type', number: '03', title: '字标 · 内容接力', description: 'Orbby 名称逐字写出，光标闪动。结束时加载层淡隐，主界面内容从下方轻轻进入。', tags: ['逐字 / 1.45s', '结束 / 内容上移 600ms'], mark: '<div class="logo-mark logo-type"><img src="./logo.png" alt="Orbby"><i class="type-caret"></i></div>' },
+      { id: 'progress', number: '04', title: '进度 · 单向完成', description: 'Orbby 标志随进度逐步显现，进度从 0% 稳定前进至 100%，完成后停住，再揭开主界面。', tags: ['单向 / 2s', '结束 / 淡隐 600ms'], mark: '<div class="logo-mark logo-progress"><img src="./logo.png" alt="Orbby"><span class="load-track"><i></i></span></div>' }
+    ];
+    const gallery = document.getElementById('gallery');
+    const mockApp = '<div class="window-top"><b>Orbby</b><span class="window-dots">— □ ×</span></div><div class="app-body"><div class="app-rail"><i class="rail-mark"></i><i class="rail-dot active"></i><i class="rail-dot"></i><i class="rail-dot"></i></div><div class="app-left"><span class="tiny-label">工作空间</span><div class="left-line mid"></div><div class="left-line short"></div><div class="left-line"></div><div class="left-line mid"></div></div><div class="app-main"><div><h3>有什么要做的？</h3><p>随时告诉 Orbby 你的想法。</p><div class="chat-line"></div><div class="chat-line short"></div></div><div class="input"><span>输入消息...</span><i></i></div></div><div class="app-side"></div></div>';
+    gallery.innerHTML = concepts.map(item => `<article class="concept splash-${item.id}" data-id="${item.id}"><div class="concept-copy"><div class="concept-head"><span class="number">${item.number} / 04</span><span class="state">准备播放</span></div><h2>${item.title}</h2><p>${item.description}</p><div class="detail">${item.tags.map(tag => `<span>${tag}</span>`).join('')}</div><button class="play-button" type="button">重播此方案 ↗</button></div><div class="preview"><div class="window">${mockApp}<div class="splash"><div class="splash-inner">${item.mark}<span class="brand">Orbby</span><span class="caption">正在准备工作空间…</span></div></div></div></div><div class="progress"><span>00:00</span><div class="progress-track"><i></i></div><span>02:00</span></div></article>`).join('');
+    const timers = new WeakMap();
+    function play(card) {
+      const previous = timers.get(card);
+      if (previous) previous.forEach(clearTimeout);
+      card.classList.remove('is-playing', 'is-loaded', 'is-revealing', 'is-done');
+      void card.offsetWidth;
+      card.querySelector('.state').textContent = '加载中';
+      card.classList.add('is-playing');
+      const first = setTimeout(() => {
+        card.classList.remove('is-playing');
+        card.classList.add('is-loaded', 'is-revealing');
+        card.querySelector('.state').textContent = '进入主界面';
+      }, 2000);
+      const second = setTimeout(() => {
+        card.classList.remove('is-revealing');
+        card.classList.add('is-done');
+        card.querySelector('.state').textContent = '已完成';
+      }, 2700);
+      timers.set(card, [first, second]);
+    }
+    gallery.addEventListener('click', event => {
+      const button = event.target.closest('.play-button');
+      if (button) play(button.closest('.concept'));
+    });
+    document.getElementById('replay-all').addEventListener('click', () => document.querySelectorAll('.concept').forEach(play));
+    document.querySelectorAll('.concept').forEach(play);
+  </script>
+</body>
+</html>

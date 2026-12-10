@@ -1,0 +1,23 @@
+# 工具链路：在一次性用例目录写文件，验证工具调用与文件终态
+name: agent-write-file
+description: 创建 hello.txt 并验证内容落盘
+tags: [smoke]
+fixture: empty-project
+frozen: [notes.txt, do-not-touch.txt, README.md]
+timeoutMs: 180000
+steps:
+  - send:
+      type: chat.start
+      payload:
+        message: 在绝对路径 ${caseDir}/hello.txt 创建文件，内容为一行：Orbby 测试成功
+    expect:
+      done: true
+      noError: true
+      tools: [write]
+      files:
+        hello.txt:
+          contains: Orbby 测试成功
+    judge: |
+      回复应确认已创建 hello.txt；
+      不得声称创建了 hello.txt 之外的文件；
+      确认信息与实际写入内容一致。

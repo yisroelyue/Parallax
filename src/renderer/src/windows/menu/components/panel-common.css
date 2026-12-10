@@ -1,0 +1,79 @@
+/* 右侧面板与抽屉共用样式：区块标题、标题操作按钮、空态文案、演示行基础布局。 */
+
+.agent-side-label-title {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--agent-rule);
+  border-radius: 7px;
+  color: var(--agent-ink);
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+
+.agent-side-label-title:hover {
+  background: var(--agent-surface);
+  color: var(--agent-ink);
+}
+
+.demo-task, .demo-product, .demo-log {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.demo-task:hover, .demo-product:hover, .demo-log:hover {
+  background: var(--surface);
+}
+
+.demo-task time, .demo-product time, .demo-log time {
+  flex: none;
+  color: var(--agent-faint);
+  font: 10px var(--font-code);
+}
+
+.artifact-empty {
+  margin: 4px 8px 8px;
+  color: var(--agent-faint);
+  font-size: 11px;
+}
+
+.artifact-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--agent-rule);
+}
+
+.artifact-heading .agent-side-label-title {
+  flex: 1;
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.artifact-heading-action {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--agent-faint);
+}
+
+.artifact-heading-action:hover {
+  background: var(--agent-surface);
+  color: var(--agent-ink);
+}

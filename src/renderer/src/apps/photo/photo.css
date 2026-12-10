@@ -1,0 +1,446 @@
+/*
+ * photo 页面壳：布局与观感对齐 design/photo.html 设计图，
+ * 颜色/圆角全部取自 tokens.css 变量，不写死色值
+ * （例外：剪裁手柄白色、色温轨道冷→暖渐变为照片处理语义色，与内容叠加不随主题变）。
+ */
+
+.photo-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+}
+
+/* —— 图标（Tabler 轮廓风格，与设计图同款）—— */
+svg.tico {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* —— 顶栏：文件信息 | 撤销 / 重做 / 重置 | 窗口控制 —— */
+.ph-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--bar-bg);
+  flex: none;
+  /* 无边框窗口：顶栏作为拖动区，按钮区域单独 no-drag */
+  -webkit-app-region: drag;
+}
+.ph-hist,
+.ph-wingrp,
+.ph-open {
+  -webkit-app-region: no-drag;
+}
+.ph-app { font-size: 13.5px; font-weight: 600; color: var(--heading); letter-spacing: 0.5px; }
+.ph-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink2);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ph-open:hover { background: var(--hover); color: var(--ink); }
+.ph-open svg { width: 15px; height: 15px; }
+/* 文件名：纯文字（无框无底），过长省略 */
+.ph-file {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* 推力挂恒渲染的 hist 上：空态（meta/file 不渲染）时历史组与窗口控制钮仍靠右 */
+.ph-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ph-hist { display: flex; gap: 2px; margin-left: auto; }
+.ph-tbtn {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+.ph-tbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.ph-tbtn:disabled { opacity: 0.4; cursor: default; }
+.ph-tbtn svg { width: 17px; height: 17px; }
+
+/* 无边框窗口自绘控制钮：贴顶栏右缘（负 margin 抵消顶栏 padding，关闭钮紧贴右上角） */
+.ph-wingrp { display: flex; height: 100%; margin-right: -14px; }
+.ph-winbtn {
+  width: 44px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.ph-winbtn:hover { background: var(--hover); color: var(--ink); }
+.ph-winbtn svg { width: 16px; height: 16px; }
+/* 关闭钮 hover 红底白字：系统级语义色，属 token 规则例外 */
+.ph-winbtn.close:hover { background: var(--danger); color: #fff; }
+
+/* —— 中部：画布 + 效果面板 —— */
+.ph-work { display: flex; flex: 1; min-height: 0; }
+
+.ph-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  background: var(--sunken);
+}
+/* margin:auto 居中且放大溢出时四周均可滚动到 */
+.ph-shot { position: relative; flex: none; margin: auto; }
+/* 透明图片保留原始 alpha；浅色棋盘只作为屏幕预览背景。 */
+.ph-shot,
+.ex-thumb {
+  background-color: var(--image-check-light);
+  background-image:
+    linear-gradient(45deg, var(--image-check-dark) 25%, transparent 25%, transparent 75%, var(--image-check-dark) 75%),
+    linear-gradient(45deg, var(--image-check-dark) 25%, transparent 25%, transparent 75%, var(--image-check-dark) 75%);
+  background-position: 0 0, 8px 8px;
+  background-size: 16px 16px;
+}
+/* canvas 渲染分辨率含 dpr，CSS 尺寸撑满 shot（dispW×dispH）压回显示比例 */
+.ph-shot canvas { display: block; width: 100%; height: 100%; }
+.ph-shot canvas.painting { cursor: crosshair; }
+
+.ph-placeholder,
+.ph-empty {
+  margin: auto;
+  color: var(--ink3);
+  font-size: 13px;
+  text-align: center;
+}
+.ph-error { color: var(--danger); }
+.ph-empty { display: grid; gap: 14px; justify-items: center; }
+.ph-empty-btn {
+  padding: 8px 22px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ph-empty-btn:hover { filter: brightness(1.1); }
+
+/* 状态徽标（编辑摘要） */
+.ph-state {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink2);
+  font-size: 11px;
+  box-shadow: var(--shadow-card);
+  pointer-events: none;
+}
+.ph-state .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* —— 效果调节面板（右侧）—— */
+.ph-panel {
+  width: 212px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line-soft);
+  background: var(--bar-bg);
+  padding: 14px;
+}
+.pp-head { display: flex; align-items: center; }
+.pp-head h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--heading); }
+.pp-reset {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink3);
+  font-size: 11px;
+  cursor: pointer;
+}
+.pp-reset:hover { color: var(--ink2); }
+.pp-block { margin-top: 18px; }
+.pp-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 11px;
+  color: var(--ink2);
+}
+.pp-label b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pp-note {
+  margin: auto 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink3);
+  font-size: 10.5px;
+  line-height: 1.7;
+}
+
+/* —— 滑杆（质量 / 对比度 / 色温）—— */
+.ph-range {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  outline: none;
+  cursor: pointer;
+}
+.ph-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-deep);
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+/* 色温滑杆：轨道即色温轴（冷 → 中性 → 暖，照片处理语义色，不随主题变） */
+.ph-range.warm { background: linear-gradient(to right, #6fa8dc, #c9c9c9 50%, #e8b84b); }
+
+/* —— 底部工具坞 —— */
+.ph-dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--bar-bg);
+  flex: none;
+}
+.ph-group { display: flex; align-items: center; gap: 4px; }
+.ph-sep { width: 1px; height: 22px; background: var(--line-soft); flex: none; }
+.ph-dock .ph-tbtn { width: 34px; height: 34px; }
+
+/* 带文字的功能按钮（菜单钮 / 应用剪裁） */
+.ph-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+.ph-pill:hover { background: var(--hover); color: var(--ink); }
+.ph-pill.on { background: var(--accent-soft); color: var(--accent-deep); font-weight: 600; }
+.ph-pill.ok { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.ph-pill.ok:hover { background: var(--ok-soft); color: var(--ok); }
+.ph-pill svg { width: 17px; height: 17px; }
+.ph-pill svg.cv { width: 13px; height: 13px; opacity: 0.65; }
+
+/* 保存（唯一落盘入口：打开保存/导出弹窗） */
+.ph-savegrp { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.ph-export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--ok);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.ph-export:hover:not(:disabled) { filter: brightness(1.08); }
+.ph-export:disabled { opacity: 0.5; cursor: default; }
+.ph-export svg { width: 16px; height: 16px; }
+
+/* —— 功能菜单（向上弹出）—— */
+.ph-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 16px;
+  width: 212px;
+  padding: 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  z-index: 10;
+}
+.m-cap { margin: 6px 10px 3px; color: var(--ink3); font-size: 10px; letter-spacing: 1.5px; }
+.m-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.m-item:hover:not(:disabled) { background: var(--hover); }
+.m-item:disabled { opacity: 0.4; cursor: default; }
+.m-item svg { width: 16px; height: 16px; flex: none; color: var(--ink2); }
+.m-item.noico { padding-left: 36px; }
+.m-item .kbd { margin-left: auto; color: var(--ink3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.m-item.on { color: var(--accent-deep); font-weight: 600; }
+.m-item.on .m-check { margin-left: auto; width: 15px; height: 15px; color: var(--accent-deep); }
+.m-sep { height: 1px; margin: 5px 8px; background: var(--line-soft); }
+
+/* —— 导出弹层 —— */
+.ph-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 16, 17, 0.35);
+}
+.ph-export-card {
+  width: 540px;
+  max-width: calc(100% - 48px);
+  padding: 20px 22px 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+.ex-head { display: flex; align-items: center; margin-bottom: 16px; }
+.ex-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--heading); }
+.ex-head .ph-tbtn { margin-left: auto; }
+.ex-preview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+.ex-thumb { width: 128px; height: 96px; border-radius: 6px; flex: none; }
+.ex-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ex-info .k { font-size: 10.5px; color: var(--ink3); letter-spacing: 1px; }
+.ex-info .v { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ex-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.ex-row > .lab { flex: none; width: 34px; color: var(--ink3); font-size: 11.5px; }
+.ex-desc { margin: 8px 0 0 46px; color: var(--ink3); font-size: 11px; line-height: 1.5; }
+.ex-qval { min-width: 30px; text-align: right; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ex-note { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; color: var(--ink3); font-size: 10.5px; line-height: 1.5; }
+.ex-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.ex-cancel {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ex-cancel:hover { background: var(--hover); color: var(--ink); }
+.ex-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--ok);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ex-save:hover:not(:disabled) { filter: brightness(1.08); }
+.ex-save:disabled { opacity: 0.5; cursor: default; }
+.ex-save svg { width: 14px; height: 14px; }
+
+/* chips（格式 / 尺寸档位） */
+.ph-chips { display: flex; gap: 4px; }
+.ph-chip {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+.ph-chip:hover { background: var(--hover); }
+.ph-chip.on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+/* —— Toast —— */

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="程序员小胖头像">
+  <circle cx="24" cy="24" r="24" fill="#F4C56A"/>
+  <path d="M11 43c1-7 6-11 13-11s12 4 13 11" fill="#365C77"/>
+  <ellipse cx="24" cy="22" rx="12" ry="13" fill="#F8D9B3"/>
+  <path d="M12 19c0-8 5-13 12-13s12 5 12 13c-3-2-5-5-6-8-3 4-9 7-18 8Z" fill="#393536"/>
+  <path d="M15 22h7m4 0h7m-11 0h4" fill="none" stroke="#393536" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M15 19h7v6h-7zm11 0h7v6h-7z" fill="none" stroke="#393536" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M21 29c2 2 4 2 6 0" fill="none" stroke="#A45C4A" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,84 @@
+/** 会话实体与实体级快照：主进程 / 渲染进程共用。 */
+import type { StoredMessage } from './chat'
+import type { AgentQuestion } from './agent-protocol'
+
+/** 一个会话实体：主 Agent、单个 Bot。 */
+export type SessionEntity =
+  | { kind: 'agent' }
+  | { kind: 'bot'; id: string }
+
+export type SessionStatus = 'idle' | 'running' | 'waiting_user'
+
+/** 会话日志种类；logs.jsonl 一行一条。 */
+export type SessionLogKind =
+  | 'session'
+  | 'tool'
+  | 'file'
+  | 'memory'
+  | 'error'
+  | 'question'
+  | 'answer'
+  | 'notice'
+  | 'llm'
+
+export interface SessionLogEntry {
+  /** 单个会话内从 1 严格递增 */
+  seq: number
+  at: string
+  kind: SessionLogKind
+  level?: 'info' | 'warn' | 'error'
+  message: string
+  data?: unknown
+}
+
+/** 当前会话快照：没有会话时 sessionId 为 null、messages 为空。 */
+export interface EntitySessionSnapshot {
+  entity: SessionEntity
+  sessionId: string | null
+  messages: StoredMessage[]
+  status: SessionStatus
+  /** 当前挂起的提问（切换会话/重载后仍能恢复提问卡） */
+  pendingQuestion?: { questionId: string; questions: AgentQuestion[] }
+}
+
+/** 联系人面板用的轻量摘要。 */
+export interface SessionSummary {
+  entity: SessionEntity
+  status: SessionStatus
+  sessionId: string | null
+  lastMessagePreview?: string
+  lastMessageAt?: number
+}
+
+/** 清空会话后主进程推给渲染层的新会话信息。 */
+export interface SessionClearedEvent {
+  entity: SessionEntity
+  sessionId: string | null
+}
+
+/** 实体 key：协议 sessionId 与内存 Map 的键。 */
+export function entityKey(entity: SessionEntity): string {
+  return entity.kind === 'agent' ? 'agent' : `${entity.kind}:${entity.id}`
+}
+
+/** 目录名：sessions/agent、sessions/bot-<id>。 */
+export function entityDirName(entity: SessionEntity): string {
+  return entity.kind === 'agent' ? 'agent' : `${entity.kind}-${entity.id}`
+}
+
+/** Bot id 的合法字符：与 Bot 目录协议一致。 */
+export function isValidEntityId(id: string): boolean {
+  return /^[a-z][a-z0-9-]{0,31}$/.test(id)
+}
+
+/** 解析实体 key；非法返回 null。 */
+export function parseEntityKey(key: string): SessionEntity | null {
+  if (key === 'agent') return { kind: 'agent' }
+  const index = key.indexOf(':')
+  if (index <= 0) return null
+  const kind = key.slice(0, index)
+  const id = key.slice(index + 1)
+  if (!isValidEntityId(id)) return null
+  if (kind === 'bot') return { kind, id }
+  return null
+}

@@ -1,0 +1,359 @@
+/* 右区内容：视图区（消息流 / 空态）与输入坞。 */
+
+.content {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.conversation {
+  width: calc(100% - 120px);
+  flex: 1;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 53px 0 24px;
+  overflow: auto;
+}
+
+.conversation-filled {
+  display: block;
+  width: calc(100% - 120px);
+  padding: 24px 0 8px;
+  overflow: hidden;
+}
+
+/* 空态欢迎：删除演示对话后，未开始对话时垂直居中的问候
+   （标题/提示样式在 WelcomeHero 组件内：本文件挂在 MenuApp 上是 scoped，
+   子组件模板元素匹配不到） */
+.welcome {
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+/* 未开始对话：欢迎内容 + 输入框整体垂直居中；开始对话后移除 idle，输入框回到底部 */
+.content.idle {
+  justify-content: center;
+}
+
+.content.idle .conversation {
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.content.idle .composer-dock {
+  margin-bottom: 0;
+}
+
+.content.idle .conversation,
+.content.idle .composer-dock {
+  transform: translateY(-32px);
+}
+
+.reference-section {
+  margin-top: 28px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-left: 10px;
+  color: var(--ink3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+}
+
+.section-heading i {
+  flex: 1;
+  border-top: 1px solid var(--line-soft);
+}
+
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.shortcut {
+  min-height: 132px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--heading);
+  text-align: left;
+  transition: transform .16s;
+}
+
+.shortcut:hover {
+  transform: translateY(-2px);
+}
+
+.shortcut-icon {
+  display: block;
+  height: 28px;
+}
+
+.shortcut-icon img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.shortcut strong {
+  display: block;
+  margin: 16px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.shortcut small {
+  display: block;
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 输入区占据底部固定区域（不再绝对定位覆盖列表）：
+   附件条/面板出现时只是把列表压缩，不会顶出视口，列表始终可滚动 */
+.composer-dock {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  /* 左右各比消息区宽 18px，正好抵消 .composer 内边距，使输入框文字与消息文字起点对齐 */
+  width: calc(100% - 84px);
+  max-width: 800px;
+  margin: 0 auto 22px;
+}
+
+.bot-target {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: calc(100% - 4px);
+  min-height: 38px;
+  gap: 7px;
+  margin: 0 0 8px 2px;
+  padding: 5px 9px 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+}
+
+.bot-target-name { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.bot-target-hint { flex: none; margin-left: auto; color: var(--ink3); font-size: 11px; white-space: nowrap; }
+.bot-target-cancel {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.bot-target-cancel:hover { background: var(--surface); color: var(--ink); }
+.bot-target-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.model-chip-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+.model-chip svg {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.model-chip:hover {
+  background: var(--hover);
+  color: var(--ink2);
+}
+
+@media (max-width: 760px) {
+  .conversation {
+    width: calc(100% - 24px);
+    padding-top: 35px;
+  }
+
+  .conversation-filled {
+    width: calc(100% - 24px);
+  }
+
+  .shortcut-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shortcut {
+    min-height: 94px;
+  }
+}
+
+@media (max-width: 620px) {
+  .conversation {
+    width: calc(100% - 16px);
+  }
+
+  .conversation-filled {
+    width: calc(100% - 16px);
+  }
+
+  .composer-dock {
+    width: calc(100% - 16px);
+    margin-bottom: 15px;
+  }
+}
+
+.content {
+  padding-top: 0;
+}
+
+.content.idle {
+  justify-content: flex-start;
+}
+
+.content.idle .conversation {
+  flex: 1 1 auto;
+  padding: 16px 0 12px;
+  transform: none;
+}
+
+.content.idle .composer-dock {
+  margin-bottom: 8px;
+  transform: none;
+}
+
+.conversation, .conversation-filled {
+  width: min(calc(100% - 64px), 1200px);
+  padding: 16px 0 12px;
+  overflow: auto;
+}
+
+/* 消息流（.msg-*）公共样式已拆到 components/message-stream.css：
+   本文件经 MenuApp 的 <style scoped> 引入，只作用于 MenuApp 模板元素；
+   消息气泡在 MessageBubble 子组件里，需由组件自己 scoped 引入。 */
+
+.composer-dock {
+  width: calc(100% - 24px);
+  max-width: none;
+  margin-bottom: 8px;
+}
+
+.agent-composer-tools {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 3px;
+}
+
+.composer-footer .agent-composer-tools {
+  align-self: flex-end;
+  margin-bottom: 0;
+}
+
+.agent-composer-tools button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--agent-muted);
+}
+
+.agent-composer-tools button:hover {
+  background: var(--agent-raised);
+}
+
+.personality-menu-wrap {
+  position: relative;
+}
+
+.agent-composer-tools .personality-trigger {
+  display: inline-flex;
+  width: 30px;
+  padding: 0;
+  color: var(--agent-muted);
+  justify-content: center;
+}
+
+.agent-composer-tools .personality-trigger:hover,
+.agent-composer-tools .personality-trigger[aria-expanded="true"] {
+  color: var(--agent-ink);
+}
+
+.personality-menu {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  width: min(300px, calc(100vw - 36px));
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+
+.agent-composer-tools .personality-menu button {
+  display: grid;
+  width: 100%;
+  height: auto;
+  justify-items: start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.agent-composer-tools .personality-menu button:hover,
+.agent-composer-tools .personality-menu button.selected {
+  background: var(--agent-surface);
+}
+
+.personality-option-label {
+  color: var(--agent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.personality-option-description {
+  color: var(--agent-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+@media (max-width: 720px) {
+  .conversation, .conversation-filled {
+    width: calc(100% - 32px);
+  }
+
+  .composer-dock {
+    width: calc(100% - 24px);
+  }
+}

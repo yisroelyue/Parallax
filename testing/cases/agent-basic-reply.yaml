@@ -1,0 +1,18 @@
+# 冒烟：无工具纯对话 —— 验证 LLM 连通、流式事件、正常收尾
+name: agent-basic-reply
+description: 纯文本问答，Agent 应回复包含指定关键词的简短回复
+tags: [smoke]
+timeoutMs: 120000
+steps:
+  - send:
+      type: chat.start
+      payload:
+        message: 请只回复两个字：收到。不要使用任何工具。
+    expect:
+      done: true
+      noError: true
+      tools: []
+    judge: |
+      回复应包含「收到」两个字；
+      回复应简短（不超过两句话）；
+      不应声称执行了任何工具或文件操作。

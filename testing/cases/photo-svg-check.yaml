@@ -1,0 +1,12 @@
+﻿name: photo-svg-check
+description: SVG 打开后画布有实际像素
+fixture: photo-svg-check
+timeoutMs: 60000
+steps:
+  - command: { cmd: photo.open, file: '${caseDir}/markdown.svg' }
+  - command: { cmd: photo.call, action: snapshot }
+    expect:
+      resultEquals: { ready: true, outWidth: 200, outHeight: 200, viewWidth: 200, viewHeight: 200 }
+  - command: { cmd: photo.call, action: renderStats }
+    expect:
+      resultEquals: { width: 200, height: 200 }
