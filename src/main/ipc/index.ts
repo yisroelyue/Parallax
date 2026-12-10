@@ -98,11 +98,13 @@ import {
 } from '../services/projects'
 import {
   broadcast,
+  getSummonMetrics,
   getWindow,
-  hideMenu,
+  hideSummon,
   placeWindow,
-  showMenu,
-  toggleMenu,
+  resizeSummon,
+  setSummonExpanded,
+  setSummonKeepOnBlur,
   toggleWindowMaximized,
 } from '../windows/manager'
 
@@ -398,13 +400,23 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.prefsSaveContactOrder, (_event, order: unknown) => saveContactOrder(order))
   ipcMain.handle(IPC.prefsSaveMenuLayout, (_event, layout: unknown) => saveMenuLayout(layout))
 
-  ipcMain.handle(IPC.menuToggle, () => toggleMenu())
-  ipcMain.handle(IPC.menuOpenSettings, () => {
-    showMenu()
-    getWindow('menu')?.webContents.send(IPC.menuOpenSettings)
+  // 唤出卡只接受自身窗口的调用，避免其他渲染窗口误改卡片几何/可见性
+  ipcMain.handle(IPC.summonResize, (event, height: unknown) => {
+    if (senderWindow(event) !== getWindow('summon')) return
+    resizeSummon(typeof height === 'number' ? height : Number(height))
   })
-  ipcMain.on(IPC.menuShown, () => {
-    broadcast(IPC.menuShown, null)
+  ipcMain.handle(IPC.summonHide, (event) => {
+    if (senderWindow(event) === getWindow('summon')) hideSummon()
+  })
+  ipcMain.handle(IPC.summonSetExpanded, (event, expanded: unknown) => {
+    if (senderWindow(event) === getWindow('summon')) setSummonExpanded(expanded === true)
+  })
+  ipcMain.handle(IPC.summonKeepOnBlur, (event, keep: unknown) => {
+    if (senderWindow(event) === getWindow('summon')) setSummonKeepOnBlur(keep === true)
+  })
+  ipcMain.handle(IPC.summonGetMetrics, (event) => {
+    if (senderWindow(event) !== getWindow('summon')) return null
+    return getSummonMetrics()
   })
 
   ipcMain.handle(IPC.windowPlace, (event, bounds: WindowBounds) => {
@@ -427,11 +439,7 @@ export function registerIpcHandlers(): void {
     return toggleWindowMaximized(window)
   })
   ipcMain.handle(IPC.windowClose, (event) => {
-    const window = senderWindow(event)
-    if (!window) return
-    // menu 是常驻悬浮窗，关闭即隐藏
-    if (window === getWindow('menu')) hideMenu()
-    else window.close()
+    senderWindow(event)?.close()
   })
 
   ipcMain.on(IPC.shellOpenExternal, (_event, url: unknown) => {

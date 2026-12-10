@@ -13,6 +13,11 @@ import type {SessionEntity} from '@shared/session'
 import {toPlain} from '@shared/plain'
 import {PERSONALITY_PRESETS, type AgentPersonality} from '@shared/agent-protocol'
 import {defaultPromptFor, type ClipboardAttachmentResult} from '@shared/attachments'
+import {
+  SUMMON_PADDING_X,
+  SUMMON_PADDING_Y,
+  type SummonMetrics,
+} from '@shared/summon'
 import parallaxIcon from '@assets/logo.svg'
 import sendUpActiveIcon from '@assets/svg/send_up_active.svg'
 import artifactsRailIcon from '@assets/svg/制品仓库.svg'
@@ -20,6 +25,8 @@ import viewerAppIcon from '@assets/svg/markdown.svg'
 import photoAppIcon from '@assets/svg/照片.svg'
 import {
   IconListDetails as listDetailsIcon,
+  IconArrowsMaximize as expandCardIcon,
+  IconArrowsMinimize as collapseCardIcon,
   IconMaximize as maximizeIcon,
   IconMinus as minimizeIcon,
   IconDeviceAnalytics as usageIcon,
@@ -164,6 +171,61 @@ const modelPickerRef = ref<InstanceType<typeof ModelPicker> | null>(null)
 const composerInput = ref<HTMLTextAreaElement | null>(null)
 const modelChipWrap = ref<HTMLElement | null>(null)
 
+// —— 卡片态：紧凑展示当前轮，扩展展示完整对话 ——
+/** 当前 MenuApp 只承载卡片；将来恢复完整窗口时改为 false 即可重新挂载左右栏。 */
+const cardMode = true
+/** 卡片是否处于扩展态；主进程按它切换窗口高度与失焦行为。 */
+const cardExpanded = ref(false)
+/** 当前显示器下的紧凑态尺寸上限，由主进程下发。 */
+const cardMetrics = ref<SummonMetrics | null>(null)
+/** 卡片可见表面，用于测量紧凑态自然高度。 */
+const cardFrame = ref<HTMLElement | null>(null)
+let cardResizeFrame = 0
+let cardResizeObserver: ResizeObserver | null = null
+
+/** 把主进程常量同步给 CSS，避免两边各写一份留白尺寸。 */
+const cardStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {
+    '--summon-padding-x': `${SUMMON_PADDING_X}px`,
+    '--summon-padding-y': `${SUMMON_PADDING_Y}px`,
+  }
+  if (cardMetrics.value) {
+    style['--card-compact-max'] = `${cardMetrics.value.compactMaxCardHeight}px`
+  }
+  return style
+})
+
+/** 紧凑态按卡片自然高度上报窗口高度；扩展态高度由主进程决定，不上报。 */
+function scheduleCardResize(): void {
+  if (cardExpanded.value || cardResizeFrame) return
+  cardResizeFrame = requestAnimationFrame(() => {
+    cardResizeFrame = 0
+    if (cardExpanded.value || !cardFrame.value) return
+    const height = cardFrame.value.offsetHeight + SUMMON_PADDING_Y * 2
+    void window.parallax?.summon.resize(height)
+  })
+}
+
+/** 展开/收起：先切本地内容，再让主进程调整窗口高度。 */
+async function toggleCardExpanded(): Promise<void> {
+  if (!chatMode.value && !cardExpanded.value) return
+  const next = !cardExpanded.value
+  cardExpanded.value = next
+  await nextTick()
+  await window.parallax?.summon.setExpanded(next)
+  if (!next) scheduleCardResize()
+  composerInput.value?.focus()
+}
+
+/** 流式回答或等待提问期间失焦不收起；其余时刻恢复默认收起。 */
+watch(
+  () => chat.busy || Boolean(chat.state.question),
+  (keep) => {
+    void window.parallax?.summon.setKeepOnBlur(keep)
+  },
+  { immediate: true },
+)
+
 /** 右栏入口一次只打开一个抽屉。 */
 function toggleDrawer(id: DrawerId): void {
   activeDrawer.value = activeDrawer.value === id ? null : id
@@ -173,7 +235,7 @@ function handleDrawerEscape(event: KeyboardEvent): void {
   if (event.key === 'Escape' && activeDrawer.value) activeDrawer.value = null
 }
 
-/** 打开设置弹窗（/setting、模型浮层「＋」、Ctrl+Alt+` 共用）。 */
+/** 打开设置弹窗：完整窗口侧栏按钮使用；卡片模式下入口隐藏，本期不可达。 */
 function openSettings(): void {
   settingsOpen.value = true
   modelPickerOpen.value = false
@@ -752,13 +814,8 @@ async function executeCommand(name: string, argument: string): Promise<void> {
         return
       }
       case 'todo': {
-        const content = argument.replace(/^!\s*/, '').trim()
-        if (!content) {
-          // 不带内容切换待办目标；带内容直接创建。
-          openTodoQuick()
-          return
-        }
-        await addTodo(argument)
+        // 待办入口随主窗收起；保留代码，卡片模式下只给提示，避免进入看不见的目标态。
+        await local('待办入口本期不在卡片中开放')
         return
       }
       case 'project': {
@@ -862,23 +919,14 @@ onMounted(async () => {
   frameGlowTimer = setInterval(changeFrameGlow, 60 * 60 * 1000)
   window.addEventListener('focus', focusComposerOnWindowFocus)
   focusComposerOnWindowFocus()
-  void todoStore.load()
   const api = window.parallax
   if (!api) return
   runtime.value = await api.getRuntimeStatus()
   settings.value = await api.getSettings()
   applyUserProfile(settings.value)
-  personality.value = (await api.prefs.getPersonality()) as AgentPersonality
-  bots.value = await api.bots.list().catch(() => [])
-  try {
-    contactOrder.value = (await api.prefs.getUiSettings()).contacts.order
-    contactOrderReady.value = true
-  } catch {
-    showToast('界面配置读取失败，暂时无法调整联系人顺序', 'error')
-  }
-  panelApps.value = await api.panel.apps().catch(() => [])
-  panelRecent.value = await api.panel.recent().catch(() => ({apps: [], bots: []}))
-  await chat.initialize()
+  cardMetrics.value = await api.summon.getMetrics().catch(() => null)
+  // 渲染层重载后本地状态从紧凑态开始，同时把主进程的扩展标志复位。
+  void api.summon.setExpanded(false)
   cleanup.push(
       api.onRuntimeStatusChanged((status) => {
         runtime.value = status
@@ -887,17 +935,38 @@ onMounted(async () => {
         settings.value = value
         applyUserProfile(value)
       }),
-      // Ctrl+Alt+` / 托盘菜单：主进程通知打开设置
-      api.onOpenSettings(() => openSettings()),
-      // Shift+Ctrl+V 全局热键：主进程读到附件后推送
+      // Shift+Ctrl+V 全局热键：主进程读到附件后推给卡片输入框
       api.attachments.onClipboardPush((result) => {
         if (result) void addClipboardAttachment(result)
       }),
-      // 最大化状态以主进程推送为准：跨屏切换后 toggleMaximize 的返回值可能滞后
+      // 最大化状态以主进程推送为准；卡片不可最大化，保留通用窗口行为
       api.window.onMaximizedChanged((maximized) => {
         isMaximized.value = maximized
       }),
+      // 卡片每次显示时主进程推送：聚焦输入框
+      api.summon.onFocusInput(() => {
+        composerInput.value?.focus()
+      }),
+      // 主进程拉起卡片时回到紧凑态
+      api.summon.onReset(() => {
+        cardExpanded.value = false
+        void nextTick(scheduleCardResize)
+      }),
+      // 显示器变化或首次显示时下发紧凑态上限
+      api.summon.onMetrics((metrics) => {
+        cardMetrics.value = metrics
+        scheduleCardResize()
+      }),
   )
+  await chat.initialize()
+  // 卡片固定使用主 Agent 会话；多窗口入口删除后这里只做兜底。
+  if (chat.state.activeEntityKey !== 'agent') await chat.switchEntity({kind: 'agent'})
+  await nextTick()
+  if (cardFrame.value) {
+    cardResizeObserver = new ResizeObserver(scheduleCardResize)
+    cardResizeObserver.observe(cardFrame.value)
+  }
+  scheduleCardResize()
   document.addEventListener('click', handleDocumentClick)
 })
 onBeforeUnmount(() => {
@@ -905,6 +974,9 @@ onBeforeUnmount(() => {
   themeObserver?.disconnect()
   if (frameGlowTimer) clearInterval(frameGlowTimer)
   window.removeEventListener('focus', focusComposerOnWindowFocus)
+  cardResizeObserver?.disconnect()
+  if (cardResizeFrame) cancelAnimationFrame(cardResizeFrame)
+  void window.parallax?.summon.setKeepOnBlur(false)
   cleanup.forEach((dispose) => dispose())
   document.removeEventListener('click', handleDocumentClick)
 })
@@ -925,8 +997,9 @@ function closeWindow(): void {
 </script>
 
 <template>
-  <div class="menu-window" :data-frame-glow="frameGlow">
-    <div class="menu-frame">
+  <div class="menu-window" :data-frame-glow="frameGlow" data-card
+       :data-expanded="cardExpanded ? 'true' : 'false'" :style="cardStyle">
+    <div ref="cardFrame" class="menu-frame">
       <header class="agent-topbar drag-region">
         <div class="window-actions no-drag">
           <button type="button" aria-label="最小化" title="最小化" @click="minimizeWindow">
@@ -955,7 +1028,7 @@ function closeWindow(): void {
           </button>
         </nav>
         <div class="content-card">
-        <aside class="panel-sidebar" aria-label="联系人面板">
+        <aside v-if="!cardMode" class="panel-sidebar" aria-label="联系人面板">
           <ContactPanel
               :bots="bots"
               :sessions="chat.state.sessions"
@@ -973,7 +1046,8 @@ function closeWindow(): void {
           <main class="content" :class="{ idle: !chatMode }">
             <KeepAlive :max="6">
               <MessageList v-if="chatMode" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
-                           :entity-key="chat.state.activeEntityKey" class="conversation conversation-filled"
+                           :entity-key="chat.state.activeEntityKey" :round-only="!cardExpanded"
+                           class="conversation conversation-filled"
                            @bot-info="infoBot = $event"/>
             </KeepAlive>
             <BotWelcome v-if="!chatMode && activeBotCard" :bot="activeBotCard"
@@ -1050,6 +1124,13 @@ function closeWindow(): void {
                       <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
                     </button>
                   </div>
+                  <button class="card-expand" type="button" :disabled="!chatMode && !cardExpanded"
+                          :aria-label="cardExpanded ? '收起完整对话' : '展开完整对话'"
+                          :title="cardExpanded ? '收起完整对话' : '展开完整对话'"
+                          @click="toggleCardExpanded">
+                    <component :is="cardExpanded ? collapseCardIcon : expandCardIcon"
+                               :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                  </button>
                   <button class="send" :class="{ stop: chat.busy }" type="button"
                           :aria-label="chat.busy ? '停止' : '发送'"
                           :title="chat.busy ? '停止' : '发送'" @click="handleSendButton">
@@ -1126,6 +1207,7 @@ function closeWindow(): void {
 
 <style scoped src="./styles/menu-dialogs.css"></style>
 <style scoped src="./styles/menu-shell.css"></style>
+<style scoped src="./styles/menu-card.css"></style>
 <style scoped src="./styles/menu-panels.css"></style>
 <style scoped src="./styles/menu-conversation.css"></style>
 <style scoped src="../../styles/composer.css"></style>

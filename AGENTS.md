@@ -28,6 +28,7 @@ Electron 38 + Vue 3.5（Composition API，无 Pinia / 无 router，渲染层状�
 |---|---|
 | 定位源码入口、目录职责或现有功能 | [项目结构与功能范围](./docs/agent/architecture.md) |
 | 修改 MenuApp 布局、联系人、日志面板、抽屉或会话切换交互 | [主界面布局与交互](./docs/agent/ui.md) |
+| 修改 ``Ctrl+` `` 唤出卡、卡片窗口定位、收起/展开或卡片内对话 | [唤出卡与全局热键](./docs/agent/summon.md) |
 | 修改 LLM 循环、工具注册、调度、权限或按需加载 | [Agent 运行时与工具](./docs/agent/runtime.md) |
 | 修改 Bot 身份、规范、头像、自有工具或加载删除逻辑 | [Bot 定义、规范与加载](./docs/agent/bots.md) |
 | 编写 welcome.vue 或修改欢迎页编译、隔离、主题和输入框通信 | [Bot 欢迎页与宿主桥接](./docs/agent/bot-welcome.md) |

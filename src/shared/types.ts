@@ -16,6 +16,7 @@ import type {
   ProjectPanelSnapshot,
 } from './project-protocol'
 import type { EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
+import type { SummonMetrics } from './summon'
 
 export type ApiProtocol = 'openai' | 'anthropic'
 
@@ -62,7 +63,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'menu'
+export type WindowName = 'summon'
 
 export interface WindowBounds {
   x: number
@@ -331,7 +332,6 @@ export interface ParallaxApi {
   restartRuntime(): Promise<RuntimeStatus>
   onRuntimeStatusChanged(listener: (status: RuntimeStatus) => void): () => void
   onSettingsChanged(listener: (settings: AppSettings) => void): () => void
-  onOpenSettings(listener: () => void): () => void
   onAppEvent(listener: (event: string) => void): () => void
   agent: {
     send(message: AgentClientMessage): Promise<void>
@@ -481,10 +481,22 @@ export interface ParallaxApi {
     getMenuLayout(): Promise<MenuLayout | null>
     saveMenuLayout(layout: MenuLayout): Promise<void>
   }
-  menu: {
-    toggle(): Promise<void>
-    openSettings(): Promise<void>
-    notifyShown(): void
+  summon: {
+    /** 渲染层按卡片实际高度上报窗口高度（主进程会钳制范围并保持底部居中） */
+    resize(height: number): Promise<void>
+    hide(): Promise<void>
+    /** 切换紧凑态 / 扩展态；主进程负责调整窗口高度与失焦行为 */
+    setExpanded(expanded: boolean): Promise<void>
+    /** 流式回答期间失焦不自动收起 */
+    setKeepOnBlur(keep: boolean): Promise<void>
+    /** 卡片每次显示时主进程推送，用于聚焦输入框并刷新主题 */
+    onFocusInput(listener: () => void): () => void
+    /** 主进程推送紧凑态尺寸上限（显示或切换显示器时） */
+    onMetrics(listener: (metrics: SummonMetrics) => void): () => void
+    /** 主进程拉起卡片时推送，渲染层据此回到紧凑态 */
+    onReset(listener: () => void): () => void
+    /** 主动读取当前显示器下的尺寸上限（首次挂载时使用）；非卡片窗口返回 null */
+    getMetrics(): Promise<SummonMetrics | null>
   }
   window: {
     place(bounds: WindowBounds): Promise<void>

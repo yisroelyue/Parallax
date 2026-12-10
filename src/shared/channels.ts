@@ -113,6 +113,18 @@ export const IPC = {
   prefsGetMenuLayout: 'prefs:get-menu-layout',
   prefsSaveMenuLayout: 'prefs:save-menu-layout',
 
+  /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 流式中保持不收起 / 显示时聚焦输入框 */
+  summonResize: 'summon:resize',
+  summonHide: 'summon:hide',
+  summonSetExpanded: 'summon:set-expanded',
+  summonKeepOnBlur: 'summon:keep-on-blur',
+  summonFocusInput: 'summon:focus-input',
+  /** 主进程下发紧凑态尺寸上限（显示/切换显示器时推送）。 */
+  summonMetrics: 'summon:metrics',
+  /** 主进程拉起卡片时通知渲染层回到紧凑态。 */
+  summonReset: 'summon:reset',
+  summonGetMetrics: 'summon:get-metrics',
+
   windowPlace: 'window:place',
   windowShow: 'window:show',
   windowHide: 'window:hide',
@@ -121,10 +133,6 @@ export const IPC = {
   /** 最大化/还原真实状态推送（跨屏切换时原生状态是异步落定的，只能靠事件同步） */
   windowMaximizedChanged: 'window:maximized-changed',
   windowClose: 'window:close',
-
-  menuToggle: 'menu:toggle',
-  menuShown: 'menu:shown',
-  menuOpenSettings: 'menu:open-settings',
 
   appEvent: 'app:event',
   shellOpenExternal: 'shell:open-external',

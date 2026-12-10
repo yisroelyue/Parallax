@@ -1,0 +1,128 @@
+/* 唤出卡：同一份 MenuApp 只保留对话区与输入坞。 */
+
+.menu-window[data-card] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  padding: var(--summon-padding-y, 14px) var(--summon-padding-x, 20px);
+  overflow: hidden;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* 可见卡片表面：紧凑态按内容撑开，扩展态填满窗口。 */
+.menu-window[data-card] .menu-frame {
+  flex: none;
+  width: 100%;
+  height: auto;
+  max-height: var(--card-compact-max, 55vh);
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-window);
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: var(--shadow-window);
+}
+
+.menu-window[data-card][data-expanded='true'] .menu-frame {
+  flex: 1;
+  height: 100%;
+  max-height: none;
+}
+
+/* 完整窗口外壳全部隐藏，只留对话列与输入坞。 */
+.menu-window[data-card] .agent-topbar,
+.menu-window[data-card] .side-rail,
+.menu-window[data-card] .panel-sidebar,
+.menu-window[data-card] .app-rail,
+.menu-window[data-card] .bottom-rail,
+.menu-window[data-card] .panel-drawer-layer,
+.menu-window[data-card] .agent-composer-tools,
+.menu-window[data-card] .bot-target,
+.menu-window[data-card] .welcome,
+.menu-window[data-card] .bot-welcome-host {
+  display: none !important;
+}
+
+.menu-window[data-card] .shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.menu-window[data-card] .content-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.menu-window[data-card] .main-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--agent-chat-bg);
+}
+
+.menu-window[data-card] .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 0;
+}
+
+/* 紧凑态没有欢迎页：输入坞保持贴底，不沿用完整窗口的居中空态。 */
+.menu-window[data-card] .content.idle {
+  justify-content: flex-end;
+}
+
+.menu-window[data-card] .content.idle .composer-dock {
+  margin-bottom: 0;
+  transform: none;
+}
+
+.menu-window[data-card] .conversation,
+.menu-window[data-card] .conversation-filled {
+  width: 100%;
+  padding: 14px 14px 6px;
+  overflow: hidden;
+}
+
+.menu-window[data-card] .composer-dock {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 12px 12px;
+}
+
+/* 展开/收起按钮：位于工具组之后、发送按钮之前 */
+.card-expand {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink2);
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.card-expand:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.card-expand:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

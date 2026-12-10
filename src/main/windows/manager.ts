@@ -2,24 +2,25 @@ import { app, BrowserWindow, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import type { WindowBounds, WindowName } from '../../shared/types'
 import { IPC } from '../../shared/channels'
+import {
+  SUMMON_BOTTOM_OFFSET,
+  SUMMON_COLLAPSED_CARD_HEIGHT,
+  SUMMON_COLLAPSED_HEIGHT,
+  SUMMON_COMPACT_MAX_RATIO,
+  SUMMON_EXPANDED_TOP_OFFSET,
+  SUMMON_MIN_CARD_WIDTH,
+  SUMMON_PADDING_X,
+  SUMMON_PADDING_Y,
+  SUMMON_WIDTH_RATIO,
+  type SummonMetrics,
+} from '../../shared/summon'
 import { APP_REGISTRY } from '../apps/registry'
 import { ipcNamespaceArguments } from '../apps/types'
-
-/** 与 Flutter 版 `WindowCoordinator._menuMargin` 保持一致：窗口内为阴影留的呼吸区。 */
-export const MENU_MARGIN = 8
-
-const MENU_WIDTH_RATIO = 0.6
-const MENU_HEIGHT_RATIO = 0.7
-/** 窗口最小尺寸。 */
-const MENU_MIN_WIDTH = 360
-const MENU_MIN_HEIGHT = 200
 
 const windows = new Map<WindowName, BrowserWindow>()
 const readyWindows = new WeakSet<BrowserWindow>()
 const pendingShow = new WeakSet<BrowserWindow>()
 let appQuitting = false
-/** menu 窗口几何记忆：用户拖动/调整后的位置与尺寸，null 时用默认比例居中 */
-let menuRect: WindowBounds | null = null
 
 /** before-quit 时调用，允许常驻窗口真正关闭。 */
 export function markAppQuitting(): void {
@@ -27,7 +28,7 @@ export function markAppQuitting(): void {
 }
 
 const PAGE_BY_NAME: Record<WindowName, string> = {
-  menu: 'menu',
+  summon: 'summon',
 }
 
 const isDevelopment = Boolean(process.env.ELECTRON_RENDERER_URL)
@@ -92,48 +93,10 @@ function notifyMaximizedState(window: BrowserWindow, maximized: boolean): void {
 /** 最大化前的几何：副屏最大化的原生状态不可靠，还原时靠它恢复。 */
 const restoreRects = new WeakMap<BrowserWindow, Rectangle>()
 
-/**
- * 隐藏/最小化前是否处于最大化。
- *
- * Windows 在 hide()/minimize() 之后重新显示时会把最大化窗口当成普通窗口
- * 显示出来（`show()` 走的是「按当前尺寸显示」的语义），最大化的原生状态与
- * bounds 都会退回普通几何。这里在收起前记一份，唤回时补回最大化。
- * 每次收起都会重算，所以不会出现「已经手动还原了还被强行最大化」。
- */
-const maximizedBeforeHide = new WeakSet<BrowserWindow>()
-
-function rememberMaximizedBeforeHide(window: BrowserWindow): void {
-  if (isWindowMaximized(window)) maximizedBeforeHide.add(window)
-  else maximizedBeforeHide.delete(window)
-}
-
-/** 唤回时正在复原最大化的窗口：这段窗口消息里的中间几何不是用户选的尺寸，不写进 menuRect。 */
-const suppressBoundsMemory = new WeakSet<BrowserWindow>()
-
-/**
- * 显示后补回最大化。
- *
- * 隐藏/最小化后 `show()` 走的是「按当前几何显示」的语义，最大化的原生状态与
- * bounds 都已退回普通几何，所以唤回时按收起前记下的状态重建：
- * 先走原生 maximize()，副屏跨 DPI 下原生状态不落地时（见 isWindowMaximized），
- * 直接把 bounds 铺到所在显示器工作区——bounds 判据同样认作最大化。
- */
-function restoreMaximizedOnShow(window: BrowserWindow): void {
-  if (window.isDestroyed() || !maximizedBeforeHide.has(window)) return
-  if (!isWindowMaximized(window)) {
-    window.maximize()
-    if (!isWindowMaximized(window)) {
-      window.setBounds(screen.getDisplayMatching(window.getBounds()).workArea)
-    }
-  }
-  // 复原是同步的，但渲染层要靠这条通知才知道顶栏该显示「还原」按钮
-  notifyMaximizedState(window, isWindowMaximized(window))
-}
-
-/** 切换最大化/还原，返回切换后的真实状态。 */
+/** 切换最大化/还原，返回切换后的真实状态。子应用窗口与卡片窗口共用。 */
 export function toggleWindowMaximized(window: BrowserWindow): boolean {
   if (isWindowMaximized(window)) {
-    const restore = restoreRects.get(window) ?? (menuRect ? boundsToRectangle(menuRect) : undefined)
+    const restore = restoreRects.get(window)
     restoreRects.delete(window)
     // 原生状态没标记最大化时 unmaximize() 是空操作，必须再 setBounds 回原几何
     window.unmaximize()
@@ -145,28 +108,6 @@ export function toggleWindowMaximized(window: BrowserWindow): boolean {
   const maximized = isWindowMaximized(window)
   notifyMaximizedState(window, maximized)
   return maximized
-}
-
-export function menuBounds(anchor?: Rectangle): WindowBounds {
-  // 几何以窗口所在显示器为准，否则副屏窗口会被主屏工作区钳回主屏
-  const area = anchor ? screen.getDisplayMatching(anchor).workArea : primaryWorkArea()
-  // 记忆的尺寸优先（用户拖边调整过就不再重置），仅上限钳制到当前工作区
-  const width = Math.min(
-    menuRect?.width ?? Math.round(area.width * MENU_WIDTH_RATIO),
-    area.width,
-  )
-  const height = Math.min(
-    menuRect?.height ?? Math.round(area.height * MENU_HEIGHT_RATIO),
-    area.height,
-  )
-  const x = menuRect?.x ?? area.x + Math.round((area.width - width) / 2)
-  const y = menuRect?.y ?? area.y + Math.round((area.height - height) / 2)
-  return {
-    x: Math.max(area.x, Math.min(x, area.x + area.width - width)),
-    y: Math.max(area.y, Math.min(y, area.y + area.height - height)),
-    width,
-    height,
-  }
 }
 
 function boundsToRectangle(bounds: WindowBounds): Rectangle {
@@ -182,110 +123,220 @@ export function getWindow(name: WindowName): BrowserWindow | null {
   return windows.get(name) ?? null
 }
 
-export function createMenuWindow(showOnReady = false): BrowserWindow {
-  const existing = windows.get('menu')
+// —— 唤出卡（summon）：透明无边框、置顶、不占任务栏，底部居中 ——
+
+/** 紧凑态窗口高度：渲染层测量后上报，隐藏期间也保留。 */
+let summonCollapsedHeight = SUMMON_COLLAPSED_HEIGHT
+/** 当前是否处于扩展态；每次唤起都会回到紧凑态。 */
+let summonExpanded = false
+/** 卡片出现时锁定的显示器工作区；展开/收起不会跟着鼠标跨屏。 */
+let summonArea: Rectangle | null = null
+/** 流式回答期间失焦不自动收起。 */
+const summonKeepOnBlur = new WeakSet<BrowserWindow>()
+let summonBlurTimer: ReturnType<typeof setTimeout> | null = null
+
+function cursorWorkArea(): Rectangle {
+  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+}
+
+/** 紧凑态卡片高度上限（不含上下留白）。 */
+function compactMaxCardHeight(area: Rectangle): number {
+  return Math.max(
+    SUMMON_COLLAPSED_CARD_HEIGHT,
+    Math.round(area.height * SUMMON_COMPACT_MAX_RATIO),
+  )
+}
+
+/** 扩展态窗口高度：上下各留出与工作区边缘的距离。 */
+function expandedWindowHeight(area: Rectangle): number {
+  return Math.max(
+    SUMMON_COLLAPSED_HEIGHT,
+    area.height - SUMMON_EXPANDED_TOP_OFFSET - SUMMON_BOTTOM_OFFSET,
+  )
+}
+
+/** 紧凑态窗口高度：上下留白加到卡片上限上，并确保不顶出工作区。 */
+function clampCompactWindowHeight(height: number, area: Rectangle): number {
+  const max = Math.max(
+    SUMMON_COLLAPSED_HEIGHT,
+    Math.min(
+      compactMaxCardHeight(area) + SUMMON_PADDING_Y * 2,
+      area.height - SUMMON_BOTTOM_OFFSET - SUMMON_EXPANDED_TOP_OFFSET,
+    ),
+  )
+  return Math.max(SUMMON_COLLAPSED_HEIGHT, Math.min(Math.round(height), max))
+}
+
+function summonBounds(area: Rectangle = summonArea ?? primaryWorkArea()): WindowBounds {
+  const height = summonExpanded
+    ? expandedWindowHeight(area)
+    : clampCompactWindowHeight(summonCollapsedHeight, area)
+  // 卡片占屏幕宽度的 40%，窗口另外留出左右阴影区
+  const cardWidth = Math.max(
+    Math.min(area.width, SUMMON_MIN_CARD_WIDTH),
+    Math.round(area.width * SUMMON_WIDTH_RATIO),
+  )
+  const width = Math.min(area.width, cardWidth + SUMMON_PADDING_X * 2)
+  const y = summonExpanded
+    ? area.y + SUMMON_EXPANDED_TOP_OFFSET
+    : area.y + area.height - height - SUMMON_BOTTOM_OFFSET
+  return {
+    x: area.x + Math.round((area.width - width) / 2),
+    y,
+    width,
+    height,
+  }
+}
+
+function metricsForArea(area: Rectangle): SummonMetrics {
+  return { compactMaxCardHeight: compactMaxCardHeight(area) }
+}
+
+/** 显示前的最后一步：回到紧凑态、定位、聚焦并通知渲染层同步尺寸。 */
+function revealSummon(window: BrowserWindow, area: Rectangle): void {
+  if (window.isDestroyed()) return
+  summonExpanded = false
+  summonArea = area
+  summonCollapsedHeight = clampCompactWindowHeight(summonCollapsedHeight, area)
+  window.setBounds(boundsToRectangle(summonBounds(area)))
+  window.show()
+  window.focus()
+  window.webContents.send(IPC.summonReset)
+  window.webContents.send(IPC.summonMetrics, metricsForArea(area))
+  window.webContents.send(IPC.summonFocusInput)
+}
+
+/** 预创建或复用唤出卡窗口（不显示）。 */
+export function createSummonWindow(): BrowserWindow {
+  const existing = windows.get('summon')
   if (existing && !existing.isDestroyed()) return existing
 
-  const bounds = menuBounds()
   const window = new BrowserWindow({
-    ...boundsToRectangle(bounds),
+    ...boundsToRectangle(summonBounds(primaryWorkArea())),
     show: false,
     title: 'Parallax',
     frame: false,
-    // 无边框自定义标题栏，拖边缩放仍交给 Windows 原生处理。
-    thickFrame: true,
-    movable: true,
-    // 透明窗口不支持可靠的原生缩放；使用普通无边框窗口承载顶栏拖动和边缘缩放。
-    transparent: false,
-    backgroundMaterial: 'none',
+    // 透明窗口承载 CSS 圆角与阴影；背景色必须完全透明，否则会露出矩形底
+    transparent: true,
+    backgroundColor: '#00000000',
     hasShadow: false,
+    thickFrame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
     icon: windowIcon,
-    resizable: true,
-    skipTaskbar: false,
-    minWidth: MENU_MIN_WIDTH,
-    minHeight: MENU_MIN_HEIGHT,
-    alwaysOnTop: false,
-    // 隐藏期间保持渲染，避免再次显示时先出现一帧旧画面/空白
     webPreferences: { ...baseWebPreferences(), backgroundThrottling: false },
   })
-  windows.set('menu', window)
-  loadRenderer(window, 'menu')
+  window.setAlwaysOnTop(true, 'pop-up-menu')
+  windows.set('summon', window)
+  loadRenderer(window, 'summon')
+
   window.on('close', (event) => {
     if (appQuitting) return
     event.preventDefault()
-    hideAndReleaseFocus(window)
+    hideSummon()
   })
   window.once('ready-to-show', () => {
     readyWindows.add(window)
-    if (showOnReady || pendingShow.has(window)) showMenu()
+    if (pendingShow.has(window)) {
+      pendingShow.delete(window)
+      revealSummon(window, summonArea ?? cursorWorkArea())
+    }
   })
-  // move/resize 统一记忆完整几何：拖动、拖边调整、place 接口都经这两个事件落到 menuRect
-  const rememberMenuBounds = (): void => {
-    if (window.isDestroyed() || suppressBoundsMemory.has(window) || isWindowMaximized(window)) return
-    const { x, y, width, height } = window.getBounds()
-    menuRect = { x, y, width, height }
-  }
-  window.on('move', rememberMenuBounds)
-  window.on('resize', rememberMenuBounds)
-  // 最大化状态以 bounds 为准（同 isWindowMaximized 的原因），系统方式触发的
-  // 最大化/还原（Win+↑、双击标题栏）也在这里同步给渲染层
-  window.on('maximize', () => notifyMaximizedState(window, isWindowMaximized(window)))
-  window.on('unmaximize', () => notifyMaximizedState(window, isWindowMaximized(window)))
+  // 失焦收起：走短延迟，给输入法候选框、右键菜单等系统浮层留出反应时间。
+  // 扩展态占满屏幕且用于阅读，失焦不收起；流式回答期间由渲染层标记豁免。
+  window.on('blur', () => {
+    if (summonBlurTimer) clearTimeout(summonBlurTimer)
+    summonBlurTimer = setTimeout(() => {
+      summonBlurTimer = null
+      if (window.isDestroyed() || !window.isVisible() || window.isFocused()) return
+      if (summonExpanded || summonKeepOnBlur.has(window) || window.webContents.isDevToolsOpened()) return
+      window.hide()
+    }, 120)
+  })
   window.on('closed', () => {
-    windows.delete('menu')
+    windows.delete('summon')
   })
   return window
 }
 
-export function showMenu(): void {
-  const window = createMenuWindow()
+/** 唤起卡片：定位到当前鼠标所在显示器，固定回到紧凑态。 */
+export function showSummon(): void {
+  summonArea = cursorWorkArea()
+  summonExpanded = false
+  const window = createSummonWindow()
   if (!readyWindows.has(window)) {
     pendingShow.add(window)
     return
   }
+  revealSummon(window, summonArea)
+}
 
-  // 只有从「隐藏/最小化」唤回才需要修正状态；已经可见的窗口按用户当前状态显示，
-  // 不能在可见时把用户刚还原的窗口又顶成最大化。
-  const restoring = window.isMinimized() || !window.isVisible()
-  // 几何只在创建窗口时设置一次：重新显示（快捷键/托盘/二次 focus）不再 setBounds，
-  // 避免覆盖用户手动拖动、缩放后的尺寸。move/resize 事件已把最新几何记入 menuRect。
-  window.show()
-  if (restoring) {
-    suppressBoundsMemory.add(window)
-    restoreMaximizedOnShow(window)
-    // show()/maximize() 的几何回落事件是异步派发的：等它们走完再恢复记忆，
-    // 期间用户拖动会持续产生 move 事件，只可能丢这一次中间态。
-    setTimeout(() => suppressBoundsMemory.delete(window), 200)
+export function hideSummon(): void {
+  if (summonBlurTimer) {
+    clearTimeout(summonBlurTimer)
+    summonBlurTimer = null
   }
-  window.focus()
+  const window = windows.get('summon')
+  if (window && !window.isDestroyed()) window.hide()
 }
 
-function hideAndReleaseFocus(window: BrowserWindow): void {
-  if (window.isDestroyed()) return
-  // 收起前记下最大化状态：hide() 之后窗口会丢掉这一状态，唤回时靠它复原
-  rememberMaximizedBeforeHide(window)
-  if (window.isFocused()) window.blur()
-  window.hide()
-}
-
-export function hideMenu(): void {
-  const window = windows.get('menu')
-  if (window) hideAndReleaseFocus(window)
-}
-
-export function toggleMenu(): void {
-  const window = createMenuWindow()
-  if (window.isMinimized() || !window.isVisible() || !window.isFocused()) {
-    showMenu()
+/** 热键切换：可见且聚焦时收起，否则唤出并聚焦。 */
+export function toggleSummon(): void {
+  const window = createSummonWindow()
+  if (window.isVisible() && window.isFocused()) {
+    hideSummon()
     return
   }
-  // 最小化同样会退掉最大化：收起前记一份，唤回时复原
-  rememberMaximizedBeforeHide(window)
-  window.minimize()
+  showSummon()
+}
+
+/** 渲染层按内容测量出的紧凑态高度；扩展态下忽略，隐藏时只记录。 */
+export function resizeSummon(height: number): void {
+  if (!Number.isFinite(height)) return
+  if (summonExpanded) return
+  const window = windows.get('summon')
+  if (!window || window.isDestroyed()) return
+  const area = summonArea ?? cursorWorkArea()
+  summonCollapsedHeight = clampCompactWindowHeight(height, area)
+  if (!window.isVisible()) return
+  window.setBounds(boundsToRectangle(summonBounds(area)))
+}
+
+/** 切换紧凑态 / 扩展态：主进程负责窗口高度，渲染层只负责内容。 */
+export function setSummonExpanded(expanded: boolean): void {
+  summonExpanded = expanded
+  const window = windows.get('summon')
+  if (!window || window.isDestroyed()) return
+  const area = summonArea ?? cursorWorkArea()
+  if (!window.isVisible()) return
+  window.setBounds(boundsToRectangle(summonBounds(area)))
+}
+
+/** 流式回答期间保持卡片可见，避免用户点别处时丢掉正在生成的回答。 */
+export function setSummonKeepOnBlur(keep: boolean): void {
+  const window = windows.get('summon')
+  if (!window || window.isDestroyed()) return
+  if (!keep) {
+    summonKeepOnBlur.delete(window)
+    return
+  }
+  if (summonBlurTimer) {
+    clearTimeout(summonBlurTimer)
+    summonBlurTimer = null
+  }
+  summonKeepOnBlur.add(window)
+}
+
+/** 当前显示器下的紧凑态尺寸上限。 */
+export function getSummonMetrics(): SummonMetrics {
+  return metricsForArea(summonArea ?? cursorWorkArea())
 }
 
 export function placeWindow(window: BrowserWindow, bounds: WindowBounds): void {
-  // menu 的几何记忆统一由 move/resize 事件回调落账，这里只负责应用
   window.setBounds(boundsToRectangle(bounds))
 }
 

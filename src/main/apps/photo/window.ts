@@ -20,7 +20,7 @@ const IMAGE_FILTERS = [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'web
  * 创建一个 photo 窗口（一文件一窗口，不做复用）。
  * 无边框窗口（frame:false）：无系统标题栏与菜单栏，窗口控制由渲染层顶栏自绘
  * （拖动 / 最小化 / 最大化 / 关闭，走全局 window: 通道）；
- * 不走 MENU_MARGIN、不做失焦隐藏、不进 manager 的窗口表。
+ * 不走卡片几何、不做失焦隐藏、不进 manager 的窗口表。
  */
 export function createPhotoWindow(filePath?: string): BrowserWindow {
   const area = screen.getPrimaryDisplay().workArea

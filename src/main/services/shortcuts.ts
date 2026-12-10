@@ -1,15 +1,14 @@
 import { globalShortcut } from 'electron'
 import { IPC } from '../../shared/channels'
-import { getWindow, showMenu, toggleMenu } from '../windows/manager'
+import { getWindow, showSummon, toggleSummon } from '../windows/manager'
 import { readClipboardAttachment } from './attachments'
 import { logWarn } from './logs'
 
 /**
  * 全局热键（Windows）。
  *
- * - `Win+\``       切换 menu（关闭只是隐藏，靠它唤回）
- * - `Ctrl+Alt+\``  显示 menu 并打开设置
- * - `Shift+Ctrl+V` 剪贴板取附件：读到图片/文件就唤起 menu 并推给输入框
+ * - `Ctrl+\``      切换唤出卡（底部居中的助手卡片）
+ * - `Shift+Ctrl+V` 剪贴板取附件：读到图片/文件就唤起卡片并推给输入框
  *
  * 注意：Shift+Ctrl+V 是系统级注册，按下时前台应用收不到该组合键。
  * 若与其他软件冲突可在 `HOTKEYS` 里移除。
@@ -22,15 +21,7 @@ interface Hotkey {
 }
 
 const HOTKEYS: Hotkey[] = [
-  { accelerator: 'Super+`', label: 'menu', handler: toggleMenu },
-  {
-    accelerator: 'Ctrl+Alt+`',
-    label: 'settings',
-    handler: () => {
-      showMenu()
-      getWindow('menu')?.webContents.send(IPC.menuOpenSettings)
-    },
-  },
+  { accelerator: 'Control+`', label: 'summon', handler: toggleSummon },
   {
     accelerator: 'Control+Shift+V',
     label: 'clipboard-attachment',
@@ -38,8 +29,8 @@ const HOTKEYS: Hotkey[] = [
       void readClipboardAttachment().then((result) => {
         // 没有可取的附件时静默，不打断当前操作
         if (!result) return
-        showMenu()
-        getWindow('menu')?.webContents.send(IPC.attachmentsClipboardPush, result)
+        showSummon()
+        getWindow('summon')?.webContents.send(IPC.attachmentsClipboardPush, result)
       })
     },
   },

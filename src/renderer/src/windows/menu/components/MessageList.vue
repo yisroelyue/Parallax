@@ -15,7 +15,7 @@ import SelectionAnalysis from './SelectionAnalysis.vue'
 import { parseBotResult } from '../bot-result'
 
 const emit = defineEmits<{ botInfo: [bot: BotCard] }>()
-const props = defineProps<{ entityKey: string }>()
+const props = defineProps<{ entityKey: string; roundOnly?: boolean }>()
 const view = computed(() => chat.conversation(props.entityKey))
 const messages = computed(() => view.value.draft ? [...view.value.messages, view.value.draft] : view.value.messages)
 
@@ -56,7 +56,7 @@ interface DisplayGroup {
  * 连续的 Parallax 消息共用一张卡片；用户消息与应用通知各自成组。
  * 每条助手消息独立渲染工具概览，不同轮次的工具调用不合并进同一容器。
  */
-const displayGroups = computed<DisplayGroup[]>(() => {
+const allGroups = computed<DisplayGroup[]>(() => {
   const groups: DisplayGroup[] = []
   messages.value.forEach((message, index) => {
     // 用户取消是独立的状态行，不与上一条助手消息合并成气泡。
@@ -78,6 +78,25 @@ const displayGroups = computed<DisplayGroup[]>(() => {
     }
   })
   return groups
+})
+
+/**
+ * 紧凑态只展示最后一轮：从最后一条已发送的用户消息开始到末尾。
+ * 排队消息（`queued: true`）属于下一轮，不能成为起点，否则会盖住正在流式的当前回复；
+ * 它们仍留在切片末尾显示。没有任何已发送用户消息时，退回到最后一个排队/助手分组。
+ */
+const displayGroups = computed<DisplayGroup[]>(() => {
+  if (!props.roundOnly) return allGroups.value
+  const groups = allGroups.value
+  let queuedFallback = -1
+  for (let index = groups.length - 1; index >= 0; index -= 1) {
+    const group = groups[index]
+    if (group.speaker !== 'user') continue
+    if (group.items.some((item) => !item.queued)) return groups.slice(index)
+    if (queuedFallback < 0) queuedFallback = index
+  }
+  if (queuedFallback >= 0) return groups.slice(queuedFallback)
+  return groups.slice(-1)
 })
 
 const lastIndex = computed(() => messages.value.length - 1)
@@ -124,6 +143,44 @@ watch(
     if (!active || !stickToBottom.value) return
     await nextTick()
     scrollToBottom()
+  },
+)
+
+/** 扩展态离开时的滚动位置；再次展开时恢复。null 表示还没展开过，首次展开贴底。 */
+let savedExpandedScrollTop: number | null = null
+
+function afterTwoFrames(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  })
+}
+
+/**
+ * 紧凑态 / 扩展态切换：离开扩展态前保存滚动位置，再展开时恢复。
+ * 窗口高度由主进程异步调整，所以恢复要等两帧，避免在旧高度下被钳到顶部。
+ */
+watch(
+  () => props.roundOnly,
+  async (now, previous) => {
+    if (!active) return
+    if (previous === false && container.value) {
+      savedExpandedScrollTop = container.value.scrollTop
+    }
+    await nextTick()
+    if (!active) return
+    if (now) {
+      scrollToBottom()
+      return
+    }
+    await afterTwoFrames()
+    if (!active || !container.value) return
+    if (savedExpandedScrollTop === null) {
+      scrollToBottom()
+      return
+    }
+    container.value.scrollTop = savedExpandedScrollTop
+    stickToBottom.value = isNearBottom()
+    showBackToBottom.value = !stickToBottom.value
   },
 )
 

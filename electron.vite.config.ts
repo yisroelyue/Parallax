@@ -50,7 +50,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          menu: resolve(__dirname, 'src/renderer/menu.html'),
+          summon: resolve(__dirname, 'src/renderer/summon.html'),
           ...appHtmlEntries(),
         },
       },

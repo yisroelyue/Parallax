@@ -8,9 +8,9 @@ import {
   unregisterGlobalShortcuts,
 } from './services/shortcuts'
 import {
-  createMenuWindow,
+  createSummonWindow,
   markAppQuitting,
-  showMenu,
+  showSummon,
 } from './windows/manager'
 import { APP_REGISTRY } from './apps/registry'
 import type { AppModule, AppLaunchOptions } from './apps/types'
@@ -58,7 +58,8 @@ if (!gotSingleInstanceLock) {
       launch.module.createWindow(launch.options)
       return
     }
-    showMenu()
+    // 再次启动应用视为「唤出助手」：浮出底部卡片，不弹完整主窗
+    showSummon()
   })
 
   app.whenReady().then(async () => {
@@ -70,13 +71,11 @@ if (!gotSingleInstanceLock) {
 
     const launch = matchAppLaunch(process.argv)
     if (launch) {
-      // 文件关联启动：只开应用窗口，menu 不弹（热键仍可唤出）
+      // 文件关联启动：打开应用窗口；卡片仍在后台预创建，热键随时可唤起
       launch.module.createWindow(launch.options)
-    } else {
-      // 常驻窗口预创建。Electron 每个窗口是独立渲染进程，不存在 Flutter
-      // 多 engine 连续启动的时序竞态，无需 1.5s 间隔。
-      createMenuWindow()
     }
+    // 常驻卡片提前加载，按 Ctrl+` 时无需等渲染进程启动；测试模式不额外开渲染进程
+    if (!isTestMode()) createSummonWindow()
 
     // 测试模式跳过全局热键注册：避免与真实运行实例抢占系统级组合键
     if (!isTestMode()) registerGlobalShortcuts()
@@ -87,12 +86,12 @@ if (!gotSingleInstanceLock) {
       if (isTestMode()) createTestingBridge().start()
     })
 
-    // 托盘在阶段 6 接入；开发时直接显示主窗口便于验证，
+    // 托盘在阶段 6 接入；开发时直接显示卡片便于验证，
     // 打包版保持隐藏，靠全局热键呼出。
-    if (!launch && process.env.ELECTRON_RENDERER_URL) showMenu()
+    if (!launch && !isTestMode() && process.env.ELECTRON_RENDERER_URL) showSummon()
 
     app.on('activate', () => {
-      showMenu()
+      showSummon()
     })
   })
 

@@ -39,6 +39,7 @@ import type {
   TraceRecord,
   WindowBounds,
 } from '../shared/types'
+import type { SummonMetrics } from '../shared/summon'
 import { toPlain } from '../shared/plain'
 
 /**
@@ -146,7 +147,6 @@ const api: ParallaxApi = {
     subscribe(IPC.runtimeStatusChanged, listener),
   onSettingsChanged: (listener: (settings: AppSettings) => void) =>
     subscribe(IPC.settingsChanged, listener),
-  onOpenSettings: (listener: () => void) => subscribe(IPC.menuOpenSettings, listener),
   onAppEvent: (listener: (event: string) => void) => subscribe(IPC.appEvent, listener),
   agent: {
     send: (message: AgentClientMessage) => invoke(IPC.agentSend, message),
@@ -290,10 +290,16 @@ const api: ParallaxApi = {
     saveContactOrder: (order: string[]) => invoke(IPC.prefsSaveContactOrder, order) as Promise<UiSettings>,
     saveMenuLayout: (layout: MenuLayout) => invoke(IPC.prefsSaveMenuLayout, layout) as Promise<void>,
   },
-  menu: {
-    toggle: () => invoke(IPC.menuToggle),
-    openSettings: () => invoke(IPC.menuOpenSettings),
-    notifyShown: () => ipcRenderer.send(IPC.menuShown),
+  summon: {
+    resize: (height: number) => invoke(IPC.summonResize, height),
+    hide: () => invoke(IPC.summonHide),
+    setExpanded: (expanded: boolean) => invoke(IPC.summonSetExpanded, expanded),
+    setKeepOnBlur: (keep: boolean) => invoke(IPC.summonKeepOnBlur, keep),
+    onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
+    onMetrics: (listener: (metrics: SummonMetrics) => void) =>
+      subscribe(IPC.summonMetrics, listener),
+    onReset: (listener: () => void) => subscribe(IPC.summonReset, listener),
+    getMetrics: () => invoke(IPC.summonGetMetrics) as Promise<SummonMetrics | null>,
   },
   window: {
     place: (bounds: WindowBounds) => invoke(IPC.windowPlace, bounds),
