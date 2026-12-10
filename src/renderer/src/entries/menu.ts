@@ -2,7 +2,7 @@ import { createApp } from 'vue'
 import '@renderer/styles/tokens.css'
 import '@renderer/styles/base.css'
 import MenuApp from '@renderer/windows/menu/MenuApp.vue'
-import logoUrl from '@assets/logo.png'
+import logoUrl from '@assets/logo.svg'
 
 // 构建后的资源名带 hash，统一交给 Vite 解析。
 document.querySelectorAll<HTMLImageElement>('.startup-logo').forEach((logo) => {
@@ -18,8 +18,8 @@ async function boot(): Promise<void> {
   let animation: 'pulse' | 'tiles' | 'type' | 'progress' = 'progress'
   try {
     const [theme, selectedAnimation] = await Promise.all([
-      window.orbby.prefs.getMenuTheme(),
-      window.orbby.prefs.getStartupAnimation(),
+      window.parallax.prefs.getMenuTheme(),
+      window.parallax.prefs.getStartupAnimation(),
     ])
     dark = theme === 'dark'
     animation = selectedAnimation

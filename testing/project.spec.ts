@@ -1,7 +1,7 @@
 /**
  * 项目模型确定性检查：项目列表持久化、Bot 运行时选择、规范／记忆文件、目录读取与上下文块。
  *
- * 全部数据写在 ORBBY_TEST_HOME 隔离目录，不触碰真实用户数据，也不调用模型。
+ * 全部数据写在 PARALLAX_TEST_HOME 隔离目录，不触碰真实用户数据，也不调用模型。
  */
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -15,9 +15,9 @@ let projects: typeof import('../src/main/services/projects')
 let paths: typeof import('../src/main/storage/paths')
 
 before(async () => {
-  // paths 必须在 ORBBY_TEST_HOME 生效后再加载，否则会指向真实用户目录
-  home = await mkdtemp(join(tmpdir(), 'orbby-project-test-'))
-  process.env.ORBBY_TEST_HOME = home
+  // paths 必须在 PARALLAX_TEST_HOME 生效后再加载，否则会指向真实用户目录
+  home = await mkdtemp(join(tmpdir(), 'parallax-project-test-'))
+  process.env.PARALLAX_TEST_HOME = home
   projects = await import('../src/main/services/projects')
   paths = await import('../src/main/storage/paths')
 })
@@ -25,7 +25,7 @@ before(async () => {
 beforeEach(async () => {
   await rm(join(home, 'project'), { recursive: true, force: true })
   await rm(join(home, 'projects'), { recursive: true, force: true })
-  await rm(paths.ORBBY_PATHS.projectWorkspacesDir, { recursive: true, force: true })
+  await rm(paths.PARALLAX_PATHS.projectWorkspacesDir, { recursive: true, force: true })
   projects.clearAllSelections()
 })
 
@@ -34,8 +34,8 @@ after(async () => {
 })
 
 test('命令创建：空目录、项目配置、中文空格名称与当前实体自动选择', async () => {
-  const root = paths.ORBBY_PATHS.projectWorkspacesDir
-  assert.equal(root, join(home, 'OrbbyProjects'))
+  const root = paths.PARALLAX_PATHS.projectWorkspacesDir
+  assert.equal(root, join(home, 'ParallaxProjects'))
   const created = await projects.createLocalProject('  中文 项目  ')
   assert.equal(created.name, '中文 项目')
   assert.equal(created.address, join(root, '中文 项目'))
@@ -57,7 +57,7 @@ test('命令创建拒绝路径、非法名称、重名和已有目录，保留�
   }
   const created = await projects.createLocalProject('已有项目')
   await assert.rejects(projects.createLocalProject('已有项目'), /同名项目/)
-  const existing = join(paths.ORBBY_PATHS.projectWorkspacesDir, '已有目录')
+  const existing = join(paths.PARALLAX_PATHS.projectWorkspacesDir, '已有目录')
   await mkdir(existing)
   await writeFile(join(existing, '保留.txt'), '原内容', 'utf8')
   await assert.rejects(projects.createLocalProject('已有目录'), /目录已存在/)
@@ -69,12 +69,12 @@ test('命令创建拒绝路径、非法名称、重名和已有目录，保留�
 
 test('命令创建失败清理本次目录和配置，并发创建不丢记录', async () => {
   // 用目录占住配置文件位置，确定性模拟项目列表落盘失败。
-  await mkdir(paths.ORBBY_PATHS.projectFile, { recursive: true })
+  await mkdir(paths.PARALLAX_PATHS.projectFile, { recursive: true })
   await assert.rejects(projects.createLocalProject('失败项目'))
-  assert.deepEqual(await readdir(paths.ORBBY_PATHS.projectWorkspacesDir), [])
-  assert.deepEqual(await readdir(paths.ORBBY_PATHS.projectsDir), [])
+  assert.deepEqual(await readdir(paths.PARALLAX_PATHS.projectWorkspacesDir), [])
+  assert.deepEqual(await readdir(paths.PARALLAX_PATHS.projectsDir), [])
   assert.equal(projects.selectedProjectId(), null)
-  await rm(paths.ORBBY_PATHS.projectFile, { recursive: true })
+  await rm(paths.PARALLAX_PATHS.projectFile, { recursive: true })
   const created = await Promise.all([
     projects.createLocalProject('并发甲'),
     projects.createLocalProject('并发乙', 'codex'),
@@ -94,16 +94,16 @@ test('项目增删改：名称必填、同名拒绝、跨重启保留三个字�
   await assert.rejects(projects.createProject({ name: 'x'.repeat(41) }), /最多 40 字/)
 
   const created = await projects.createProject({
-    name: 'Orbby Agent',
+    name: 'Parallax',
     description: 'Electron + Vue 3 桌面 Agent',
-    address: 'C:\\work\\orbby-agent',
+    address: 'C:\\work\\parallax',
   })
   assert.match(created.id, /^[a-z0-9]{16}$/)
   assert.deepEqual(await projects.listProjects(), [created])
-  await assert.rejects(projects.createProject({ name: 'Orbby Agent' }), /已有同名项目/)
+  await assert.rejects(projects.createProject({ name: 'Parallax' }), /已有同名项目/)
 
   const updated = await projects.updateProject(created.id, {
-    name: 'Orbby Agent 2',
+    name: 'Parallax 2',
     description: '',
     address: '',
   })
@@ -113,7 +113,7 @@ test('项目增删改：名称必填、同名拒绝、跨重启保留三个字�
   assert.equal(updated.address, '')
 
   // 重新读文件（等价于重启后读盘），内容仍是三个用户字段
-  const file = JSON.parse(await readFile(paths.ORBBY_PATHS.projectFile, 'utf8')) as {
+  const file = JSON.parse(await readFile(paths.PARALLAX_PATHS.projectFile, 'utf8')) as {
     version: number
     projects: Array<Record<string, unknown>>
   }
@@ -363,7 +363,7 @@ test('项目上下文块：无选择不注入、空描述省略、目录内容�
   const root = join(home, 'proj2')
   await mkdir(join(root, 'secret-dir'), { recursive: true })
   const project = await projects.createProject({
-    name: 'Orbby Agent',
+    name: 'Parallax',
     description: '桌面 Agent',
     address: root,
   })
@@ -375,7 +375,7 @@ test('项目上下文块：无选择不注入、空描述省略、目录内容�
   assert.equal(block.projectId, project.id)
   assert.equal(block.context, '使用中文注释。')
   const text = projects.formatProjectBlock(block)
-  assert.match(text, /^当前项目\n名称：Orbby Agent\n描述：桌面 Agent\n地址：/u)
+  assert.match(text, /^当前项目\n名称：Parallax\n描述：桌面 Agent\n地址：/u)
   assert.match(text, /项目规范／记忆：\n使用中文注释。$/u)
   // 目录树只用于浏览，不进入上下文
   assert.ok(!text.includes('secret-dir'))
@@ -386,7 +386,7 @@ test('项目上下文块：无选择不注入、空描述省略、目录内容�
   assert.ok(!bare.includes('项目规范／记忆：'))
 
   // 描述留空时不出现「描述：」空行
-  await projects.updateProject(project.id, { name: 'Orbby Agent', description: '', address: root })
+  await projects.updateProject(project.id, { name: 'Parallax', description: '', address: root })
   const noDesc = projects.formatProjectBlock(await projects.buildProjectBlock('codex') as NonNullable<Awaited<ReturnType<typeof projects.buildProjectBlock>>>)
   assert.ok(!noDesc.includes('描述：'))
 

@@ -166,7 +166,7 @@ export class BotManager {
     if (!module) throw new Error(`找不到 Bot：${botId}`)
     const bot = module.definition
     if (module.createCli) {
-      // CLI 自己维护模型上下文；这里仅展示 Orbby 保存的聊天记录，不伪造代理提示词。
+      // CLI 自己维护模型上下文；这里仅展示 Parallax 保存的聊天记录，不伪造代理提示词。
       const history = await loadSessionMessages(entity)
       return { messages: storedMessagesToSessionMessages(history), tools: [], notice: CLI_CONTEXT_NOTICE, cliRequests: cliRequestSnapshots(history) }
     }
@@ -182,7 +182,7 @@ export class BotManager {
 
   private async buildPrompt(bot: BotDefinition, tempDir?: string): Promise<string> {
     const rules = await resolveBotRules(bot)
-    const instructions = tempDir ? rules.replaceAll('{{ORBBY_TEMP_DIR}}', tempDir) : rules
+    const instructions = tempDir ? rules.replaceAll('{{PARALLAX_TEMP_DIR}}', tempDir) : rules
     // 当前项目块：与「查看上下文」共用同一构造方法，无选择时不出现在提示词里
     const projectBlock = await buildProjectBlock(bot.id)
     return [
@@ -378,7 +378,7 @@ export class BotManager {
             task.onEvent?.('llm.token', { text })
           },
           onProgress: async (text) => {
-            // CLI 原生过程只进入日志，不伪装成 Orbby 工具步骤。
+            // CLI 原生过程只进入日志，不伪装成 Parallax 工具步骤。
             if (controller.signal.aborted || activeSessionId(task.entity) !== sessionId || !text.trim()) return
             await this.log(task.entity, { kind: 'notice', message: text, data: { turn: task.turn, source: 'cli' } })
           },

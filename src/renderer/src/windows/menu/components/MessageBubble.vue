@@ -17,7 +17,7 @@ import MessageAttachments from './MessageAttachments.vue'
 import TodoCard from './TodoCard.vue'
 import BotResultCard from './BotResultCard.vue'
 import { parseBotResult } from '../bot-result'
-import orbbyIcon from '@assets/logo.png'
+import parallaxIcon from '@assets/logo.svg'
 import userAvatar from '@assets/svg/用户.svg'
 import { userProfile } from '../user-profile'
 
@@ -58,7 +58,7 @@ const timeText = computed(() => {
   <div v-else-if="message.isUser" class="msg msg-user">
     <div class="msg-wrap">
       <div v-if="!continuation" class="msg-meta">
-        <b v-if="message.origin === 'agent'">Orbby</b>
+        <b v-if="message.origin === 'agent'">Parallax</b>
         <b v-else>{{ userProfile.name || 'user' }}</b>
         <time v-if="timeText">{{ timeText }}</time>
       </div>
@@ -69,7 +69,7 @@ const timeText = computed(() => {
       </div>
     </div>
     <span v-if="!continuation" class="msg-avatar" :class="{ 'agent-avatar': message.origin === 'agent' }">
-      <img v-if="message.origin === 'agent'" :src="orbbyIcon" alt="Orbby"/>
+      <img v-if="message.origin === 'agent'" class="parallax-logo" :src="parallaxIcon" alt="Parallax"/>
       <img v-else class="user-avatar-photo" :src="userProfile.avatar || userAvatar" alt=""/>
     </span>
   </div>
@@ -83,14 +83,14 @@ const timeText = computed(() => {
       <img :src="bot.avatar" alt=""/>
     </button>
     <span v-else-if="!continuation" class="msg-avatar agent-avatar">
-      <img :src="orbbyIcon" alt="Orbby"/>
+      <img class="parallax-logo" :src="parallaxIcon" alt="Parallax"/>
     </span>
     <div class="msg-wrap">
       <div v-if="!continuation" class="msg-meta">
         <i class="dot" :class="streaming ? 'run' : failed ? 'fail' : 'done'" />
         <button v-if="bot" type="button" class="msg-bot-name"
                 :aria-label="`查看 ${bot.name} 的详情`" @click="emit('botInfo', bot)">{{ bot.name }}</button>
-        <b v-else>Orbby</b>
+        <b v-else>Parallax</b>
         <span class="msg-tag">{{ bot?.tag || '助手' }}</span>
         <time v-if="timeText">{{ timeText }}</time>
       </div>

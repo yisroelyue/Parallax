@@ -49,7 +49,7 @@ bots/ui-test/                          ← 新增内置 Bot 目录
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
-| `screenshot` | `display?`、`region?{x,y,width,height}`（虚拟屏物理坐标）、`maxWidth?`（默认 1280）、`delayMs?`（默认 250，上限 3000） | 等待 → 截屏 → 裁剪 → 压成 JPEG（q0.65）作为视觉图；原分辨率 JPEG（q80）存 `~/.orbby/bots/ui-test/data/screenshots/<runId>/NNN.jpg` 作证据；文本结果含：截图序号、视觉图尺寸、原图区域原点与尺寸、缩放比、显示器/虚拟屏边界、scaleFactor、前台窗口标题、证据路径 |
+| `screenshot` | `display?`、`region?{x,y,width,height}`（虚拟屏物理坐标）、`maxWidth?`（默认 1280）、`delayMs?`（默认 250，上限 3000） | 等待 → 截屏 → 裁剪 → 压成 JPEG（q0.65）作为视觉图；原分辨率 JPEG（q80）存 `~/.parallax/bots/ui-test/data/screenshots/<runId>/NNN.jpg` 作证据；文本结果含：截图序号、视觉图尺寸、原图区域原点与尺寸、缩放比、显示器/虚拟屏边界、scaleFactor、前台窗口标题、证据路径 |
 | `keyboard_type` | `text`、`enterAfter?`（默认 false）、`waitAfterMs?`（默认 200） | `KEYEVENTF_UNICODE` 逐字符输入，中文/emoji 直接支持（代理对拆两个事件） |
 | `key_press` | `keys[]`（如 `["ctrl","s"]`）、`waitAfterMs?`（默认 200） | VK 码映射；按序按下、反序释放 |
 | `mouse_click` | `screenshotId`、`x`、`y`、`button?`（默认 left）、`clicks?`（1/2）、`waitAfterMs?`（默认 300） | 从视觉图坐标换算后移动并点击；双击间隔 80ms |
@@ -94,7 +94,7 @@ messages（内存/轨迹里的历史，只追加、永不改写）：
 ### 4.3 文本占位格式
 
 ```
-[截图 #3] 视觉图 1280×720｜原图区域 x=-1920,y=0,w=1920,h=1080｜动作序号 5｜已存 C:\Users\<用户>\.orbby\bots\ui-test\data\screenshots\<runId>\003.jpg
+[截图 #3] 视觉图 1280×720｜原图区域 x=-1920,y=0,w=1920,h=1080｜动作序号 5｜已存 C:\Users\<用户>\.parallax\bots\ui-test\data\screenshots\<runId>\003.jpg
 ```
 
 截图序号供鼠标工具和报告引用；视觉图尺寸是模型填写鼠标坐标的参照系；原图区域与缩放比供工具换算；动作序号用于标记画面是否过期；绝对路径供用户验收及最终报告引用。换算元数据由工具在任务内保存，不信任模型回传的原点或缩放比。
@@ -283,8 +283,8 @@ definition: {
 ## 十一、验收
 
 - `npm run typecheck`、`npm run test:bot`、`npm run test:trace` 通过；
-- 人工验收（自动化 e2e 不收本 Bot：真实键鼠操作的是真桌面，`ORBBY_TEST_HOME` 隔离不了）：
-  1. `npm run dev` → `@Probe 打开记事本，输入 orbby-ui-test，保存到桌面，截屏确认内容后关闭`；
+- 人工验收（自动化 e2e 不收本 Bot：真实键鼠操作的是真桌面，`PARALLAX_TEST_HOME` 隔离不了）：
+  1. `npm run dev` → `@Probe 打开记事本，输入 parallax-ui-test，保存到桌面，截屏确认内容后关闭`；
   2. 150% 缩放下，缩小后的全屏图与 `region` 图坐标均能正确换算点击；
   3. 多显示器含负坐标时目标屏截图正确，视觉图及虚拟屏越界坐标被拒绝；显示布局或目标窗口变化后旧截图被拒绝；
   4. 敏感动作的提问得到否定答复后不执行；任务中途取消后不启动新输入，已注入事件按第七节边界记录；

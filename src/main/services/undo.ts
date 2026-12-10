@@ -1,13 +1,13 @@
 import { randomInt } from 'node:crypto'
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 
 /**
  * Agent 文件改动备份：写类工具执行前记录原内容，`/rollback` 还原最近一次。
  *
  * 磁盘结构与 Flutter `FileUndoService` 一致：
- * `~/.orbby/undo/manifest.json` 保存记录数组（紧凑 JSON），
+ * `~/.parallax/undo/manifest.json` 保存记录数组（紧凑 JSON），
  * 备份文件为 `undo_{microseconds}.bin`，最多保留 50 条。
  *
  * Electron 版所有窗口的 Agent 工具都跑在主进程，因此使用单一 scope，
@@ -30,7 +30,7 @@ const SCOPE_ID = `electron_${Date.now()}_${randomInt(0, 1_000_000)}`
 let records: UndoRecord[] | null = null
 
 function manifestFile(): string {
-  return join(ORBBY_PATHS.undoDir, 'manifest.json')
+  return join(PARALLAX_PATHS.undoDir, 'manifest.json')
 }
 
 async function loadRecords(): Promise<UndoRecord[]> {
@@ -55,7 +55,7 @@ async function loadRecords(): Promise<UndoRecord[]> {
 async function flush(): Promise<void> {
   if (!records) return
   try {
-    await mkdir(ORBBY_PATHS.undoDir, { recursive: true })
+    await mkdir(PARALLAX_PATHS.undoDir, { recursive: true })
     await writeFile(manifestFile(), JSON.stringify(records), 'utf8')
   } catch {
     // 记录写失败不阻塞工具本身
@@ -99,9 +99,9 @@ async function record(path: string, type: UndoType, backup?: string): Promise<vo
 async function backup(path: string, type: UndoType): Promise<void> {
   try {
     if (!(await exists(path))) return
-    await mkdir(ORBBY_PATHS.undoDir, { recursive: true })
+    await mkdir(PARALLAX_PATHS.undoDir, { recursive: true })
     const backupPath = join(
-      ORBBY_PATHS.undoDir,
+      PARALLAX_PATHS.undoDir,
       `undo_${BigInt(Date.now()) * 1000n + BigInt(randomInt(0, 1000))}.bin`,
     )
     // 字节级复制，二进制文件也能还原

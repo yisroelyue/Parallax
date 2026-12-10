@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { projectPanelSnapshot } from '../../services/projects.js'
-import { ORBBY_PATHS } from '../../storage/paths.js'
+import { PARALLAX_PATHS } from '../../storage/paths.js'
 import type { StoredMessage } from '../../../shared/chat.js'
 
 /** 从会话原文读取实际执行快照，结束后不按当前项目或附件重新推算。 */
@@ -18,8 +18,8 @@ export async function directCliCwd(botId: string): Promise<string> {
   const project = snapshot.projects.find(item => item.id === snapshot.selectedProjectId)
   const address = project
     ? project.address.trim()
-    : process.env.ORBBY_TEST_HOME
-      ? join(ORBBY_PATHS.home, 'Desktop')
+    : process.env.PARALLAX_TEST_HOME
+      ? join(PARALLAX_PATHS.home, 'Desktop')
       : (await import('electron')).app.getPath('desktop')
   if (!isAbsolute(address)) throw new Error('当前项目地址必须是本地目录的绝对路径，请编辑项目地址或切换到无项目使用桌面')
   const cwd = resolve(address)

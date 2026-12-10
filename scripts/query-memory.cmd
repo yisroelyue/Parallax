@@ -1,5 +1,5 @@
 @echo off
-rem Query the Orbby memory database (read-only). Runs with or without the app open.
+rem Query the Parallax memory database (read-only). Runs with or without the app open.
 rem
 rem   scripts\query-memory.cmd                 all active memories
 rem   scripts\query-memory.cmd <keyword>       content contains keyword

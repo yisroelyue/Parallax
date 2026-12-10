@@ -787,7 +787,7 @@ export async function collectLogTail(transport: TestTransport): Promise<string |
     if (conversation.lines.length > 0) {
       blocks.push(`— 对话事件（events.jsonl）—\n${conversation.lines.join('\n')}`)
     }
-    if (main.lines.length > 0) blocks.push(`— 主日志（orbby.log）—\n${main.lines.join('\n')}`)
+    if (main.lines.length > 0) blocks.push(`— 主日志（parallax.log）—\n${main.lines.join('\n')}`)
     return blocks.length > 0 ? blocks.join('\n\n') : undefined
   } catch {
     return undefined

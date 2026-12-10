@@ -3,7 +3,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import { basename, join } from 'node:path'
 import { app, shell } from 'electron'
 import { IPC } from '../../shared/channels'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 import { broadcast } from '../windows/manager'
 import type { ArtifactFile } from '../../shared/types'
 
@@ -19,7 +19,7 @@ let changeTimer: ReturnType<typeof setTimeout> | null = null
 function watchArtifacts(): void {
   if (watcher) return
   try {
-    const active = watch(ORBBY_PATHS.artifactsDir, () => {
+    const active = watch(PARALLAX_PATHS.artifactsDir, () => {
       if (changeTimer) clearTimeout(changeTimer)
       changeTimer = setTimeout(() => {
         changeTimer = null
@@ -43,13 +43,13 @@ function watchArtifacts(): void {
 
 /** 展示成品目录根层的普通文件和文件夹。 */
 export async function listArtifacts(): Promise<ArtifactFile[]> {
-  await fs.mkdir(ORBBY_PATHS.artifactsDir, { recursive: true })
+  await fs.mkdir(PARALLAX_PATHS.artifactsDir, { recursive: true })
   watchArtifacts()
-  const entries = await fs.readdir(ORBBY_PATHS.artifactsDir, { withFileTypes: true })
+  const entries = await fs.readdir(PARALLAX_PATHS.artifactsDir, { withFileTypes: true })
   const files = await Promise.all(entries
     .filter((entry) => entry.isFile() || entry.isDirectory())
     .map(async (entry) => {
-      const path = join(ORBBY_PATHS.artifactsDir, entry.name)
+      const path = join(PARALLAX_PATHS.artifactsDir, entry.name)
       const stat = await fs.stat(path)
       return {
         name: entry.name, path,
@@ -60,7 +60,7 @@ export async function listArtifacts(): Promise<ArtifactFile[]> {
   return files.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-/** 将 LLM 产物写入 ~/.orbby/artifacts/；同名文件会更新。 */
+/** 将 LLM 产物写入 ~/.parallax/artifacts/；同名文件会更新。 */
 export async function addArtifact(input: AddArtifactInput): Promise<ArtifactFile> {
   const name = input.name.trim()
   if (!name || name !== basename(name) || /[\\/:\0]/.test(name) || name === '.' || name === '..') {
@@ -68,8 +68,8 @@ export async function addArtifact(input: AddArtifactInput): Promise<ArtifactFile
   }
   if (typeof input.content !== 'string') throw new Error('成品内容必须是文本')
 
-  await fs.mkdir(ORBBY_PATHS.artifactsDir, { recursive: true })
-  const path = join(ORBBY_PATHS.artifactsDir, name)
+  await fs.mkdir(PARALLAX_PATHS.artifactsDir, { recursive: true })
+  const path = join(PARALLAX_PATHS.artifactsDir, name)
   await fs.writeFile(path, input.content, 'utf8')
   const stat = await fs.stat(path)
   const item: ArtifactFile = { name, path, kind: 'file', updatedAt: stat.mtimeMs, sizeBytes: stat.size }
@@ -80,7 +80,7 @@ export async function addArtifact(input: AddArtifactInput): Promise<ArtifactFile
 /** 用系统默认程序打开文件，或在文件管理器中打开文件夹。 */
 export async function openArtifact(name: string): Promise<boolean> {
   if (!name || name !== basename(name) || /[\\/:\0]/.test(name)) return false
-  const path = join(ORBBY_PATHS.artifactsDir, name)
+  const path = join(PARALLAX_PATHS.artifactsDir, name)
   try {
     const stat = await fs.lstat(path)
     if (!stat.isFile() && !stat.isDirectory()) return false
@@ -93,7 +93,7 @@ export async function openArtifact(name: string): Promise<boolean> {
 /** 删除成品目录根层的文件或文件夹（文件夹递归删除，不可恢复）。 */
 export async function deleteArtifact(name: string): Promise<boolean> {
   if (!name || name !== basename(name) || /[\\/:\0]/.test(name)) return false
-  const path = join(ORBBY_PATHS.artifactsDir, name)
+  const path = join(PARALLAX_PATHS.artifactsDir, name)
   try {
     const stat = await fs.lstat(path)
     if (!stat.isFile() && !stat.isDirectory()) return false
@@ -108,6 +108,6 @@ export async function deleteArtifact(name: string): Promise<boolean> {
 
 /** 在系统文件管理器中打开成品目录。 */
 export async function openArtifactsDirectory(): Promise<boolean> {
-  await fs.mkdir(ORBBY_PATHS.artifactsDir, { recursive: true })
-  return (await shell.openPath(ORBBY_PATHS.artifactsDir)) === ''
+  await fs.mkdir(PARALLAX_PATHS.artifactsDir, { recursive: true })
+  return (await shell.openPath(PARALLAX_PATHS.artifactsDir)) === ''
 }

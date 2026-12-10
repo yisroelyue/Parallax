@@ -86,7 +86,7 @@ async function load(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
-    const result = await window.orbby.projects.panel(botId.value || undefined)
+    const result = await window.parallax.projects.panel(botId.value || undefined)
     if (disposed || epoch !== loadEpoch || entity !== props.activeEntityKey) return
     snapshot.value = result
     await refreshDir()
@@ -127,7 +127,7 @@ async function readLayer(relative = ''): Promise<void> {
   layerRequests.set(relative, request)
   let result: ProjectDirSnapshot
   try {
-    result = await window.orbby.projects.dir(project.address, relative || undefined)
+    result = await window.parallax.projects.dir(project.address, relative || undefined)
   } catch (value) {
     result = { status: 'error', address: project.address, nodes: [], message: errorText(value) }
   }
@@ -202,7 +202,7 @@ function onDirectoryChange(change: ProjectDirChange): void {
 }
 
 function watchDirectory(): void {
-  void window.orbby.projects.watchDir(current.value?.address || null).catch((value) => {
+  void window.parallax.projects.watchDir(current.value?.address || null).catch((value) => {
     if (!disposed) showToast(`项目目录监听失败：${errorText(value)}`, 'error')
   })
 }
@@ -270,7 +270,7 @@ const dirNotice = computed(() => {
 async function selectProject(projectId: string | null): Promise<void> {
   menuOpen.value = false
   try {
-    snapshot.value = await window.orbby.projects.select(botId.value || undefined, projectId)
+    snapshot.value = await window.parallax.projects.select(botId.value || undefined, projectId)
     await refreshDir()
   } catch (value) {
     showToast(`切换项目失败：${errorText(value)}`, 'error')
@@ -292,7 +292,7 @@ function openEdit(project: Project): void {
 async function removeProject(project: Project): Promise<void> {
   if (!window.confirm(`确定删除项目「${project.name}」？选择该项目的主 Agent／Bot 会变回「无项目」，规范／记忆文件一并删除。`)) return
   try {
-    await window.orbby.projects.remove(project.id)
+    await window.parallax.projects.remove(project.id)
     await load()
     showToast(`已删除项目：${project.name}`)
   } catch (value) {
@@ -307,7 +307,7 @@ function openContext(project: Project): void {
 async function openAddress(): Promise<void> {
   const project = current.value
   if (!project) return
-  const ok = await window.orbby.projects.openDir(project.address).catch(() => false)
+  const ok = await window.parallax.projects.openDir(project.address).catch(() => false)
   if (!ok) showToast('无法打开该目录，请检查地址是否有效', 'error')
 }
 
@@ -335,9 +335,9 @@ onMounted(() => {
   window.addEventListener('click', closeMenuOutside, true)
   window.addEventListener('blur', closeMenu)
   window.addEventListener('focus', resyncDirectory)
-  unsubscribeDir = window.orbby.projects.onDirChanged(onDirectoryChange)
+  unsubscribeDir = window.parallax.projects.onDirChanged(onDirectoryChange)
   void load()
-  unsubscribe = window.orbby.projects.onChanged(() => { void load() })
+  unsubscribe = window.parallax.projects.onChanged(() => { void load() })
 })
 
 onBeforeUnmount(() => {
@@ -350,7 +350,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', resyncDirectory)
   unsubscribe?.()
   unsubscribeDir?.()
-  void window.orbby.projects.watchDir(null).catch(() => undefined)
+  void window.parallax.projects.watchDir(null).catch(() => undefined)
 })
 </script>
 

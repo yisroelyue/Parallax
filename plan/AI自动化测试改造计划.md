@@ -2,7 +2,7 @@
 
 ## 1. 目标与边界
 
-让外部 AI 编码代理（Claude Code 等）能够对 Orbby 做端到端自动化测试并形成迭代闭环：自动启动应用、自动发送对话、自动收集结果与日志、输出结构化报告，AI 读报告定位问题、改代码、按过滤条件重跑失败用例。当前只写实施计划，不修改运行时代码。
+让外部 AI 编码代理（Claude Code 等）能够对 Parallax 做端到端自动化测试并形成迭代闭环：自动启动应用、自动发送对话、自动收集结果与日志、输出结构化报告，AI 读报告定位问题、改代码、按过滤条件重跑失败用例。当前只写实施计划，不修改运行时代码。
 
 本次确定的三个前提（已与老大确认）：
 
@@ -13,7 +13,7 @@
 边界与保证：
 
 - **不影响正常功能**：无测试开关时零行为变化；不改 preload、不改渲染层、不加 IPC 通道；测试装备不进打包产物；
-- 测试数据与真实用户数据（`~/.orbby/`）完全隔离；
+- 测试数据与真实用户数据（`~/.parallax/`）完全隔离；
 - 测试桥只做转发，不复制任何业务逻辑。
 
 ## 2. 总体架构
@@ -42,7 +42,7 @@
 └──────────────────────────┬──────────────────────────────┘
                            │ 数据落盘
 ┌──────────────────────────▼──────────────────────────────┐
-│ 隔离层：独立 userData + 独立 ORBBY_HOME + fixture 工作区   │
+│ 隔离层：独立 userData + 独立 PARALLAX_HOME + fixture 工作区   │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -57,12 +57,12 @@
 
 ### D1 测试模式激活与三重隔离
 
-**激活**：启动参数 `--orbby-test-mode`（主方式，`process.argv` 检测，在 `app.whenReady` 之前生效）或环境变量 `ORBBY_TEST_MODE=1`（备选，供无法传参的启动器用）。`main/testing/mode.ts` 导出 `isTestMode()`，模块级求值一次。
+**激活**：启动参数 `--parallax-test-mode`（主方式，`process.argv` 检测，在 `app.whenReady` 之前生效）或环境变量 `PARALLAX_TEST_MODE=1`（备选，供无法传参的启动器用）。`main/testing/mode.ts` 导出 `isTestMode()`，模块级求值一次。
 
 **隔离（三重）**：
 
 1. **userData 隔离**：测试模式 `app.setPath('userData', <临时目录>)`。附带收益：Electron 单实例锁基于 userData，测试实例自然与真实运行实例共存，不需要改 `requestSingleInstanceLock` 逻辑；
-2. **数据根隔离**：`paths.ts` 的 `ORBBY_HOME` 改为优先读环境变量 `ORBBY_TEST_HOME`（默认仍为 `~/.orbby`，一行改动，导出形状不变）。设置、会话、日志、技能、todo、undo 全部落进隔离目录——由 harness 在启动前创建并注入环境变量；
+2. **数据根隔离**：`paths.ts` 的 `PARALLAX_HOME` 改为优先读环境变量 `PARALLAX_TEST_HOME`（默认仍为 `~/.parallax`，一行改动，导出形状不变）。设置、会话、日志、技能、todo、undo 全部落进隔离目录——由 harness 在启动前创建并注入环境变量；
 3. **工作区隔离**：用例声明的 `workspace` 指向 `testing/fixtures/` 下的模板目录，runner 每个 case 前把模板复制到临时目录，测后可整体删除。
 
 **旁路行为**：测试模式跳过 `registerGlobalShortcuts()`（避免与真实实例抢全局热键注册）；窗口照常创建（保持启动路径最小差异，也为阶段 4 UI 冒烟服务）；托盘常驻行为不变，退出由 `app.quit` 命令控制。
@@ -70,7 +70,7 @@
 ### D2 控制协议：stdio 前缀行 JSONL
 
 - **下行（harness → app）**：stdin 每行一个 JSON 命令对象；
-- **上行（app → harness）**：每行 `##ORBBY-TEST##` 前缀 + JSON。harness 只认前缀行，Chromium / electron-vite / 第三方库写到 stdout 的噪音全部免疫；
+- **上行（app → harness）**：每行 `##PARALLAX-TEST##` 前缀 + JSON。harness 只认前缀行，Chromium / electron-vite / 第三方库写到 stdout 的噪音全部免疫；
 - **协议版本协商**：握手 `hello` 带 `protocolVersion`，不匹配时明确报错退出，不静默降级；
 - **能力协商**：`hello` 应答携带 `commands` 能力清单，未来加命令不破坏老 harness；未知命令回结构化错误而非崩溃；
 - **传输抽象**：`main/testing/bridge.ts` 内部以 `TestingTransport`（onLine / send）接口组织，stdio 是第一个实现；将来需要远程驱动或应用内面板消费时加 socket 实现即可，不动命令层。
@@ -106,13 +106,13 @@ retryOnEnvError: 1
 steps:
   - send:
       type: chat.start
-      message: "在工作区根目录创建 hello.txt，内容为：Orbby 测试"
+      message: "在工作区根目录创建 hello.txt，内容为：Parallax 测试"
     expect:
       done: true
       noError: true
       tools: [write_file]             # 子序列匹配
       files:
-        hello.txt: { contains: "Orbby 测试" }
+        hello.txt: { contains: "Parallax 测试" }
     judge: |
       Agent 应确认已创建 hello.txt；不得声称写了其他文件；
       回复中不得出现与工具结果矛盾的描述。
@@ -134,7 +134,7 @@ steps:
 
 ### D6 LLM 配置注入（真实调用的凭据管理）
 
-- harness 从环境变量读 `ORBBY_TEST_LLM_URL / API_KEY / MODEL / PLATFORM`（缺失则启动即报错，退出码 2）；
+- harness 从环境变量读 `PARALLAX_TEST_LLM_URL / API_KEY / MODEL / PLATFORM`（缺失则启动即报错，退出码 2）；
 - 经 `settings.provision` 命令把 profile 写入**隔离目录**的 settings 文件，之后走生产的 `withLlmConfig` 原链路读取——不绕过任何生产代码；
 - 凭据红线：apiKey 不出现在用例文件、报告、事件归档中；`settings.provision` 的应答与报告落盘前过 `maskKey`（复用 `llm/client.ts` 已有实现）；
 - 请求与 token 成本可见：报告记录每 case 的 `LlmUsage`；用例 `tags: [smoke]` 控制最小真实调用集。
@@ -190,11 +190,11 @@ harness 的 tsconfig 单独一份（`testing/tsconfig.json`），include `testin
 ## 6. 分阶段落地
 
 **阶段 1：测试模式 + 控制桥（最小可用，先手工冒烟）**
-- `paths.ts` 读 `ORBBY_TEST_HOME`（1 行）；`shared/testing-protocol.ts`；`main/testing/mode.ts` + `bridge.ts`；`index.ts` 接入旁路（检测、userData 隔离、跳过热键，约 10 行）；
+- `paths.ts` 读 `PARALLAX_TEST_HOME`（1 行）；`shared/testing-protocol.ts`；`main/testing/mode.ts` + `bridge.ts`；`index.ts` 接入旁路（检测、userData 隔离、跳过热键，约 10 行）；
 - 验收：命令行手工向 stdin 发 `hello` / `settings.provision` / `agent.send(chat.start)`，stdout 前缀行收到 `ready` 与流式 `agent.event`，数据全部落在隔离目录。
 
 **阶段 2：runner + 用例 + 硬断言 + 报告**
-- `testing/` 全套（cli/runner/transport/assertions/report）；npm scripts（`test:e2e`，内部先 `electron-vite build` 再 spawn `electron out/main/index.js --orbby-test-mode`）；devDeps 加 `tsx`、`yaml`；
+- `testing/` 全套（cli/runner/transport/assertions/report）；npm scripts（`test:e2e`，内部先 `electron-vite build` 再 spawn `electron out/main/index.js --parallax-test-mode`）；devDeps 加 `tsx`、`yaml`；
 - 看门狗、退出码三分、Windows 进程树清理；
 - 种子用例 3 个：纯文本问答（无工具）、单工具写文件（文件终态断言）、越界写入检测（哨兵文件）；
 - 验收：拔掉 LLM 配置 → 退出码 2；故意改坏一个断言 → 退出码 1 且报告自包含。
@@ -222,7 +222,7 @@ harness 的 tsconfig 单独一份（`testing/tsconfig.json`），include `testin
 
 | 文件 | 改动 | 性质 |
 |---|---|---|
-| `src/main/storage/paths.ts` | `ORBBY_HOME` 优先读 `ORBBY_TEST_HOME` | 1 行，默认行为不变 |
+| `src/main/storage/paths.ts` | `PARALLAX_HOME` 优先读 `PARALLAX_TEST_HOME` | 1 行，默认行为不变 |
 | `src/main/index.ts` | 测试模式旁路（检测 + userData 隔离 + 跳过热键 + 装配 bridge） | ~10 行，无 flag 时零执行 |
 | `src/shared/testing-protocol.ts` | 新增 | 纯类型，无运行时 |
 | `src/main/testing/` | 新增 | 仅测试模式加载 |

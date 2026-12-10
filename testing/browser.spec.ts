@@ -11,9 +11,9 @@ import { CdpClient, findBrowserExecutable, listPages, waitForPort } from '../src
 
 // 使用真实 Chromium 和本地页面验证输入管线，不启动应用或接触用户浏览器 profile。
 test('浏览器稳定性：真实 CDP 回归', { timeout: 60_000 }, async t => {
-  const executable = process.env.ORBBY_TEST_BROWSER || findBrowserExecutable()
-  assert.ok(executable, '需安装 Chrome / Edge，或设置 ORBBY_TEST_BROWSER')
-  const profile = await mkdtemp(join(tmpdir(), 'orbby-browser-test-'))
+  const executable = process.env.PARALLAX_TEST_BROWSER || findBrowserExecutable()
+  assert.ok(executable, '需安装 Chrome / Edge，或设置 PARALLAX_TEST_BROWSER')
+  const profile = await mkdtemp(join(tmpdir(), 'parallax-browser-test-'))
   const server = createServer((req, res) => {
     if (req.url === '/slow') {
       setTimeout(() => res.end('完成'), 450)
@@ -40,7 +40,7 @@ test('浏览器稳定性：真实 CDP 回归', { timeout: 60_000 }, async t => {
   const child = spawn(executable, [
     '--headless=new', '--no-first-run', '--no-default-browser-check',
     '--disable-gpu', '--in-process-gpu',
-    ...(process.env.ORBBY_TEST_BROWSER_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
+    ...(process.env.PARALLAX_TEST_BROWSER_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     '--disable-background-networking', '--disable-renderer-backgrounding',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })

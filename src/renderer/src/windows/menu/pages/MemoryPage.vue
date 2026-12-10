@@ -121,7 +121,7 @@ async function load(silent = false): Promise<void> {
   if (!silent) loading.value = true
   error.value = ''
   try {
-    items.value = await window.orbby.memory.list()
+    items.value = await window.parallax.memory.list()
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -139,7 +139,7 @@ async function clearAll(): Promise<void> {
   if (clearing.value) return
   clearing.value = true
   try {
-    await window.orbby.memory.clear()
+    await window.parallax.memory.clear()
     items.value = []
     filter.value = 'all'
     confirming.value = false
@@ -163,7 +163,7 @@ async function removeItem(id: string): Promise<void> {
   if (removing.value) return
   removing.value = true
   try {
-    await window.orbby.memory.remove(id)
+    await window.parallax.memory.remove(id)
     items.value = items.value.filter((item) => item.id !== id)
     if (deletingId.value === id) deletingId.value = null
     showToast('已删除该条记忆')
@@ -213,7 +213,7 @@ async function saveEdit(item: MemoryItem): Promise<void> {
   }
   saving.value = true
   try {
-    const updated = await window.orbby.memory.update(item.id, {content, kind: editKind.value})
+    const updated = await window.parallax.memory.update(item.id, {content, kind: editKind.value})
     if (updated) showToast('已保存修改')
     else showToast('这条记忆已不存在，已刷新列表', 'error')
     editingId.value = null

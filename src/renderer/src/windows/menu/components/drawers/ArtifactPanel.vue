@@ -24,11 +24,11 @@ const artifacts = ref<ArtifactFile[]>([])
 const cleanup: Array<() => void> = []
 
 async function loadArtifacts(): Promise<void> {
-  artifacts.value = await window.orbby?.artifacts.list().catch(() => []) ?? []
+  artifacts.value = await window.parallax?.artifacts.list().catch(() => []) ?? []
 }
 
 async function openArtifact(item: ArtifactFile): Promise<void> {
-  await window.orbby?.artifacts.open(item.name)
+  await window.parallax?.artifacts.open(item.name)
 }
 
 /** 复制成品的完整路径，文件与文件夹共用。 */
@@ -43,12 +43,12 @@ async function copyArtifactPath(item: ArtifactFile): Promise<void> {
 
 /** 删除成品（文件或文件夹均递归删除，不可恢复）；成功经 onChanged 自动刷新列表。 */
 async function removeArtifact(item: ArtifactFile): Promise<void> {
-  const ok = await window.orbby?.artifacts.delete(item.name).catch(() => false) ?? false
+  const ok = await window.parallax?.artifacts.delete(item.name).catch(() => false) ?? false
   if (!ok) showToast(`删除失败：${item.name}`, 'error', 4000)
 }
 
 async function openArtifactsDirectory(): Promise<void> {
-  await window.orbby?.artifacts.openDirectory()
+  await window.parallax?.artifacts.openDirectory()
 }
 
 /** 按扩展名挑成品行的文件类型图标 */
@@ -74,7 +74,7 @@ function artifactTime(timestamp: number): string {
 
 onMounted(async () => {
   await loadArtifacts()
-  const api = window.orbby
+  const api = window.parallax
   if (!api) return
   cleanup.push(api.artifacts.onChanged(() => void loadArtifacts()))
 })

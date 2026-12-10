@@ -1,6 +1,6 @@
 # 自动化测试指南
 
-Orbby Agent 自动化测试的使用与用例编写指南。装备与架构（cli / transport / runner / judge / report / 隔离策略 / 报告命名）见 `AGENTS.md` 的「自动化测试」节；本文件讲**怎么测**——即席测试（`npm run t`）与 YAML 用例。
+Parallax 自动化测试的使用与用例编写指南。装备与架构（cli / transport / runner / judge / report / 隔离策略 / 报告命名）见 `AGENTS.md` 的「自动化测试」节；本文件讲**怎么测**——即席测试（`npm run t`）与 YAML 用例。
 
 用例文件放 `testing/cases/<name>.yaml`；目录模板放 `testing/fixtures/<dir>/`（保持最小、确定，不放无关的大文件）。
 
@@ -27,14 +27,14 @@ Orbby Agent 自动化测试的使用与用例编写指南。装备与架构（cl
 npm run t -- '读取 ${caseDir}/notes.txt，告诉我秘密数字' --fixture empty-project
 
 # 带硬断言
-npm run t -- '在 ${caseDir}/hello.txt 创建文件，内容为 Orbby 测试成功' --fixture empty-project `
-  -t write -f "hello.txt:contains=Orbby 测试成功"
+npm run t -- '在 ${caseDir}/hello.txt 创建文件，内容为 Parallax 测试成功' --fixture empty-project `
+  -t write -f "hello.txt:contains=Parallax 测试成功"
 
 # 多轮 + 软判定
 npm run t -- "建一个 todo：买牛奶" --send "再建一个：写周报" -j "回复应确认两条待办"
 
 # 确认后固化（写入 testing/cases/<name>.yaml）
-npm run t -- '在 ${caseDir}/hello.txt 创建文件 ...' --fixture empty-project -f "hello.txt:contains=Orbby 测试成功" `
+npm run t -- '在 ${caseDir}/hello.txt 创建文件 ...' --fixture empty-project -f "hello.txt:contains=Parallax 测试成功" `
   --save agent-write-hello
 ```
 
@@ -43,7 +43,7 @@ npm run t -- '在 ${caseDir}/hello.txt 创建文件 ...' --fixture empty-project
 | 位置参数 / `--send` | 消息正文；多个参数按顺序成为多轮 |
 | `--fixture` | `testing/fixtures/` 下的模板 |
 | `-d, --dir` | 任意目录（**复制**成一次性用例目录，不动原目录） |
-| `--data` | 数据目录，内容**合并进隔离数据根**（可重复；如 `--data ~/.orbby/bots` 注入用户 Bot） |
+| `--data` | 数据目录，内容**合并进隔离数据根**（可重复；如 `--data ~/.parallax/bots` 注入用户 Bot） |
 | `-t, --tools` | 工具调用子序列，逗号分隔 |
 | `-f, --file` | `路径:exists` / `:contains=文本` / `:equals=文本` / `:matches=正则`，可重复 |
 | `-j, --judge` | 自然语言判定标准（走 judge） |
@@ -59,7 +59,7 @@ npm run t -- '在 ${caseDir}/hello.txt 创建文件 ...' --fixture empty-project
 - `-t` / `-f` / `-j` 只作用于**最后一步**（多轮时中间步骤只要求正常结束）。
 - `--answer` 自动展开成「提问 → 应答」两步。
 - `-d` 复制时跳过 `node_modules`、`.git`、`out`、`release`、`dist` 与 `testing/report`。
-- `--data` 与 `-d`/`--fixture` 互补：fixture 进用例目录（文件断言、`${caseDir}`），data 进数据根（应用能读到的 `~/.orbby` 世界，如用户 Bot）。固化成 YAML 时项目内路径存相对路径；指向用户目录的绝对路径不宜提交，先整理成 `testing/data/` 模板再固化。
+- `--data` 与 `-d`/`--fixture` 互补：fixture 进用例目录（文件断言、`${caseDir}`），data 进数据根（应用能读到的 `~/.parallax` 世界，如用户 Bot）。固化成 YAML 时项目内路径存相对路径；指向用户目录的绝对路径不宜提交，先整理成 `testing/data/` 模板再固化。
 - 退出码同全量：`0` 通过 / `1` 断言失败（产品问题）/ `2` 环境失败。
 - `-d` 的目录无法固化（YAML 只认 fixtures 目录名）。
 - 消息中使用 `${caseDir}` 引用本次用例目录的绝对路径；文件工具只接受绝对路径。
@@ -112,7 +112,7 @@ steps:
   - send:                     # ClientMessage 字面量，type 必填
       type: chat.start
       payload:
-        message: 在 ${caseDir}/hello.txt 创建文件，内容为一行：Orbby 测试成功
+        message: 在 ${caseDir}/hello.txt 创建文件，内容为一行：Parallax 测试成功
     to: agent                 # 本步目标实体（缺省 agent；后续步骤沿用）
     expect:                   # 硬断言（确定性事实）
       done: true              # 默认 true：必须收到 agent.done
@@ -125,7 +125,7 @@ steps:
       lastAssistantNotMatches: '任务失败'  # 目标会话最近一条 assistant 不得匹配
       mainNotice: true        # 主 Agent 会话里必须出现「【Bot ...】」内部通知
       files:                  # 用例目录文件终态断言（路径相对根、正斜杠）
-        hello.txt: { contains: "Orbby 测试成功" }
+        hello.txt: { contains: "Parallax 测试成功" }
         other.txt: { exists: false }
     judge: |                  # 软断言（自然语言判定标准）
       回复应确认已创建 hello.txt；不得声称创建了其他文件。
@@ -228,7 +228,7 @@ steps:
 
 `resultPaths` / `resultEquals` / `resultNear`（数值容差，路径 → `[期望, 容差]`）对任意命令应答都可用。`sessionStatus` / `lastAssistantMatches` / `lastAssistantNotMatches` / `mainNotice` 在 `session.get` 步骤上会先轮询到条件满足再断言。
 
-**photo 子应用**（渲染层逻辑，如剪裁）：`photo.open` 打开图片并等页面/图片就绪（每次调用关旧窗开新窗，跨用例隔离），`photo.call` 驱动页面注册的**真实组件函数**（非平行实现）。页面测试钩子只在测试模式暴露（窗口 URL 带 `orbby-test=1`，由主进程注入），生产零暴露。
+**photo 子应用**（渲染层逻辑，如剪裁）：`photo.open` 打开图片并等页面/图片就绪（每次调用关旧窗开新窗，跨用例隔离），`photo.call` 驱动页面注册的**真实组件函数**（非平行实现）。页面测试钩子只在测试模式暴露（窗口 URL 带 `parallax-test=1`，由主进程注入），生产零暴露。
 
 ```yaml
 steps:

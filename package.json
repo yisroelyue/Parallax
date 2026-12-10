@@ -1,8 +1,8 @@
 {
-  "name": "orbby-agent",
+  "name": "parallax",
   "version": "0.2.0",
   "private": true,
-  "description": "Orbby Agent desktop application",
+  "description": "Parallax desktop application",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node scripts/run-without-env-proxy.mjs dev",
@@ -53,8 +53,8 @@
     "yaml": "^2.5.0"
   },
   "build": {
-    "appId": "com.orbby.agent",
-    "productName": "Orbby Agent",
+    "appId": "com.parallax.agent",
+    "productName": "Parallax",
     "directories": {
       "output": "release"
     },

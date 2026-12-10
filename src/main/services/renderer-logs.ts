@@ -1,13 +1,13 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { RendererLogEntry, RendererLogLevel } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 
 const MAX_MESSAGE_LENGTH = 2000
 const MAX_DETAILS_LENGTH = 12_000
 const VALID_LEVELS = new Set<RendererLogLevel>(['INFO', 'WARN', 'ERROR'])
 
-/** 将渲染进程诊断信息写入独立的 ~/.orbby/log/renderer.log。 */
+/** 将渲染进程诊断信息写入独立的 ~/.parallax/log/renderer.log。 */
 export function writeRendererLog(value: unknown): void {
   if (!value || typeof value !== 'object') return
   const entry = value as Partial<RendererLogEntry>
@@ -30,8 +30,8 @@ export function writeRendererLog(value: unknown): void {
 
   const line = `[${new Date().toISOString()}] [${entry.level}] [renderer:${scope}] ${message}${details}\n`
   try {
-    mkdirSync(dirname(ORBBY_PATHS.rendererLogFile), { recursive: true })
-    appendFileSync(ORBBY_PATHS.rendererLogFile, line, 'utf8')
+    mkdirSync(dirname(PARALLAX_PATHS.rendererLogFile), { recursive: true })
+    appendFileSync(PARALLAX_PATHS.rendererLogFile, line, 'utf8')
   } catch (error) {
     console.error('[RendererLog] 写入 renderer.log 失败', error)
   }

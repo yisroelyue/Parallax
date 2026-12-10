@@ -67,7 +67,7 @@ async function load(useCache: boolean): Promise<void> {
   loading.value = true
   error.value = null
   try {
-    const result = await window.orbby.models.list(toPlain(profile))
+    const result = await window.parallax.models.list(toPlain(profile))
     if (token !== fetchToken) return
     cache.set(key, { at: Date.now(), models: result })
     applyModels(result)
@@ -81,7 +81,7 @@ async function load(useCache: boolean): Promise<void> {
 }
 
 async function persist(next: AppSettings): Promise<void> {
-  settings.value = await window.orbby.saveSettings(toPlain(next))
+  settings.value = await window.parallax.saveSettings(toPlain(next))
 }
 
 /** 切换激活配置：立即落盘并重拉该配置的模型列表。 */
@@ -138,7 +138,7 @@ watch(selectedIndex, async (index) => {
 defineExpose({ move, confirm, loading })
 
 onMounted(async () => {
-  settings.value = await window.orbby.getSettings()
+  settings.value = await window.parallax.getSettings()
   await load(true)
 })
 </script>

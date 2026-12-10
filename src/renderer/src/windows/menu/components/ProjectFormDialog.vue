@@ -55,8 +55,8 @@ async function save(): Promise<void> {
       address: draft.value.address.trim(),
     }
     const saved = props.project
-      ? await window.orbby.projects.update(props.project.id, payload)
-      : await window.orbby.projects.create(payload)
+      ? await window.parallax.projects.update(props.project.id, payload)
+      : await window.parallax.projects.create(payload)
     emit('saved', saved)
   } catch (value) {
     const detail = errorText(value)
@@ -73,7 +73,7 @@ async function remove(): Promise<void> {
   if (!window.confirm(`确定删除项目「${project.name}」？所有 Bot 对该项目的选择会变回「无项目」，规范／记忆文件一并删除。`)) return
   saving.value = true
   try {
-    await window.orbby.projects.remove(project.id)
+    await window.parallax.projects.remove(project.id)
     showToast(`已删除项目：${project.name}`)
     emit('close')
   } catch (value) {
@@ -101,7 +101,7 @@ onMounted(() => {
         <div class="project-field">
           <label for="project-name">名称<i aria-hidden="true">*</i></label>
           <input id="project-name" ref="nameInput" v-model="draft.name" type="text" spellcheck="false"
-                 :maxlength="NAME_MAX" placeholder="例如 Orbby Agent" @keydown.enter.prevent="save"/>
+                 :maxlength="NAME_MAX" placeholder="例如 Parallax" @keydown.enter.prevent="save"/>
           <span class="project-field-hint">必填，最多 {{ NAME_MAX }} 字</span>
         </div>
 

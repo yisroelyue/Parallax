@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { CliRequest } from './types.js'
 
-/** 外部 CLI 协议在各自适配器内解释，不进入 Orbby 的消息协议。 */
+/** 外部 CLI 协议在各自适配器内解释，不进入 Parallax 的消息协议。 */
 export type CliFrame = Record<string, any>
 
 export function readCliJson(path: string): CliFrame {

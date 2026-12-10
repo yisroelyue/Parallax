@@ -27,10 +27,10 @@ export interface Project {
 
 ## 选择与生命周期
 
-- `/project 项目名` 在用户目录的 `OrbbyProjects/<项目名>` 新建空目录，复用现有项目创建链路保存名称、空描述、目录地址与空白规范／记忆配置，成功后为发起命令时的当前联系人自动选中。命令不带名称时显示用法，面板确认后等待补充名称。
-- 项目目录路径集中在 `ORBBY_PATHS.projectWorkspacesDir`；测试时改为 `ORBBY_TEST_HOME/OrbbyProjects`。名称必须是合法的单层目录名，拒绝路径、系统保留名、同名项目及任何已存在的目录或文件；失败时只清理本次创建且仍为空的工作目录。项目增删改以完整读改写操作串行执行，创建配置成功后才更新列表。
+- `/project 项目名` 在用户目录的 `ParallaxProjects/<项目名>` 新建空目录，复用现有项目创建链路保存名称、空描述、目录地址与空白规范／记忆配置，成功后为发起命令时的当前联系人自动选中。命令不带名称时显示用法，面板确认后等待补充名称。
+- 项目目录路径集中在 `PARALLAX_PATHS.projectWorkspacesDir`；测试时改为 `PARALLAX_TEST_HOME/ParallaxProjects`。名称必须是合法的单层目录名，拒绝路径、系统保留名、同名项目及任何已存在的目录或文件；失败时只清理本次创建且仍为空的工作目录。项目增删改以完整读改写操作串行执行，创建配置成功后才更新列表。
 
-- 项目列表持久化在 `ORBBY_PATHS.projectFile`（`~/.orbby/project/projects.json`，`version: 1`），重启后保留名称、描述、地址；测试随数据根隔离。
+- 项目列表持久化在 `PARALLAX_PATHS.projectFile`（`~/.parallax/project/projects.json`，`version: 1`），重启后保留名称、描述、地址；测试随数据根隔离。
 - **主 Agent 与 Bot 的项目选择只存主进程内存**（`selections` Map，按实体区分键），不写会话、Bot 配置或界面设置；重启后全部回到「无项目」。
 - 删除项目：清除主 Agent 与所有 Bot 对该项目的选择，并删除该项目的规范／记忆目录；**不删除地址对应的文件**。
 - 切换项目（包含选择「无项目」、新建项目后自动选择、删除当前项目后回到「无项目」）会先取消目标联系人的当前回合并新开空会话，主 Agent 与 Bot 一致；切回旧项目也从零开始，不恢复旧消息或 CLI 上下文。重复选择当前项目不清空；清空会话不改变项目选择。
@@ -49,9 +49,9 @@ export interface Project {
 
 ```text
 当前项目
-名称：Orbby Agent
+名称：Parallax
 描述：Electron + Vue 3 + TypeScript 桌面 Agent
-地址：C:\Users\yisro\Nodejs Project\orbby-agent
+地址：C:\Users\yisro\Nodejs Project\parallax
 
 项目规范／记忆：
 使用中文注释与文档，保持现有文件编码。
@@ -59,7 +59,7 @@ export interface Project {
 
 ## 项目规范／记忆文件
 
-- 每个项目一份 UTF-8 Markdown：`~/.orbby/projects/<projectId>/context.md`（`projectContextFile()`）。
+- 每个项目一份 UTF-8 Markdown：`~/.parallax/projects/<projectId>/context.md`（`projectContextFile()`）。
 - 创建项目时建立空文件；允许清空正文，但与「文件不存在」区分（始终保留一个空文件）。
 - 上限 `PROJECT_CONTEXT_MAX_CHARS`（16000 字符）；只保存正文，不改写内容。
 - 主 Agent 与多个 Bot 选择同一项目时共用该文件，编辑的是同一份内容；未选择项目的实体不读取、不注入。

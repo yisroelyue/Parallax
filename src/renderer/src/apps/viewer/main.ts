@@ -13,7 +13,7 @@ const filePath = new URLSearchParams(window.location.search).get('file')
 async function boot(): Promise<void> {
   let dark = true
   try {
-    dark = (await window.orbby.prefs.getMenuTheme()) === 'dark'
+    dark = (await window.parallax.prefs.getMenuTheme()) === 'dark'
   } catch {
     // preload 未就绪（如浏览器直开）时保持默认深色
   }

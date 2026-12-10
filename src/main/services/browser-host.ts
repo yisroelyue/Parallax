@@ -1,5 +1,5 @@
 import type { BrowserStatus } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 import { DEFAULT_CDP_PORT, findBrowserExecutable, launchBrowser, portAvailable, surfaceBrowser } from '../agent-runtime/tools/browser/cdp'
 
 /**
@@ -7,14 +7,14 @@ import { DEFAULT_CDP_PORT, findBrowserExecutable, launchBrowser, portAvailable, 
  *
  * 只负责「查询状态」与「启动或复用」；真正的 CDP 会话在 Bot 任务里由
  * `agent-runtime/tools/browser-tools.ts` 建立，两者共用同一个调试端口与 profile。
- * 日常浏览器无法在中途开启调试端口，所以这里只管理 Orbby 自己的实例。
+ * 日常浏览器无法在中途开启调试端口，所以这里只管理 Parallax 自己的实例。
  */
 export async function getBrowserStatus(): Promise<BrowserStatus> {
   return {
     port: DEFAULT_CDP_PORT,
     running: await portAvailable(DEFAULT_CDP_PORT),
     executable: findBrowserExecutable() ?? null,
-    profileDir: ORBBY_PATHS.browserProfileDir,
+    profileDir: PARALLAX_PATHS.browserProfileDir,
   }
 }
 

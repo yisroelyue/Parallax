@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 手动查询 Orbby 记忆库（只读，应用运行中也能查）。
+ * 手动查询 Parallax 记忆库（只读，应用运行中也能查）。
  *
  *   scripts\query-memory.cmd                     全部有效记忆
  *   scripts\query-memory.cmd 蓝鲸                 内容包含「蓝鲸」
@@ -10,7 +10,7 @@
  *   scripts\query-memory.cmd --db D:\x.sqlite     指定库文件
  *   scripts\query-memory.cmd --json               机器可读输出
  *
- * 默认库：%USERPROFILE%\.orbby\memory\memory.sqlite
+ * 默认库：%USERPROFILE%\.parallax\memory\memory.sqlite
  * 表：memory(id, kind, content, sourceSegment, createdAt, updatedAt,
  *           supersedes, status)
  */
@@ -23,7 +23,7 @@ const KIND_LABELS = {preference: '偏好', reference: '长期资料'}
 const STATUS_LABELS = {active: '有效', superseded: '已被取代', stale: '已失效'}
 const READ_ONLY_PREFIXES = ['select', 'with', 'pragma', 'explain']
 
-const HELP = `查询 Orbby 记忆库（只读）
+const HELP = `查询 Parallax 记忆库（只读）
 
 用法: query-memory.cmd [关键词] [选项]
 
@@ -31,7 +31,7 @@ const HELP = `查询 Orbby 记忆库（只读）
   --kind <preference|reference>            按类型过滤
   --all                包含 superseded / stale（默认只看 active）
   --sql "<语句>"       执行自定义只读 SQL（select/with/pragma/explain）
-  --db <路径>          指定记忆库文件（默认 %USERPROFILE%\\.orbby\\memory\\memory.sqlite）
+  --db <路径>          指定记忆库文件（默认 %USERPROFILE%\\.parallax\\memory\\memory.sqlite）
   --json               输出 JSON
   --limit <n>          最多显示 n 条
   -h, --help           显示本帮助
@@ -52,7 +52,7 @@ function fail(message) {
 
 function parseArgs(argv) {
   const options = {
-    db: process.env.ORBBY_MEMORY_DB || join(homedir(), '.orbby', 'memory', 'memory.sqlite'),
+    db: process.env.PARALLAX_MEMORY_DB || join(homedir(), '.parallax', 'memory', 'memory.sqlite'),
     kind: null,
     all: false,
     sql: null,

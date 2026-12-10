@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ORBBY_PATHS } from '../../../storage/paths.js'
+import { PARALLAX_PATHS } from '../../../storage/paths.js'
 
 /**
  * Chrome DevTools Protocol 客户端。
@@ -109,18 +109,18 @@ export function findBrowserExecutable(): string | undefined {
 }
 
 /**
- * 启动 Orbby 自己的浏览器实例：独立持久化 profile（`~/.orbby/browser/profile`），
+ * 启动 Parallax 自己的浏览器实例：独立持久化 profile（`~/.parallax/browser/profile`），
  * 用户在里登录一次即可长期复用；不碰用户日常浏览器的配置与登录态。
  */
 export async function launchBrowser(port: number): Promise<{ executable: string; profileDir: string }> {
   if (process.platform !== 'win32') throw new Error('受控浏览器启动目前只支持 Windows')
   const executable = findBrowserExecutable()
   if (!executable) throw new Error('找不到 Chrome 或 Edge，请手动用 --remote-debugging-port 启动浏览器')
-  if (await portAvailable(port)) return { executable, profileDir: ORBBY_PATHS.browserProfileDir }
-  await mkdir(ORBBY_PATHS.browserProfileDir, { recursive: true })
+  if (await portAvailable(port)) return { executable, profileDir: PARALLAX_PATHS.browserProfileDir }
+  await mkdir(PARALLAX_PATHS.browserProfileDir, { recursive: true })
   const args = [
     `--remote-debugging-port=${port}`,
-    `--user-data-dir=${ORBBY_PATHS.browserProfileDir}`,
+    `--user-data-dir=${PARALLAX_PATHS.browserProfileDir}`,
     // 新版 Chrome 的 HTTPS-First（含平衡模式）会把 http:// 导航强制升级成 https://。
     // 内网系统经常只配好 HTTP（HTTPS 证书不匹配或 nginx 直接 403），升级后用户与 Bot 都进不去。
     // 这四个 feature 缺一不可：只用过的 profile 里可能残留旧的 HTTPS-First 状态，
@@ -135,7 +135,7 @@ export async function launchBrowser(port: number): Promise<{ executable: string;
   child.unref()
   const ready = await waitForPort(port, 20_000)
   if (!ready) throw new Error(`浏览器已启动但调试端口 ${port} 未就绪：可能已有使用同一 profile 的实例在运行且未开调试，请关闭该浏览器后重试`)
-  return { executable, profileDir: ORBBY_PATHS.browserProfileDir }
+  return { executable, profileDir: PARALLAX_PATHS.browserProfileDir }
 }
 
 /**
@@ -145,7 +145,7 @@ export async function launchBrowser(port: number): Promise<{ executable: string;
 export function surfaceBrowser(): boolean {
   const executable = findBrowserExecutable()
   if (!executable) return false
-  const child = spawn(executable, [`--user-data-dir=${ORBBY_PATHS.browserProfileDir}`, 'about:blank'], { detached: true, stdio: 'ignore', windowsHide: false })
+  const child = spawn(executable, [`--user-data-dir=${PARALLAX_PATHS.browserProfileDir}`, 'about:blank'], { detached: true, stdio: 'ignore', windowsHide: false })
   child.unref()
   return true
 }

@@ -1,5 +1,5 @@
 import type { ImageToolOutput, ToolContext, ToolDefinition, ToolRegistry } from './types.js'
-import { ORBBY_PATHS } from '../../storage/paths.js'
+import { PARALLAX_PATHS } from '../../storage/paths.js'
 import {
   CdpClient, DEFAULT_CDP_PORT, closePage, getVersion, launchBrowser, listPages, newPage, portAvailable,
   type CdpPage,
@@ -9,8 +9,8 @@ import {
  * 浏览器通道（Chrome DevTools Protocol）：保留独立工具实现，本版不接入运行时。
  *
  * 与桌面截图+坐标的区别：元素有稳定的结构（role/名称/索引），操作走浏览器自身的输入管线，
- * 结果读页面状态而不是比对像素。只连本机回环端口；没有调试端口时可由 Orbby 拉起独立 profile
- * 的受控浏览器（`~/.orbby/browser/profile`），用户在里面登录一次即可长期复用。
+ * 结果读页面状态而不是比对像素。只连本机回环端口；没有调试端口时可由 Parallax 拉起独立 profile
+ * 的受控浏览器（`~/.parallax/browser/profile`），用户在里面登录一次即可长期复用。
  *
  * 所有工具共享 `browser` 独占组：同一批调用串行执行，避免点击与输入交错到不同页面状态上。
  */
@@ -36,7 +36,7 @@ function stateOf(ctx: ToolContext): BrowserState | undefined { return states.get
 function requireClient(ctx: ToolContext): CdpClient {
   const client = stateOf(ctx)?.client
   if (!client || client.isClosed) {
-    throw new Error('还没有连接浏览器。请先调用 browser_connect；本机没有开启调试端口的浏览器时，传 launch: true 启动 Orbby 的受控浏览器')
+    throw new Error('还没有连接浏览器。请先调用 browser_connect；本机没有开启调试端口的浏览器时，传 launch: true 启动 Parallax 的受控浏览器')
   }
   return client
 }
@@ -200,7 +200,7 @@ async function settle(client: CdpClient, signal: AbortSignal | undefined, timeou
 function elementExpression(index: unknown, selector: unknown): string {
   if (typeof index === 'number') {
     if (!Number.isInteger(index) || index < 0 || index > 5000) throw new Error('index 必须是 browser_snapshot 给出的非负整数')
-    return `(() => { ${REFERENCE_JS} return resolveReference(window.__orbbyReferences?.[${index}]); })()`
+    return `(() => { ${REFERENCE_JS} return resolveReference(window.__parallaxReferences?.[${index}]); })()`
   }
   if (typeof selector === 'string' && selector.trim()) return `document.querySelector(${JSON.stringify(selector)})`
   throw new Error('需要提供 index（来自 browser_snapshot）或 selector（CSS 选择器）')
@@ -301,7 +301,7 @@ const SNAPSHOT_JS = `(() => {
     items.push(item);
     keep.push(referenceFor(el));
   }
-  window.__orbbyReferences = keep;
+  window.__parallaxReferences = keep;
   return {
     title: document.title,
     url: location.href,
@@ -367,7 +367,7 @@ function browserTool(name: string, description: string, parameters: Record<strin
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 
 export const browserTools: ToolDefinition[] = [
-  browserTool('browser_connect', '连接本机开启调试端口的浏览器（默认 9222），返回页面清单。没有调试端口时传 launch: true 启动 Orbby 的受控浏览器（独立 profile，可登录一次长期复用）。', object({
+  browserTool('browser_connect', '连接本机开启调试端口的浏览器（默认 9222），返回页面清单。没有调试端口时传 launch: true 启动 Parallax 的受控浏览器（独立 profile，可登录一次长期复用）。', object({
     port: { type: 'number', minimum: 1, maximum: 65535 },
     launch: { type: 'boolean', description: '没有调试端口时自动启动受控浏览器' },
     pageId: { type: 'string', description: '要操作的页面 id；缺省用第一个页面' },
@@ -378,8 +378,8 @@ export const browserTools: ToolDefinition[] = [
       throw new Error([
         `端口 ${port} 上没有开启调试的浏览器。`,
         '已经打开的日常浏览器无法中途开启调试（Chrome 136 起还要求配合非默认的 --user-data-dir），必须从一开始就带调试参数启动。',
-        '推荐做法：传 launch: true，让 Orbby 启动受控浏览器（独立 profile，也可以先在设置页「浏览器」里打开并登录）；',
-        `手动启动等价于：chrome.exe --remote-debugging-port=${port} --user-data-dir="${ORBBY_PATHS.browserProfileDir}"`,
+        '推荐做法：传 launch: true，让 Parallax 启动受控浏览器（独立 profile，也可以先在设置页「浏览器」里打开并登录）；',
+        `手动启动等价于：chrome.exe --remote-debugging-port=${port} --user-data-dir="${PARALLAX_PATHS.browserProfileDir}"`,
       ].join(''))
     }
     const version = await getVersion(port)

@@ -22,7 +22,7 @@ async function openMenu(event: MouseEvent): Promise<void> {
   event.preventDefault()
   const current = ++generation
   try {
-    const analyze = await window.orbby.session.selectionMenu(text)
+    const analyze = await window.parallax.session.selectionMenu(text)
     if (!analyze || current !== generation) return
     selected.value = text
     result.value = ''
@@ -35,7 +35,7 @@ async function openMenu(event: MouseEvent): Promise<void> {
     dialog.value?.showModal()
     window.addEventListener('keydown', onKeydown, true)
     try {
-      const response = await window.orbby.session.analyze(props.entityKey, text, id)
+      const response = await window.parallax.session.analyze(props.entityKey, text, id)
       if (requestId === id) result.value = response || '模型未返回文本内容。'
     } catch (cause) {
       if (requestId === id) error.value = cause instanceof Error ? cause.message : String(cause)
@@ -54,7 +54,7 @@ function close(): void {
   generation++
   const id = requestId
   requestId = ''
-  if (id) void window.orbby.session.cancelAnalysis(id).catch(() => {})
+  if (id) void window.parallax.session.cancelAnalysis(id).catch(() => {})
   loading.value = false
   selected.value = result.value = error.value = ''
   window.removeEventListener('keydown', onKeydown, true)

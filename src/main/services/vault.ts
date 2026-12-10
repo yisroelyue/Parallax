@@ -8,20 +8,20 @@ import {
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { VaultEntry } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 
 /**
  * 密码本：沿用旧版加密封装，条目统一为自由文本，读取时兼容旧字段。
  *
  * - PBKDF2-SHA256，120000 轮，盐 16 字节（hex 存储），派生 32 字节密钥；
  * - AES-256-CBC + PKCS7，IV 16 字节，`data = base64(iv + ciphertext)`；
- * - 明文为 `ORBBYPW1` 前缀 + JSON `{entries:[...]}`，前缀用于校验 PIN；
+ * - 明文为 `PARALLAXPW1` 前缀 + JSON `{entries:[...]}`，前缀用于校验 PIN；
  * - 文件头明文保存 version/count/kdf，锁定态也能显示条目数。
  *
  * 解锁后条目与密钥只驻留主进程内存，lock() 即清除。
  */
 
-const MAGIC = 'ORBBYPW1'
+const MAGIC = 'PARALLAXPW1'
 const ITERATIONS = 120000
 const KEY_LENGTH = 32
 const IV_LENGTH = 16
@@ -70,7 +70,7 @@ function randomHex(bytes: number): string {
 /** 损坏或无权限时保留原文件并报错，防止首次设置覆盖已有密码库。 */
 async function readRaw(): Promise<VaultFile | null> {
   try {
-    const raw = await readFile(ORBBY_PATHS.vaultFile, 'utf8')
+    const raw = await readFile(PARALLAX_PATHS.vaultFile, 'utf8')
     return JSON.parse(raw) as VaultFile
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
@@ -103,10 +103,10 @@ async function persist(next: VaultEntry[], key = derivedKey, salt = saltHex): Pr
     kdf: { salt, iterations: ITERATIONS },
     data: Buffer.concat([iv, encrypted]).toString('base64'),
   }
-  await mkdir(dirname(ORBBY_PATHS.vaultFile), { recursive: true })
-  const temporary = `${ORBBY_PATHS.vaultFile}.tmp`
+  await mkdir(dirname(PARALLAX_PATHS.vaultFile), { recursive: true })
+  const temporary = `${PARALLAX_PATHS.vaultFile}.tmp`
   await writeFile(temporary, JSON.stringify(file, null, 2), { encoding: 'utf8', mode: 0o600 })
-  await rename(temporary, ORBBY_PATHS.vaultFile)
+  await rename(temporary, PARALLAX_PATHS.vaultFile)
 }
 
 /** 首次设置主密码：创建空库并保持解锁状态。 */

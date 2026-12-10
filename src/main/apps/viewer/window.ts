@@ -46,7 +46,7 @@ export function createViewerWindow(filePath?: string): BrowserWindow {
 
   if (process.platform === 'win32') {
     window.setAppDetails({
-      appId: 'com.orbby.agent.viewer',
+      appId: 'com.parallax.agent.viewer',
       appIconPath: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'viewer.ico'),
     })
   }

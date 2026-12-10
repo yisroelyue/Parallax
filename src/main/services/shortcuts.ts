@@ -50,7 +50,7 @@ export function registerGlobalShortcuts(): void {
   for (const hotkey of HOTKEYS) {
     // 被系统或其他应用占用时 register 返回 false，不抛异常
     if (globalShortcut.register(hotkey.accelerator, hotkey.handler)) continue
-    logWarn(`[Orbby] 全局热键注册失败：${hotkey.accelerator} (${hotkey.label})`)
+    logWarn(`[Parallax] 全局热键注册失败：${hotkey.accelerator} (${hotkey.label})`)
   }
 }
 

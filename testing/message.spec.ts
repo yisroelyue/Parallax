@@ -25,9 +25,9 @@ test('没有通信方向的旧消息仍可读取，不猜测参与者', () => {
 })
 
 test('Bot 完成通知与系统通知在 Agent 会话中保存真实来源', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'orbby-message-test-'))
-  const previousHome = process.env.ORBBY_TEST_HOME
-  process.env.ORBBY_TEST_HOME = home
+  const home = await mkdtemp(join(tmpdir(), 'parallax-message-test-'))
+  const previousHome = process.env.PARALLAX_TEST_HOME
+  process.env.PARALLAX_TEST_HOME = home
   const store = await import('../src/main/storage/session-store')
   try {
     const { AgentRuntime } = await import('../src/main/agent-runtime/agent/runtime')
@@ -44,7 +44,7 @@ test('Bot 完成通知与系统通知在 Agent 会话中保存真实来源', asy
   } finally {
     await store.clearAllSessionsForTest()
     await rm(home, { recursive: true, force: true })
-    if (previousHome === undefined) delete process.env.ORBBY_TEST_HOME
-    else process.env.ORBBY_TEST_HOME = previousHome
+    if (previousHome === undefined) delete process.env.PARALLAX_TEST_HOME
+    else process.env.PARALLAX_TEST_HOME = previousHome
   }
 })

@@ -33,7 +33,7 @@ export interface CommandEntry extends PaletteItem {
 
 export const COMMANDS: CommandEntry[] = [
   { name: 'help', description: '查看所有命令', behavior: 'immediate', icon: workbenchHelp },
-  { name: 'project', description: '创建并选中项目：/project 项目名（用户目录/OrbbyProjects）', behavior: 'prepareInput', icon: project },
+  { name: 'project', description: '创建并选中项目：/project 项目名（用户目录/ParallaxProjects）', behavior: 'prepareInput', icon: project },
   { name: 'todo', description: '添加待办事项，在输入框填写内容（!内容标记重要）', behavior: 'prepareInput', icon: todo },
   {
     name: 'palette',

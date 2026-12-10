@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { UiSettings } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 
 /** 仅修改所属模块，保留文件中其他模块与后续新增字段。 */
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -20,7 +20,7 @@ function parseOrder(value: unknown): string[] {
 
 async function readSettings(): Promise<Record<string, unknown>> {
   try {
-    const value: unknown = JSON.parse(await readFile(ORBBY_PATHS.uiSettingsFile, 'utf8'))
+    const value: unknown = JSON.parse(await readFile(PARALLAX_PATHS.uiSettingsFile, 'utf8'))
     if (!isObject(value)) throw new TypeError('无效的界面设置')
     if (value.version !== undefined && value.version !== 1) throw new TypeError('不支持的界面设置版本')
     return value
@@ -48,7 +48,7 @@ export function saveContactOrder(input: unknown): Promise<UiSettings> {
     const current = await readSettings()
     const contacts = isObject(current.contacts) ? current.contacts : {}
     const next = { ...current, version: 1, contacts: { ...contacts, order } }
-    const path = ORBBY_PATHS.uiSettingsFile
+    const path = PARALLAX_PATHS.uiSettingsFile
     const temporary = `${path}.${randomUUID()}.tmp`
     await mkdir(dirname(path), { recursive: true })
     try {

@@ -3,7 +3,7 @@
  * suite（回归运行）与 quick（即席测试）共用，保证两者目录风格一致：
  * `<本地YYYYMMDD-HHmmss>__<范围>__p<通过>-f<失败>-e<环境失败>`。
  *
- * 只依赖 node 内置模块，可在 ORBBY_TEST_HOME 就位前加载。
+ * 只依赖 node 内置模块，可在 PARALLAX_TEST_HOME 就位前加载。
  */
 
 import { readdir, rename, rm, stat } from 'node:fs/promises'

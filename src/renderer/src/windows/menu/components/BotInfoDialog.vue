@@ -46,7 +46,7 @@ async function deleteBot(): Promise<void> {
   deleting.value = true
   deleteError.value = ''
   try {
-    await window.orbby.bots.delete(props.bot.id)
+    await window.parallax.bots.delete(props.bot.id)
     showToast(`已删除 ${props.bot.name}`)
     emit('deleted')
     emit('close')

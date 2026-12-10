@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { getBotLoadErrors, loadBotModules } from '../agent-runtime/services/bot-service'
 import { readBotAvatar } from '../agent-runtime/services/bot-assets'
 import { getSessionStatus } from '../storage/session-store'
-import { ORBBY_PATHS, sessionEntityDir } from '../storage/paths'
+import { PARALLAX_PATHS, sessionEntityDir } from '../storage/paths'
 
 /** 规范读写与变更订阅：主进程 IPC 与 Agent 工具共用同一实现。 */
 export {
@@ -59,7 +59,7 @@ export async function listBotCards(): Promise<BotCard[]> {
 
 /** 删除用户 Bot 的整个目录；在主进程重新核对来源与路径，不能信任渲染层传来的标记。 */
 export async function deleteUserBot(botId: string): Promise<void> {
-  const root = resolve(ORBBY_PATHS.botsDir)
+  const root = resolve(PARALLAX_PATHS.botsDir)
   const target = resolve(root, botId)
   if (!botId || botId === '.' || botId === '..' || dirname(target) !== root) throw new Error('Bot 标识无效')
   const card = (await listBotCards()).find(item => item.id === botId && item.source === 'user')

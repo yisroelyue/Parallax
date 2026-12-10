@@ -22,7 +22,7 @@ const confirmReset = ref(false)
 const confirmDiscard = ref(false)
 const closeButton = ref<HTMLButtonElement | null>(null)
 // 占位符放进脚本常量：模板里直接写 {{ '{{…}}' }} 会让 Vue 解析器在字符串内部提前闭合插值
-const TEMP_PLACEHOLDER = '{{ORBBY_TEMP_DIR}}'
+const TEMP_PLACEHOLDER = '{{PARALLAX_TEMP_DIR}}'
 
 const dirty = computed(() => snapshot.value != null && draft.value !== snapshot.value.customContent)
 const overLimit = computed(() => draft.value.length > BOT_RULES_MAX_CHARS)
@@ -54,7 +54,7 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    apply(await window.orbby.bots.rules(props.bot.id))
+    apply(await window.parallax.bots.rules(props.bot.id))
   } catch (value) {
     error.value = `规范读取失败：${errorText(value)}`
   } finally {
@@ -73,7 +73,7 @@ async function save(): Promise<void> {
   error.value = ''
   notice.value = ''
   try {
-    apply(await window.orbby.bots.saveRules(props.bot.id, content))
+    apply(await window.parallax.bots.saveRules(props.bot.id, content))
     notice.value = '已保存，下一次 Bot 任务生效'
   } catch (value) {
     error.value = `保存失败：${errorText(value)}`
@@ -88,7 +88,7 @@ async function reset(): Promise<void> {
   error.value = ''
   notice.value = ''
   try {
-    apply(await window.orbby.bots.resetRules(props.bot.id))
+    apply(await window.parallax.bots.resetRules(props.bot.id))
     notice.value = '已恢复 Bot 自带规范'
   } catch (value) {
     error.value = `恢复失败：${errorText(value)}`
@@ -109,7 +109,7 @@ function requestClose(): void {
 onMounted(() => {
   closeButton.value?.focus()
   void load()
-  unsubscribe = window.orbby.bots.onRulesChanged((next) => {
+  unsubscribe = window.parallax.bots.onRulesChanged((next) => {
     if (next.botId !== props.bot.id) return
     if (!dirty.value) {
       apply(next)

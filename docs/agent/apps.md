@@ -11,7 +11,7 @@
 
 ### AppModule 契约（`main/apps/types.ts`，唯一来源）
 
-- `id`：IPC 通道前缀、数据目录名（`~/.orbby/<id>/`）
+- `id`：IPC 通道前缀、数据目录名（`~/.parallax/<id>/`）
 - `createWindow(launch?)`：创建窗口；一文件一窗口、不复用
 - `registerIpc()`：只注册 `<id>:<action>` 命名空间通道；channel 常量进 `shared/channels.ts`（禁止散落魔法字符串），跨主/渲染的结果类型进 `shared/types.ts`
 - `matchLaunch(argv)`：识别文件关联启动意图；只认「绝对路径 && 后缀匹配 && existsSync」，忽略 `-` 开头开关与 electron 自身路径，dev/prod 通用
@@ -31,8 +31,8 @@
 
 ### 通用 invoke/on 与命名空间白名单
 
-- 渲染层经 `window.orbby.invoke(channel, ...args)` 走通用 IPC（参数自动递归去 Vue Proxy）；经 `window.orbby.on(channel, listener)` 订阅主进程推送（同一套白名单，返回取消订阅函数）；现有显式方法不经白名单、行为不变
-- 主进程创建窗口时用 `ipcNamespaceArguments()` 注入 `--orbby-namespaces=`，preload 只放行 `^<ns>:` 通道；全局前缀唯一来源是 `shared/channels.ts`
+- 渲染层经 `window.parallax.invoke(channel, ...args)` 走通用 IPC（参数自动递归去 Vue Proxy）；经 `window.parallax.on(channel, listener)` 订阅主进程推送（同一套白名单，返回取消订阅函数）；现有显式方法不经白名单、行为不变
+- 主进程创建窗口时用 `ipcNamespaceArguments()` 注入 `--parallax-namespaces=`，preload 只放行 `^<ns>:` 通道；全局前缀唯一来源是 `shared/channels.ts`
 - app 窗口只授权**自己 + 全局前缀**（应用之间互不可见）；全局窗口（manager.ts 的 baseWebPreferences）授权全部已注册 id
 
 ### 启动调度

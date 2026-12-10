@@ -37,7 +37,7 @@ async function loadThumbs(): Promise<void> {
     loading.add(item.localPath)
     let url: string | null = null
     try {
-      url = await window.orbby.attachments.thumbnail(props.entityKey, item.localPath)
+      url = await window.parallax.attachments.thumbnail(props.entityKey, item.localPath)
     } catch {
       // 读取失败按未命中处理
     } finally {
@@ -72,14 +72,14 @@ onBeforeUnmount(() => {
 
 async function open(item: ChatAttachmentMeta): Promise<void> {
   if (!isImage(item)) {
-    void window.orbby.attachments.openFile(props.entityKey, item.localPath)
+    void window.parallax.attachments.openFile(props.entityKey, item.localPath)
     return
   }
   const request = ++viewerRequest
   // 先用已有的缩略图立即铺满弹窗，原图读取完成后再替换，避免黑屏等待。
   viewer.value = { src: thumbs.value[item.localPath] ?? null, fileName: item.fileName, loading: true }
   try {
-    const content = await window.orbby.attachments.readContent(props.entityKey, item.localPath)
+    const content = await window.parallax.attachments.readContent(props.entityKey, item.localPath)
     if (request !== viewerRequest || !viewer.value) return
     if (content) viewer.value.src = `data:${item.mimeType};base64,${content.dataBase64}`
   } catch {

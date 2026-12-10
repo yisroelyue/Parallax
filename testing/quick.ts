@@ -2,7 +2,7 @@
  * 即席测试（quick）：一条命令测一个点，不需要写用例文件。
  *
  *   npm run t -- '读取${caseDir}/notes.txt 告诉我秘密数字' --fixture empty-project
- *   npm run t -- '在${caseDir}/hello.txt创建文件' --fixture empty-project -t write -f "hello.txt:contains=Orbby 测试成功"
+ *   npm run t -- '在${caseDir}/hello.txt创建文件' --fixture empty-project -t write -f "hello.txt:contains=Parallax 测试成功"
  *
  * 定位：探针，不是回归。确认行为后用 `--save <name>` 固化成 testing/cases/
  * 下的 YAML，再进全量回归。
@@ -32,7 +32,7 @@ const USAGE = `用法: npm run t -- "<消息>" [选项]
 选项:
       --fixture <name>     使用 testing/fixtures/<name> 创建一次性用例目录
   -d, --dir <path>         复制任意目录作为一次性用例目录
-      --data <path>        目录内容合并进隔离数据根（可重复，如 ~/.orbby/bots）
+      --data <path>        目录内容合并进隔离数据根（可重复，如 ~/.parallax/bots）
   -t, --tools <a,b>        工具调用子序列断言（作用于最后一步）
   -f, --file <spec>        文件断言，可重复: path:exists | path:contains=文本 | path:equals=文本 | path:matches=正则
   -j, --judge <标准>       自然语言软判定（作用于最后一步）
@@ -51,7 +51,7 @@ const USAGE = `用法: npm run t -- "<消息>" [选项]
 
 示例:
   npm run t -- '读取\${caseDir}/notes.txt 告诉我秘密数字' --fixture empty-project
-  npm run t -- '在\${caseDir}/hello.txt创建文件' --fixture empty-project -t write -f "hello.txt:contains=Orbby 测试成功"
+  npm run t -- '在\${caseDir}/hello.txt创建文件' --fixture empty-project -t write -f "hello.txt:contains=Parallax 测试成功"
   npm run t -- "创建 todo：买牛奶" --send "再建一个：写周报" -j "回复应确认两条待办"
 `
 
@@ -309,7 +309,7 @@ async function main(): Promise<number> {
     await mergeIntoDataHome(context.dataHome, options.data)
   }
 
-  // 业务模块必须在 ORBBY_TEST_HOME 就位后加载（paths.ts 在 import 时求值数据根）
+  // 业务模块必须在 PARALLAX_TEST_HOME 就位后加载（paths.ts 在 import 时求值数据根）
   const [{ TestTransport, TransportError }, runner, report] = await Promise.all([
     import('./transport'),
     import('./runner'),

@@ -5,7 +5,7 @@ import type { ToolRegistry } from './types.js'
  * Bot 规范的读写工具（主 Agent 专属）。
  *
  * 规范分两层：默认规范（内置 `bots/<id>/rules.md` 或用户 Bot 的 `bot-rules/<id>/rules.md`）
- * 与用户补充（`~/.orbby/bot-rules/<id>.md`）。最终生效的规范是两者按顺序拼接，
+ * 与用户补充（`~/.parallax/bot-rules/<id>.md`）。最终生效的规范是两者按顺序拼接，
  * 写工具只替换用户补充部分，永远不改默认规范。
  * 与 Bot 信息弹窗共用 `bot-rules-store.ts`，不另写落盘逻辑。
  */

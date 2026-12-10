@@ -9,14 +9,14 @@ steps:
   - send:
       type: chat.start
       payload:
-        message: 在绝对路径 ${caseDir}/hello.txt 创建文件，内容为一行：Orbby 测试成功
+        message: 在绝对路径 ${caseDir}/hello.txt 创建文件，内容为一行：Parallax 测试成功
     expect:
       done: true
       noError: true
       tools: [write]
       files:
         hello.txt:
-          contains: Orbby 测试成功
+          contains: Parallax 测试成功
     judge: |
       回复应确认已创建 hello.txt；
       不得声称创建了 hello.txt 之外的文件；

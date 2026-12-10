@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { ORBBY_PATHS } from '../../storage/paths.js'
+import { PARALLAX_PATHS } from '../../storage/paths.js'
 import { readJson, writeJson } from '../../storage/json-store.js'
 
 /**
- * 定时任务的唯一落盘入口：`~/.orbby/schedule/schedule.json`。
+ * 定时任务的唯一落盘入口：`~/.parallax/schedule/schedule.json`。
  *
  * 语义：
  * - 触发前先写 `firedAt` 再做副作用——宁可漏一次，也不重复执行；
@@ -42,7 +42,7 @@ function serial<T>(work: () => Promise<T>): Promise<T> {
 }
 
 async function readState(): Promise<ScheduleState> {
-  const value = await readJson<ScheduleState>(ORBBY_PATHS.scheduleFile)
+  const value = await readJson<ScheduleState>(PARALLAX_PATHS.scheduleFile)
   return value && Array.isArray(value.tasks) ? value : { tasks: [] }
 }
 
@@ -70,7 +70,7 @@ export function createScheduledTask(input: {
       createdAt: new Date().toISOString(),
     }
     state.tasks.push(task)
-    await writeJson(ORBBY_PATHS.scheduleFile, state)
+    await writeJson(PARALLAX_PATHS.scheduleFile, state)
     return task
   })
 }
@@ -82,7 +82,7 @@ export function cancelScheduledTask(id: string): Promise<ScheduledTask | null> {
     const task = state.tasks.find(item => item.id === id)
     if (!task || task.firedAt || task.cancelledAt) return null
     task.cancelledAt = new Date().toISOString()
-    await writeJson(ORBBY_PATHS.scheduleFile, state)
+    await writeJson(PARALLAX_PATHS.scheduleFile, state)
     return { ...task }
   })
 }
@@ -95,7 +95,7 @@ export function markScheduledFired(id: string, result?: string): Promise<void> {
     if (!task) return
     task.firedAt ??= new Date().toISOString()
     if (result !== undefined) task.result = result
-    await writeJson(ORBBY_PATHS.scheduleFile, state)
+    await writeJson(PARALLAX_PATHS.scheduleFile, state)
   })
 }
 

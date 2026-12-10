@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
 import type { MemoryItem, MemoryKind, MemoryStatus } from '../../../../shared/types.js'
-import { ORBBY_PATHS } from '../../../storage/paths.js'
+import { PARALLAX_PATHS } from '../../../storage/paths.js'
 
 /**
- * 记忆库：`~/.orbby/memory/memory.sqlite`（node:sqlite）。
+ * 记忆库：`~/.parallax/memory/memory.sqlite`（node:sqlite）。
  *
  * 动态 import + 失败降级：SQLite 不可用时记忆工具返回明确错误，
  * 但不影响对话主流程。
@@ -48,9 +48,9 @@ function mapRow(row: Record<string, unknown>): MemoryItem {
 
 async function openDatabase(): Promise<DatabaseSync | null> {
   try {
-    await mkdir(ORBBY_PATHS.memoryDir, { recursive: true })
+    await mkdir(PARALLAX_PATHS.memoryDir, { recursive: true })
     const { DatabaseSync: Database } = await import('node:sqlite')
-    const db = new Database(ORBBY_PATHS.memoryDbFile)
+    const db = new Database(PARALLAX_PATHS.memoryDbFile)
     db.exec(SCHEMA)
     // 分类已收敛为 preference/reference：activity 与更早的旧分类（constraint/fact/decision）
     // 按用户要求直接清除，不做迁移。幂等操作，每次打开库都执行，避免无效 kind 残留在界面与筛选里。

@@ -190,7 +190,7 @@ export function createMenuWindow(showOnReady = false): BrowserWindow {
   const window = new BrowserWindow({
     ...boundsToRectangle(bounds),
     show: false,
-    title: 'Orbby',
+    title: 'Parallax',
     frame: false,
     // 无边框自定义标题栏，拖边缩放仍交给 Windows 原生处理。
     thickFrame: true,

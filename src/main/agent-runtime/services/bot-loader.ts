@@ -8,14 +8,14 @@ import type { BotModule, BotToolDefinition } from '../bot/types.js'
 import { BOT_MODULES } from '../bots/index.js'
 import { BOT_AVATAR_FILES } from './bot-assets.js'
 import {
-  ORBBY_PATHS, userBotDefinitionFile, userBotDir, userBotToolsFile,
+  PARALLAX_PATHS, userBotDefinitionFile, userBotDir, userBotToolsFile,
 } from '../../storage/paths.js'
 
 /**
  * Bot 加载器（唯一实现）：内置模块 + 用户目录。
  *
  * 用户 Bot 的形态与协议见 AGENTS.md「Bot」一节：
- * `~/.orbby/bots/<id>/` 下放 `bot.json`（必填）、`tools.js`（可选）、
+ * `~/.parallax/bots/<id>/` 下放 `bot.json`（必填）、`tools.js`（可选）、
  * `rules.md` / 头像（avatar.svg / avatar.png / avatar.jpg，可选）。目录名即 id，不做任意路径拼接。
  *
  * 用户代码在主进程内执行，没有沙箱；加载只保证错误隔离，不是安全边界。
@@ -107,11 +107,11 @@ function builtinKeys(): Set<string> {
   return keys
 }
 
-/** 扫描 `~/.orbby/bots/<id>/bot.json`；单个 Bot 失败只记录错误，不影响其他 Bot。 */
+/** 扫描 `~/.parallax/bots/<id>/bot.json`；单个 Bot 失败只记录错误，不影响其他 Bot。 */
 async function scanUserBots(): Promise<BotCatalog> {
   let entries
   try {
-    entries = await readdir(ORBBY_PATHS.botsDir, { withFileTypes: true })
+    entries = await readdir(PARALLAX_PATHS.botsDir, { withFileTypes: true })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { modules: [], errors: [] }
     throw error

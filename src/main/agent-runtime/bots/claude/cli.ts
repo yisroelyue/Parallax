@@ -36,10 +36,10 @@ export function createClaudeClient(): CliClient {
         const waiting = transport.wait<string>(frame => {
           if (frame.parent_tool_use_id) return
           if (frame.type === 'control_request') {
-            // 与原非交互模式保持一致：不自动批准额外权限，也不生成 Orbby 工具卡片。
+            // 与原非交互模式保持一致：不自动批准额外权限，也不生成 Parallax 工具卡片。
             const response: CliFrame = frame.request?.subtype === 'can_use_tool'
-              ? { subtype: 'success', request_id: frame.request_id, response: { behavior: 'deny', message: 'Orbby 非交互直连不提供额外授权' } }
-              : { subtype: 'error', request_id: frame.request_id, error: 'Orbby 不支持此控制请求' }
+              ? { subtype: 'success', request_id: frame.request_id, response: { behavior: 'deny', message: 'Parallax 非交互直连不提供额外授权' } }
+              : { subtype: 'error', request_id: frame.request_id, error: 'Parallax 不支持此控制请求' }
             transport.send({ type: 'control_response', response })
           }
           if (typeof frame.session_id === 'string') connection.sessionId = frame.session_id

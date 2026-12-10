@@ -8,10 +8,10 @@ import {
 } from 'node:fs'
 import { dirname } from 'node:path'
 import type { LogCategoryConfig } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 
 /**
- * 运行日志：`~/.orbby/log/orbby.log`，格式 `[ISO] [LEVEL] message`，
+ * 运行日志：`~/.parallax/log/parallax.log`，格式 `[ISO] [LEVEL] message`，
  * 超过 2MB 轮转为 `.old`（与 Flutter `LogService` 一致）。
  *
  * 分类（system / llm）分别控制控制台与文件输出；设置保存后调用
@@ -41,11 +41,11 @@ function categoryConfig(category: string): LogCategoryConfig {
 
 function rotateIfNeeded(): void {
   try {
-    if (!existsSync(ORBBY_PATHS.logFile)) return
-    if (statSync(ORBBY_PATHS.logFile).size < MAX_SIZE) return
-    const backup = `${ORBBY_PATHS.logFile}.old`
+    if (!existsSync(PARALLAX_PATHS.logFile)) return
+    if (statSync(PARALLAX_PATHS.logFile).size < MAX_SIZE) return
+    const backup = `${PARALLAX_PATHS.logFile}.old`
     if (existsSync(backup)) rmSync(backup, { force: true })
-    renameSync(ORBBY_PATHS.logFile, backup)
+    renameSync(PARALLAX_PATHS.logFile, backup)
   } catch {
     // 轮转失败不影响继续写入
   }
@@ -53,7 +53,7 @@ function rotateIfNeeded(): void {
 
 function writeLine(line: string): void {
   try {
-    appendFileSync(ORBBY_PATHS.logFile, `${line}\n`, 'utf8')
+    appendFileSync(PARALLAX_PATHS.logFile, `${line}\n`, 'utf8')
   } catch {
     // 静默失败，不阻塞主流程
   }
@@ -63,7 +63,7 @@ export function initLogging(): void {
   if (initialized) return
   initialized = true
   try {
-    mkdirSync(dirname(ORBBY_PATHS.logFile), { recursive: true })
+    mkdirSync(dirname(PARALLAX_PATHS.logFile), { recursive: true })
     rotateIfNeeded()
     for (const line of pending) writeLine(line)
   } catch {

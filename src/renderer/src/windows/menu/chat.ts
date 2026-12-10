@@ -153,8 +153,8 @@ function upsertSessionSummary(summary: SessionSummary): void {
 
 async function refreshContacts(): Promise<void> {
   const [bots, sessions] = await Promise.all([
-    window.orbby.bots.list().catch(() => []),
-    window.orbby.session.list().catch(() => []),
+    window.parallax.bots.list().catch(() => []),
+    window.parallax.session.list().catch(() => []),
   ])
   state.bots = bots
   state.sessions = sessions
@@ -169,8 +169,8 @@ async function refreshConversation(key: string): Promise<void> {
   const version = ++view.loadVersion
   const revision = view.revision
   const [snapshot, logs] = await Promise.all([
-    window.orbby.session.current(key),
-    window.orbby.session.logs(key, 80).catch(() => []),
+    window.parallax.session.current(key),
+    window.parallax.session.logs(key, 80).catch(() => []),
   ])
   if (version !== view.loadVersion) return
   if (view.streaming) return
@@ -471,7 +471,7 @@ async function runTurn(
   const metas: ChatMessage['attachments'] = []
   const payloads: AgentAttachmentPayload[] = []
   if (attachments.length) {
-    const persisted = await window.orbby.attachments
+    const persisted = await window.parallax.attachments
       .persist(
         entityKeyValue,
         toPlain(attachments.map((item) => ({
@@ -615,7 +615,7 @@ async function addLocalMessage(text: string, view = activeConversation.value): P
 async function clearContext(): Promise<void> {
   cancel()
   const entityKeyValue = state.activeEntityKey
-  const sessionId = await window.orbby.session.clear(entityKeyValue)
+  const sessionId = await window.parallax.session.clear(entityKeyValue)
   const view = conversation(entityKeyValue)
   if (view.sessionId !== sessionId) resetConversation(view, sessionId)
   await refreshContacts()
@@ -653,7 +653,7 @@ async function retryLast(): Promise<void> {
   const text = source.text
   const ready: ReadyAttachment[] = []
   for (const meta of source.attachments) {
-    const content = await window.orbby.attachments.readContent('agent', meta.localPath)
+    const content = await window.parallax.attachments.readContent('agent', meta.localPath)
     if (!content) {
       await addLocalMessage(`附件「${meta.fileName}」文件已失效，请重新粘贴`)
       continue

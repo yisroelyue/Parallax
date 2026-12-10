@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 test('选区分析只请求一次模型，携带历史但不写入会话或触发回合事件', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'orbby-selection-'))
-  process.env.ORBBY_TEST_HOME = home
+  const home = await mkdtemp(join(tmpdir(), 'parallax-selection-'))
+  process.env.PARALLAX_TEST_HOME = home
   const { createAgentService } = await import('../src/main/agent-runtime/service')
   const store = await import('../src/main/storage/session-store')
   const requests: Array<Record<string, any>> = []

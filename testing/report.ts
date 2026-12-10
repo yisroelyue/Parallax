@@ -86,7 +86,7 @@ export async function writeReports(
 
   // ———— report.md ————
   const lines: string[] = []
-  lines.push(`# Orbby 自动化测试报告`)
+  lines.push(`# Parallax 自动化测试报告`)
   lines.push('')
   lines.push(`- 运行时间：${summary.startedAt}`)
   lines.push(`- 应用版本：${summary.appVersion}`)

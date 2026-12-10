@@ -12,7 +12,7 @@ export const SESSION_CONFIG = {
 
 /** 测试/开发可经环境变量缩短空闲时间，避免真等 1 小时。 */
 export function sessionIdleMs(): number {
-  const raw = Number(process.env.ORBBY_SESSION_IDLE_MS)
+  const raw = Number(process.env.PARALLAX_SESSION_IDLE_MS)
   return Number.isFinite(raw) && raw > 0 ? raw : SESSION_CONFIG.idleMs
 }
 

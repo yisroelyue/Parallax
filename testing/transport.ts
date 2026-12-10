@@ -1,9 +1,9 @@
 /**
- * 测试传输层：spawn Electron 子进程（--orbby-test-mode），双通道通信：
+ * 测试传输层：spawn Electron 子进程（--parallax-test-mode），双通道通信：
  * - 命令 + 应答：回环 TCP（127.0.0.1 随机端口；端口由桥经 stdout 前缀行
  *   广播后 harness 再连接）。Electron 主进程 Windows 下 stdin 不可用，
  *   故下行不能走 stdin；
- * - 事件：stdout 前缀行 `##ORBBY-TEST##`。
+ * - 事件：stdout 前缀行 `##PARALLAX-TEST##`。
  *
  * 职责：命令发送/应答关联、上行事件分发、ready 等待、退出与强杀清理。
  * 与业务用例逻辑解耦，runner 只面对 command()/onEvent()。
@@ -72,13 +72,13 @@ export class TestTransport {
     const electronPath = createRequire(import.meta.url)('electron') as string
     return new Promise((resolve, reject) => {
       let settled = false
-      const proc = spawn(electronPath, [options.appEntry, '--orbby-test-mode'], {
+      const proc = spawn(electronPath, [options.appEntry, '--parallax-test-mode'], {
         cwd: process.cwd(),
         env: {
           ...process.env,
-          ORBBY_TEST_MODE: '1',
-          ORBBY_TEST_HOME: options.dataHome,
-          ORBBY_TEST_USER_DATA: options.userDataDir,
+          PARALLAX_TEST_MODE: '1',
+          PARALLAX_TEST_HOME: options.dataHome,
+          PARALLAX_TEST_USER_DATA: options.userDataDir,
           ...(options.env ?? {}),
         },
         // stdin 在 Electron 主进程不可用，但仍保留三管道便于万一排查

@@ -25,14 +25,14 @@ html, body { margin: 0; background: var(--agent-chat-bg); color: var(--ink); fon
 </style><script type="importmap">${imports}</script></head><body><div id="app"></div>
 <script type="module">
 import { createApp, reactive, nextTick } from 'vue';
-const send = (type, value) => parent.postMessage({ channel: 'orbby-welcome', type, value }, '*');
+const send = (type, value) => parent.postMessage({ channel: 'parallax-welcome', type, value }, '*');
 const fail = error => send('error', String(error?.message || error));
 window.addEventListener('error', event => fail(event.error || event.message));
 window.addEventListener('unhandledrejection', event => fail(event.reason));
 const bot = reactive({});
 let mounted = false;
 window.addEventListener('message', async event => {
-  if (event.source !== parent || event.data?.channel !== 'orbby-welcome' || event.data.type !== 'init') return;
+  if (event.source !== parent || event.data?.channel !== 'parallax-welcome' || event.data.type !== 'init') return;
   const { tokens, theme, bot: card } = event.data.value;
   for (const [key, value] of Object.entries(tokens)) document.documentElement.style.setProperty(key, value);
   document.documentElement.dataset.theme = theme;

@@ -11,10 +11,10 @@ let file: string
 let vault: typeof import('../src/main/services/vault')
 
 before(async () => {
-  home = await mkdtemp(join(tmpdir(), 'orbby-vault-'))
-  process.env.ORBBY_TEST_HOME = home
+  home = await mkdtemp(join(tmpdir(), 'parallax-vault-'))
+  process.env.PARALLAX_TEST_HOME = home
   vault = await import('../src/main/services/vault')
-  file = (await import('../src/main/storage/paths')).ORBBY_PATHS.vaultFile
+  file = (await import('../src/main/storage/paths')).PARALLAX_PATHS.vaultFile
 })
 beforeEach(async () => {
   vault.lockVault()
@@ -69,7 +69,7 @@ test('旧版 CBC 条目将账号、密码、备注无损合并为正文，编辑
   const key = pbkdf2Sync('1234', salt, 120000, 32, 'sha256')
   const entry = { id: 'legacy', title: '旧条目', username: '旧账号', password: '旧密码\n含换行', notes: '旧备注', kind: 'server', createdAt: '2025-01-01T00:00:00Z' }
   const cipher = createCipheriv('aes-256-cbc', key, iv)
-  const data = Buffer.concat([iv, cipher.update(`ORBBYPW1${JSON.stringify({ entries: [entry] })}`), cipher.final()])
+  const data = Buffer.concat([iv, cipher.update(`PARALLAXPW1${JSON.stringify({ entries: [entry] })}`), cipher.final()])
   await writeFile(file, JSON.stringify({ version: 1, count: 1, kdf: { salt: salt.toString('hex'), iterations: 120000 }, data: data.toString('base64') }))
   assert.equal(await vault.unlockVault('1234'), true)
   const item = vault.listEntries()[0]

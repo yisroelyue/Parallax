@@ -3,7 +3,7 @@
  *
  * 约束（与 cli.ts 同）：本文件只依赖 node 内置模块，**不得 import 任何业务
  * 模块**。业务模块（judge → agent-runtime/llm/client → storage/paths）在
- * import 时求值数据根，必须在 ORBBY_TEST_HOME 就位后动态 import。
+ * import 时求值数据根，必须在 PARALLAX_TEST_HOME 就位后动态 import。
  */
 
 import { readFileSync } from 'node:fs'
@@ -19,18 +19,18 @@ export interface LlmCredential {
 }
 
 /**
- * 凭据来源：真实用户配置（~/.orbby/setting/orbby_settings.json）的当前
+ * 凭据来源：真实用户配置（~/.parallax/setting/parallax_settings.json）的当前
  * profile —— 与生产 withLlmConfig 同一来源、同一 activeProfile 语义，
  * 本地跑测试零配置。凭据经 settings.provision 写入隔离数据根后，
  * app 侧走的仍是生产的读设置链路。
  *
  * 这里刻意手写路径而不 import services/settings.ts：settings.ts 传递依赖
  * storage/paths.ts，其在 import 时求值数据根，提前加载会把 harness 进程的
- * ORBBY_PATHS 固化在 ORBBY_TEST_HOME 设置之前。也因此固定用 homedir()：
+ * PARALLAX_PATHS 固化在 PARALLAX_TEST_HOME 设置之前。也因此固定用 homedir()：
  * 凭据永远来自真实配置，数据根才走隔离目录。
  */
 export function readLlmCredential(): LlmCredential {
-  const settingsFile = join(homedir(), '.orbby', 'setting', 'orbby_settings.json')
+  const settingsFile = join(homedir(), '.parallax', 'setting', 'parallax_settings.json')
   try {
     const json = JSON.parse(readFileSync(settingsFile, 'utf8')) as {
       profiles?: Array<{
@@ -75,10 +75,10 @@ export interface RunContext {
  * 创建一次性隔离运行目录并锁定本进程数据根：
  * - `reportRoot`：报告根（默认 projectRoot/testing/report）
  * - `runDir`：本次运行目录（临时名 run-<ISO>）
- * - `dataHome`：app 数据根（经 ORBBY_TEST_HOME 注入）
- * - `userDataDir`：Electron userData（经 ORBBY_TEST_USER_DATA 注入）
+ * - `dataHome`：app 数据根（经 PARALLAX_TEST_HOME 注入）
+ * - `userDataDir`：Electron userData（经 PARALLAX_TEST_USER_DATA 注入）
  *
- * 副作用：设置 `process.env.ORBBY_TEST_HOME` —— 必须在动态 import 业务模块前。
+ * 副作用：设置 `process.env.PARALLAX_TEST_HOME` —— 必须在动态 import 业务模块前。
  */
 export async function createRunContext(options: {
   projectRoot: string
@@ -94,7 +94,7 @@ export async function createRunContext(options: {
   const userDataDir = join(runDir, 'userData')
   await mkdir(dataHome, { recursive: true })
   await mkdir(userDataDir, { recursive: true })
-  process.env.ORBBY_TEST_HOME = resolve(dataHome)
+  process.env.PARALLAX_TEST_HOME = resolve(dataHome)
   return { projectRoot: options.projectRoot, reportRoot, runDir, dataHome, userDataDir }
 }
 

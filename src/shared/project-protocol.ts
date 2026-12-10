@@ -23,7 +23,7 @@ export interface ProjectDraft {
   address: string
 }
 
-/** 项目规范／记忆快照：正文来自 `~/.orbby/projects/<id>/context.md`。 */
+/** 项目规范／记忆快照：正文来自 `~/.parallax/projects/<id>/context.md`。 */
 export interface ProjectContextSnapshot {
   projectId: string
   content: string

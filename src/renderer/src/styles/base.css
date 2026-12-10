@@ -23,6 +23,12 @@ body {
   user-select: text;
 }
 
+/* 页面标志统一由主题变量选择 SVG，启动层与 Vue 页面共用。 */
+.parallax-logo,
+.startup-logo {
+  content: var(--parallax-logo-image);
+}
+
 button,
 input,
 textarea {

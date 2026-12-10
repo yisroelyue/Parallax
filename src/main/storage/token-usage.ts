@@ -1,5 +1,5 @@
 import { readJson, writeJson } from './json-store'
-import { ORBBY_PATHS } from './paths'
+import { PARALLAX_PATHS } from './paths'
 import type {
   TokenUsageDayStat,
   TokenUsageModelStat,
@@ -40,7 +40,7 @@ function localDayKey(date: Date): string {
 let cachePromise: Promise<TokenUsageFile> | null = null
 
 function ensureCache(): Promise<TokenUsageFile> {
-  cachePromise ??= readJson<TokenUsageFile>(ORBBY_PATHS.tokenUsageFile).then(file =>
+  cachePromise ??= readJson<TokenUsageFile>(PARALLAX_PATHS.tokenUsageFile).then(file =>
     file && typeof file === 'object' && typeof file.days === 'object' && file.days !== null
       ? { days: file.days }
       : { days: {} },
@@ -63,7 +63,7 @@ export async function recordTokenUsage(model: string, usage: TokenUsageDelta): P
     entry.cacheReadTokens += usage.cacheReadTokens
     entry.cacheWriteTokens += usage.cacheWriteTokens
     entry.requests += 1
-    await writeJson(ORBBY_PATHS.tokenUsageFile, file)
+    await writeJson(PARALLAX_PATHS.tokenUsageFile, file)
   } catch {
     // 记账失败只丢当次统计
   }

@@ -3,12 +3,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isTodoType, TODO_TYPE_DEFAULT } from '../../shared/types'
 import type { TodoDraft, TodoItem } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 import { timeValue } from '../storage/time'
 
 /**
- * 待办事项：`~/.orbby/todo/todos.json`（JSON 数组，2 空格缩进），
- * 兼容旧版 `~/.orbby/orbby_todos.json`（首次读取时迁移）。
+ * 待办事项：`~/.parallax/todo/todos.json`（JSON 数组，2 空格缩进），
+ * 兼容旧版 `~/.parallax/parallax_todos.json`（首次读取时迁移）。
  *
  * 旧结构只有一段文本（存在 `title` 字段）：读取时迁到 `content`，标题留空；
  * 新增 `type`（类型）字段，未知值回退默认类型。
@@ -72,15 +72,15 @@ async function readTodoFile(file: string): Promise<TodoItem[]> {
 }
 
 async function writeTodos(todos: TodoItem[]): Promise<void> {
-  await mkdir(dirname(ORBBY_PATHS.todoFile), { recursive: true })
-  await writeFile(ORBBY_PATHS.todoFile, JSON.stringify(todos, null, 2), 'utf8')
+  await mkdir(dirname(PARALLAX_PATHS.todoFile), { recursive: true })
+  await writeFile(PARALLAX_PATHS.todoFile, JSON.stringify(todos, null, 2), 'utf8')
 }
 
 /** 内部读取：处理 legacy 迁移，返回按 createdAt 倒序的列表。 */
 async function loadTodosUnlocked(): Promise<TodoItem[]> {
   let exists = true
   try {
-    await readFile(ORBBY_PATHS.todoFile, 'utf8')
+    await readFile(PARALLAX_PATHS.todoFile, 'utf8')
   } catch {
     exists = false
   }
@@ -88,17 +88,17 @@ async function loadTodosUnlocked(): Promise<TodoItem[]> {
   if (!exists) {
     let legacyExists = true
     try {
-      await readFile(ORBBY_PATHS.legacyTodoFile, 'utf8')
+      await readFile(PARALLAX_PATHS.legacyTodoFile, 'utf8')
     } catch {
       legacyExists = false
     }
     if (!legacyExists) return []
-    const legacy = await readTodoFile(ORBBY_PATHS.legacyTodoFile)
+    const legacy = await readTodoFile(PARALLAX_PATHS.legacyTodoFile)
     // 与 Flutter 一致：迁移后立即写入新文件（哪怕是空数组）
     await writeTodos(legacy)
   }
 
-  const todos = await readTodoFile(ORBBY_PATHS.todoFile)
+  const todos = await readTodoFile(PARALLAX_PATHS.todoFile)
   // Flutter 写本地时间、Electron 写 UTC，统一按时间值排序
   todos.sort((a, b) => timeValue(b.createdAt) - timeValue(a.createdAt))
   return todos

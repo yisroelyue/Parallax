@@ -16,7 +16,7 @@ import { sessionAttachmentsDir, sessionDir } from '../storage/paths'
 import { logDebug, logWarn } from './logs'
 
 /**
- * 聊天附件主进程服务：剪贴板读取（对齐 Flutter `orbby_clipboard_image`
+ * 聊天附件主进程服务：剪贴板读取（对齐 Flutter `parallax_clipboard_image`
  * 原生通道的 CF_HDROP / DIB 两路）、发送前落盘、历史附件缩略图、/file 选择器。
  *
  * Base64 全程只在 IPC 中传递，不写会话 JSON（与 Flutter 一致）。
@@ -25,10 +25,10 @@ import { logDebug, logWarn } from './logs'
 /** 从 Windows 剪贴板读附件：文件优先（CF_HDROP），其次位图（截图）。 */
 export async function readClipboardAttachment(): Promise<ClipboardAttachmentResult> {
   // 格式探测放到日志里，便于排查「粘贴无反应」；不依赖具体格式名做分支
-  logDebug(`[Orbby] 剪贴板格式：${clipboard.availableFormats().join(' | ')}`)
+  logDebug(`[Parallax] 剪贴板格式：${clipboard.availableFormats().join(' | ')}`)
   const path = readClipboardFilePath()
   if (path) {
-    logDebug(`[Orbby] 剪贴板文件：${path}`)
+    logDebug(`[Parallax] 剪贴板文件：${path}`)
     const fileName = basename(path)
     const mimeType = mimeFromPath(path)
     if (!mimeType) return { kind: 'unsupported', fileName }
@@ -48,7 +48,7 @@ export async function readClipboardAttachment(): Promise<ClipboardAttachmentResu
         sizeBytes: data.length,
       }
     } catch (error) {
-      logWarn(`[Orbby] 读取剪贴板文件失败：${String(error)}`)
+      logWarn(`[Parallax] 读取剪贴板文件失败：${String(error)}`)
       return null
     }
   }
@@ -93,7 +93,7 @@ function readClipboardFilePath(): string {
       if (!buffer.length) continue
       const raw =
         format === 'FileNameW' ? buffer.toString('utf16le') : buffer.toString('latin1')
-      logDebug(`[Orbby] ${format} 原始内容：${JSON.stringify(raw.slice(0, 160))}`)
+      logDebug(`[Parallax] ${format} 原始内容：${JSON.stringify(raw.slice(0, 160))}`)
       const parts = raw
         .split('\0')
         .map((item) => item.trim())
@@ -104,7 +104,7 @@ function readClipboardFilePath(): string {
       const embedded = /[A-Za-z]:\\[^\u0000]*/.exec(raw)
       if (embedded) return embedded[0].trim()
     } catch (error) {
-      logDebug(`[Orbby] 读取剪贴板格式 ${format} 失败：${String(error)}`)
+      logDebug(`[Parallax] 读取剪贴板格式 ${format} 失败：${String(error)}`)
     }
   }
   try {
@@ -146,7 +146,7 @@ export async function persistAttachments(
   try {
     await mkdir(dir, { recursive: true })
   } catch (error) {
-    logWarn(`[Orbby] 创建附件目录失败：${String(error)}`)
+    logWarn(`[Parallax] 创建附件目录失败：${String(error)}`)
     return items.map((item) => ({ id: item.id, localPath: '' }))
   }
   const result: PersistedAttachment[] = []
@@ -177,7 +177,7 @@ export async function persistAttachments(
       result.push({ id: item.id, localPath: relative(root, target) })
     } catch (error) {
       await rm(temp, { force: true }).catch(() => undefined)
-      logWarn(`[Orbby] 附件落盘失败：${String(error)}`)
+      logWarn(`[Parallax] 附件落盘失败：${String(error)}`)
       result.push({ id: item.id, localPath: '' })
     }
   }
@@ -272,7 +272,7 @@ export async function readAttachmentContent(
     const data = await readFile(resolved)
     return { dataBase64: data.toString('base64'), sizeBytes: data.length }
   } catch (error) {
-    logWarn(`[Orbby] 读取附件失败：${String(error)}`)
+    logWarn(`[Parallax] 读取附件失败：${String(error)}`)
     return null
   }
 }

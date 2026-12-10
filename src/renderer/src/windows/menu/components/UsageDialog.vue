@@ -4,7 +4,7 @@ import * as echarts from 'echarts'
 import type {ECharts, EChartsOption} from 'echarts'
 import type {TokenUsageModelStat, TokenUsageSnapshot} from '@shared/types'
 
-/** 用量弹窗：侧栏底部「用量」按钮打开，展示 token 统计图表（数据源 window.orbby.usage.stats） */
+/** 用量弹窗：侧栏底部「用量」按钮打开，展示 token 统计图表（数据源 window.parallax.usage.stats） */
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -139,7 +139,7 @@ function renderCharts(): void {
 onMounted(async () => {
   window.addEventListener('resize', resizeCharts)
   try {
-    snapshot.value = await window.orbby.usage.stats()
+    snapshot.value = await window.parallax.usage.stats()
   } catch {
     snapshot.value = null
   }

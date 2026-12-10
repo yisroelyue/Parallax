@@ -10,7 +10,7 @@ import { createCliFixture } from './cli-fixture'
 
 for (const [botId, createClient] of [['codex', createCodexClient], ['claude', createClaudeClient]] as const) {
   test(`${botId} 常驻：同进程多轮、目录隔离、中文流式、取消、恢复、配置变化与退出`, { timeout: 20000 }, async () => {
-    const dir = await mkdtemp(join(tmpdir(), `orbby-${botId}-中文 空格-`))
+    const dir = await mkdtemp(join(tmpdir(), `parallax-${botId}-中文 空格-`))
     const { capture, journal, launcher } = await createCliFixture(dir, botId)
     const cwd = join(dir, '项目一')
     const otherCwd = join(dir, '项目二')

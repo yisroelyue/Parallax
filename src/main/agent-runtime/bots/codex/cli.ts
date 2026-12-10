@@ -39,7 +39,7 @@ export function createCodexClient(): CliClient {
       try {
         return await cliTurn(transport, request, cliTimeout(request), async () => {
           if (!connection.initialized) {
-            await transport.rpc('initialize', { clientInfo: { name: 'orbby-agent', version: '0.2.0' }, capabilities: {} })
+            await transport.rpc('initialize', { clientInfo: { name: 'parallax', version: '0.2.0' }, capabilities: {} })
             transport.send({ method: 'initialized', params: {} })
             connection.initialized = true
           }
@@ -58,7 +58,7 @@ export function createCodexClient(): CliClient {
             if (frame.id === undefined || !frame.method) return
             if (frame.method === 'item/commandExecution/requestApproval' || frame.method === 'item/fileChange/requestApproval') {
               transport.send({ id: frame.id, result: { decision: 'decline' } })
-            } else transport.send({ id: frame.id, error: { code: -32601, message: 'Orbby 直连不支持此交互请求' } })
+            } else transport.send({ id: frame.id, error: { code: -32601, message: 'Parallax 直连不支持此交互请求' } })
           })
           const waiting = transport.wait<string>(frame => {
             // turn/start 的响应与通知可能同块到达；先取得新 turnId，避免接收上一轮晚到事件。

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 项目规范／记忆编辑：正文落在 `~/.orbby/projects/<projectId>/context.md`。
+ * 项目规范／记忆编辑：正文落在 `~/.parallax/projects/<projectId>/context.md`。
  *
  * 多个 Bot 选择同一项目时编辑的是同一份文件；内容随项目资料一起注入 Bot 上下文，
  * 修改从该 Bot 的下一次执行生效。
@@ -30,7 +30,7 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const next = await window.orbby.projects.context(props.project.id)
+    const next = await window.parallax.projects.context(props.project.id)
     snapshot.value = next
     draft.value = next.content
   } catch (value) {
@@ -46,7 +46,7 @@ async function save(): Promise<void> {
   error.value = ''
   notice.value = ''
   try {
-    const next = await window.orbby.projects.saveContext(props.project.id, draft.value)
+    const next = await window.parallax.projects.saveContext(props.project.id, draft.value)
     snapshot.value = next
     draft.value = next.content
     notice.value = '已保存，下次执行生效'

@@ -9,41 +9,41 @@ import { TODO_TYPE_DEFAULT } from '@shared/types'
 const state = reactive<{ items: TodoItem[] }>({ items: [] })
 
 async function load(): Promise<void> {
-  state.items = await window.orbby.todos.list().catch(() => [])
+  state.items = await window.parallax.todos.list().catch(() => [])
 }
 
 /** 添加待办；后端 add 无 important 参数，需要时先建再翻转，最后统一重拉。 */
 async function add(draft: TodoDraft, important = false): Promise<void> {
-  const item = await window.orbby.todos.add(draft)
-  if (important) await window.orbby.todos.toggleImportant(item.id)
+  const item = await window.parallax.todos.add(draft)
+  if (important) await window.parallax.todos.toggleImportant(item.id)
   await load()
 }
 
 /** 编辑保存：标题 / 正文 / 类型一次提交。 */
 async function update(id: string, patch: TodoDraft): Promise<void> {
-  await window.orbby.todos.update(id, patch)
+  await window.parallax.todos.update(id, patch)
   await load()
 }
 
 async function toggle(id: string): Promise<void> {
-  await window.orbby.todos.toggle(id)
+  await window.parallax.todos.toggle(id)
   await load()
 }
 
 async function toggleImportant(id: string): Promise<void> {
-  await window.orbby.todos.toggleImportant(id)
+  await window.parallax.todos.toggleImportant(id)
   await load()
 }
 
 async function remove(id: string): Promise<void> {
-  await window.orbby.todos.remove(id)
+  await window.parallax.todos.remove(id)
   await load()
 }
 
 /** 清除已完成：无批量 IPC，逐条删除后统一重拉。 */
 async function clearCompleted(): Promise<void> {
   const targets = state.items.filter((item) => item.completed)
-  for (const item of targets) await window.orbby.todos.remove(item.id)
+  for (const item of targets) await window.parallax.todos.remove(item.id)
   await load()
 }
 

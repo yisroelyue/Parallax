@@ -25,7 +25,7 @@ export interface AppFileAssociation {
 }
 
 export interface AppModule {
-  /** 应用 id：IPC 通道前缀、数据目录名（~/.orbby/<id>/） */
+  /** 应用 id：IPC 通道前缀、数据目录名（~/.parallax/<id>/） */
   id: string
   /** menu 左侧应用栏中显示的名称 */
   name: string
@@ -47,5 +47,5 @@ export interface AppModule {
 export function ipcNamespaceArguments(appIds: string[]): string[] {
   const namespaces = new Set(Object.values(IPC).map((channel) => channel.split(':', 1)[0]))
   for (const id of appIds) namespaces.add(id)
-  return [`--orbby-namespaces=${[...namespaces].join(',')}`]
+  return [`--parallax-namespaces=${[...namespaces].join(',')}`]
 }

@@ -2,7 +2,7 @@
  * Bot 定义、用户 Bot 加载、会话执行与工具权限的确定性检查；数据根使用独立临时目录。
  *
  * 后端已改为「每个实体一条会话」：Bot 的历史、请求报文与日志都落在
- * `~/.orbby/sessions/bot-<id>/<sessionId>/`，不再有 BotRun 收件箱、续聊轮次或归档概念。
+ * `~/.parallax/sessions/bot-<id>/<sessionId>/`，不再有 BotRun 收件箱、续聊轮次或归档概念。
  */
 import assert from 'node:assert/strict'
 import { createCliFixture } from './cli-fixture'
@@ -32,9 +32,9 @@ let store: typeof import('../src/main/storage/session-store')
 let paths: typeof import('../src/main/storage/paths')
 
 before(async () => {
-  // 所有数据模块必须在 ORBBY_TEST_HOME 生效后再加载，否则 paths 会在真实用户目录上初始化
-  home = await mkdtemp(join(tmpdir(), 'orbby-bot-test-'))
-  process.env.ORBBY_TEST_HOME = home
+  // 所有数据模块必须在 PARALLAX_TEST_HOME 生效后再加载，否则 paths 会在真实用户目录上初始化
+  home = await mkdtemp(join(tmpdir(), 'parallax-bot-test-'))
+  process.env.PARALLAX_TEST_HOME = home
   welcome = await import('../src/main/services/bot-welcome')
   service = await import('../src/main/agent-runtime/services/bot-service')
   rules = await import('../src/main/agent-runtime/services/bot-rules-store')
@@ -512,7 +512,7 @@ test('删除用户 Bot 同时清掉定义目录与会话目录，忙时拒绝', 
 test('Bot 上下文：空会话只读，执行中与请求一致，结束后重建历史，清空后隔离', async () => {
   const id = 'context-bot'
   await writeUserBot(id, { name: 'ContextBot', tools: ['ping'], maxSteps: 3 }, {
-    rules: '专属规范，临时目录：{{ORBBY_TEMP_DIR}}',
+    rules: '专属规范，临时目录：{{PARALLAX_TEMP_DIR}}',
     tools: `export const tools = [{ name: 'ping', description: '上下文测试工具', parameters: { type: 'object', properties: {} }, execute() { return '工具回执' } }]`,
   })
   await writeUserBot('other-context', { name: 'OtherContext' }, { rules: '另一个 Bot 的规范' })
@@ -541,7 +541,7 @@ test('Bot 上下文：空会话只读，执行中与请求一致，结束后重�
     assert.deepEqual(JSON.parse(JSON.stringify(requestMessages)), llm.requests[1].messages)
     assert.ok(running.messages.some(message => message.role === 'tool'))
     assert.match(String(running.messages[0].content), /专属规范/)
-    assert.ok(!String(running.messages[0].content).includes('{{ORBBY_TEMP_DIR}}'))
+    assert.ok(!String(running.messages[0].content).includes('{{PARALLAX_TEMP_DIR}}'))
     const other = await manager.previewContext('other-context')
     assert.equal(other.messages.length, 1)
     assert.deepEqual(other.tools, [])
@@ -1193,7 +1193,7 @@ test('CLI 直连：两种代理无模型调用、默认桌面、项目隔离、�
       const saved = (await store.loadSessionMessages(entityOf(botId))).filter(item => item.role === 'assistant')
       assert.equal(saved.length, 1)
       assert.equal(saved[0].content, '完整答复\n\n**中文结果**')
-      assert.equal(saved[0].toolEvents, undefined, 'CLI 直连不生成 Orbby 工具步骤')
+      assert.equal(saved[0].toolEvents, undefined, 'CLI 直连不生成 Parallax 工具步骤')
       assert.ok(events.every(item => !item.type.startsWith('tool.')), 'CLI 直连不发送工具事件')
       const module = await service.findBotModule(botId)
       assert.deepEqual(module?.definition.tools, [])

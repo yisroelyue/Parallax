@@ -16,8 +16,8 @@ let serviceModule: typeof import('../src/main/agent-runtime/service')
 let store: typeof import('../src/main/storage/session-store')
 
 before(async () => {
-  home = await mkdtemp(join(tmpdir(), 'orbby-wake-test-'))
-  process.env.ORBBY_TEST_HOME = home
+  home = await mkdtemp(join(tmpdir(), 'parallax-wake-test-'))
+  process.env.PARALLAX_TEST_HOME = home
   serviceModule = await import('../src/main/agent-runtime/service')
   store = await import('../src/main/storage/session-store')
   for (const id of ['wake-one', 'wake-two']) {

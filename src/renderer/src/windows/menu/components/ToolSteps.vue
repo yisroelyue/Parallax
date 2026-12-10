@@ -83,7 +83,7 @@ function grepEntries(event: ToolEvent): Array<{ path: string; line?: number; tex
 }
 
 function openGrepFile(path: string): void {
-  void window.orbby.attachments.openFile(props.entityKey, path)
+  void window.parallax.attachments.openFile(props.entityKey, path)
 }
 
 function grepTotal(event: ToolEvent): number {

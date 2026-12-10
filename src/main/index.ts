@@ -14,7 +14,7 @@ import {
 } from './windows/manager'
 import { APP_REGISTRY } from './apps/registry'
 import type { AppModule, AppLaunchOptions } from './apps/types'
-import { ORBBY_HOME } from './storage/paths'
+import { PARALLAX_HOME } from './storage/paths'
 import { isTestMode, testingUserDataDir } from './testing/mode'
 import { createTestingBridge } from './testing/bridge'
 
@@ -26,7 +26,7 @@ app.on('session-created', (session) => {
 // 测试模式旁路：userData 隔离连带绕过单实例锁（锁基于 userData），
 // 测试实例可与真实运行实例共存；非测试模式零行为变化。
 if (isTestMode()) {
-  app.setPath('userData', testingUserDataDir(ORBBY_HOME))
+  app.setPath('userData', testingUserDataDir(PARALLAX_HOME))
 }
 
 /** 遍历注册表匹配启动意图（文件关联启动），命中返回应用与启动参数。 */
@@ -42,7 +42,7 @@ function matchAppLaunch(
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 // 开发版使用独立应用标识，避免 Windows 把开发窗口关联到已安装版的旧任务栏快捷方式。
-app.setAppUserModelId(app.isPackaged ? 'com.orbby.agent' : 'com.orbby.agent.dev')
+app.setAppUserModelId(app.isPackaged ? 'com.parallax.agent' : 'com.parallax.agent.dev')
 
 // Windows：避免 Chromium 把隐藏/被遮挡的窗口判定为不可见而停止出帧，
 // 否则再次 show() 时会先闪一帧空白。必须在 app ready 之前设置。

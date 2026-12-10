@@ -16,7 +16,7 @@ body { background: var(--agent-ground); font-family: var(--font-ui); }
 .startup-bars i:nth-child(4) { animation-delay: 300ms !important; }
 .startup-screen[data-animation='tiles'] .startup-logo { display: none; }
 .startup-screen[data-animation='tiles'] .startup-tiles { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); gap: 2px; transform: rotate(-8deg); }
-.startup-tiles i { width: 22px; height: 22px; background-image: url('../../../../assets/logo.png'); background-size: 300% 300%; background-repeat: no-repeat; opacity: .18; transform: translateY(8px) scale(.84); }
+.startup-tiles i { width: 22px; height: 22px; background-image: var(--parallax-logo-image); background-size: 300% 300%; background-repeat: no-repeat; opacity: .18; transform: translateY(8px) scale(.84); }
 .startup-tiles i:nth-child(1) { background-position: 0 0; }.startup-tiles i:nth-child(2) { background-position: 50% 0; }.startup-tiles i:nth-child(3) { background-position: 100% 0; }
 .startup-tiles i:nth-child(4) { background-position: 0 50%; }.startup-tiles i:nth-child(5) { background-position: 50% 50%; }.startup-tiles i:nth-child(6) { background-position: 100% 50%; }
 .startup-tiles i:nth-child(7) { background-position: 0 100%; }.startup-tiles i:nth-child(8) { background-position: 50% 100%; }.startup-tiles i:nth-child(9) { background-position: 100% 100%; }

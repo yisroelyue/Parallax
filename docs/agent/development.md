@@ -8,7 +8,7 @@
 
 - 应用统一关闭拼写检查：`main/index.ts` 在 `session-created` 时调用 `session.setSpellCheckerEnabled(false)`，覆盖主窗口、子应用与新建分区会话；新增窗口无需逐个输入框配置。
 
-**加 IPC 通道**：`shared/channels.ts` 加常量 → `main/ipc/index.ts` 注册 `ipcMain.handle`（推送用 `webContents.send`）→ `preload/index.ts` 的 `api` 加方法（同步更新 `shared/types.ts` 的 `OrbbyApi`）→ 渲染层 `window.orbby.xxx` 调用。
+**加 IPC 通道**：`shared/channels.ts` 加常量 → `main/ipc/index.ts` 注册 `ipcMain.handle`（推送用 `webContents.send`）→ `preload/index.ts` 的 `api` 加方法（同步更新 `shared/types.ts` 的 `ParallaxApi`）→ 渲染层 `window.parallax.xxx` 调用。
 
 **加窗口**：`electron.vite.config.ts` 的 renderer `rollupOptions.input` 加入口 → `src/renderer/*.html` → `src/renderer/src/entries/*.ts` + `windows/*.vue` → `main/windows/manager.ts` 加创建逻辑。
 
@@ -41,7 +41,7 @@ npm run test:trace          # 请求报文确定性检查（脱敏/内联省略/
 - Windows 构建坑：DSH 沙箱的「工作区内修改」会把项目目录标成 Low integrity，`node_modules` 里的 `esbuild.exe` 之后在沙箱外运行时删不掉 `%TEMP%\esbuild-*`，报 `[vite:esbuild-transpile] remove ... Access is denied`。修复：`icacls "<项目根>" /setintegritylevel (OI)(CI)Medium /T`，再清理残留的 `%TEMP%\esbuild-*`；之后避免在沙箱里重装依赖，否则 node_modules 会被重新标低。
 
 - dev 期测不了文件关联（无 exe、无安装器写注册表）：用 `npm run dev -- C:\xxx.md` 模拟启动意图（`--` 后参数转发给 electron），关联行为留到安装包验证。
-- **重启即新会话**：主进程只在内存里记当前会话 id，应用重启后不恢复旧目录；重启后第一次 `session.current` 只是空快照，第一次发消息才 `ensureSession` 建会话目录。需要旧内容请直接读 `~/.orbby/sessions/` 下的文件。
+- **重启即新会话**：主进程只在内存里记当前会话 id，应用重启后不恢复旧目录；重启后第一次 `session.current` 只是空快照，第一次发消息才 `ensureSession` 建会话目录。需要旧内容请直接读 `~/.parallax/sessions/` 下的文件。
 - **流式中禁止切换实体**：`chat.switchEntity` 在有流式回复时直接拒绝并提示先等待或点停止；切换先加载目标实体快照，成功后一次切换视图，再丢弃离开实体的本地草稿、提问卡与排队文本，详见 [主界面布局与交互](./ui.md)。
 - **Bot 忙时消息排队**：同一 Bot 的直聊与主 Agent 委托都进内存队列，上一个回合结束才落盘并执行；全局排队上限 50，应用重启后排队消息丢失（已落盘的用户消息保留）。
 

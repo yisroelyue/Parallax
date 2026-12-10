@@ -5,7 +5,7 @@ import {
 
 /**
  * Bot 汇总入口：内置定义（`agent-runtime/bots/<id>/`）+ 用户目录
- * （`~/.orbby/bots/<id>/`），详细扫描与校验见 `bot-loader.ts`。
+ * （`~/.parallax/bots/<id>/`），详细扫描与校验见 `bot-loader.ts`。
  *
  * 渲染层与主 Agent 只接触可序列化的 `BotDefinition`；
  * 带工具的 `BotModule` 只在主进程内使用。

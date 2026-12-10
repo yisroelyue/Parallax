@@ -4,7 +4,7 @@ import type { ToolContext } from '../tools/types.js'
 /**
  * Bot 代码契约（只在主进程内使用，不进 shared、不经 IPC）。
  *
- * 内置 Bot 与用户 Bot（`~/.orbby/bots/<id>/tools.js`）最终都归一化成 `BotModule`：
+ * 内置 Bot 与用户 Bot（`~/.parallax/bots/<id>/tools.js`）最终都归一化成 `BotModule`：
  * 定义决定身份与白名单，`tools` 是该 Bot 专属的能力实现；
  * 内置 Bot 可用 `formatResult` 在落盘前整理模型的最终回复。
  * 用户工具在主进程内执行，拥有完整 Node 权限（无沙箱，见 AGENTS.md）。
@@ -12,7 +12,7 @@ import type { ToolContext } from '../tools/types.js'
 export interface BotToolContext extends ToolContext {
   /** 上报可读执行过程，由宿主保存并实时推送，不进入模型上下文。 */
   reportProgress?: (text: string) => Promise<void>
-  /** 当前 Bot 身份与跨任务持久化目录（`~/.orbby/bot-data/<id>/`，已创建） */
+  /** 当前 Bot 身份与跨任务持久化目录（`~/.parallax/bot-data/<id>/`，已创建） */
   bot: { id: string; dataDir: string }
   /** 调用该 Bot 白名单内的共享工具；不能借此越权调用其他工具 */
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>

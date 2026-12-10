@@ -28,7 +28,7 @@ import type {
   MemoryKind,
   MenuLayout,
   UiSettings,
-  OrbbyApi,
+  ParallaxApi,
   VaultEntry,
   RuntimeStatus,
   RendererLogEntry,
@@ -117,7 +117,7 @@ function findCloneBlocker(value: unknown, path: string, seen: Set<unknown>): str
  * 主进程经 webPreferences.additionalArguments 注入的命名空间白名单，
  * 通用 invoke 只放行 `^<ns>:` 的通道。显式方法不走这道检查，行为不变。
  */
-const NAMESPACE_FLAG = '--orbby-namespaces='
+const NAMESPACE_FLAG = '--parallax-namespaces='
 const allowedNamespaces = (process.argv.find((arg) => arg.startsWith(NAMESPACE_FLAG)) ?? '')
   .slice(NAMESPACE_FLAG.length)
   .split(',')
@@ -135,7 +135,7 @@ function subscribe<T>(channel: string, listener: (value: T) => void): () => void
   }
 }
 
-const api: OrbbyApi = {
+const api: ParallaxApi = {
   getVersion: () => invoke(IPC.appGetVersion),
   writeRendererLog: (entry: RendererLogEntry) => invoke(IPC.rendererLogWrite, entry),
   getSettings: () => invoke(IPC.settingsGet),
@@ -328,4 +328,4 @@ const api: OrbbyApi = {
   },
 }
 
-contextBridge.exposeInMainWorld('orbby', api)
+contextBridge.exposeInMainWorld('parallax', api)

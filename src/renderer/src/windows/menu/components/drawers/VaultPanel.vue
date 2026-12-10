@@ -43,11 +43,11 @@ async function perform(action: () => Promise<void>): Promise<void> {
 }
 
 async function refresh(): Promise<void> {
-  const current = await window.orbby.vault.status()
+  const current = await window.parallax.vault.status()
   if (disposed) return
   status.value = current
   if (current.unlocked) {
-    const values = await window.orbby.vault.list()
+    const values = await window.parallax.vault.list()
     if (!disposed) items.value = values
   } else items.value = []
 }
@@ -65,8 +65,8 @@ async function load(): Promise<void> {
 async function unlock(): Promise<void> {
   if (!validPin.value || (settingUp.value && pin.value !== confirmation.value)) return
   await perform(async () => {
-    if (settingUp.value) await window.orbby.vault.setup(pin.value)
-    else if (!await window.orbby.vault.unlock(pin.value)) {
+    if (settingUp.value) await window.parallax.vault.setup(pin.value)
+    else if (!await window.parallax.vault.unlock(pin.value)) {
       pin.value = ''
       throw new Error('主密码不正确，或密码库已损坏')
     }
@@ -92,7 +92,7 @@ async function lock(): Promise<void> {
   deleting.value = copied.value = null
   clearEditor()
   await perform(async () => {
-    const current = await window.orbby.vault.lock()
+    const current = await window.parallax.vault.lock()
     if (!disposed) status.value = current
     live.value = '密码本已锁定'
   })
@@ -115,8 +115,8 @@ async function save(): Promise<void> {
   if (!title.value.trim() || !content.value.trim()) return
   await perform(async () => {
     const draft = { title: title.value.trim(), content: content.value }
-    if (original.value) await window.orbby.vault.update(toPlain({ ...original.value, ...draft }))
-    else await window.orbby.vault.add(toPlain(draft))
+    if (original.value) await window.parallax.vault.update(toPlain({ ...original.value, ...draft }))
+    else await window.parallax.vault.add(toPlain(draft))
     if (disposed) return
     clearEditor()
     await refresh()
@@ -126,7 +126,7 @@ async function save(): Promise<void> {
 
 async function copy(item: VaultEntry): Promise<void> {
   await perform(async () => {
-    await window.orbby.vault.copy(item.id)
+    await window.parallax.vault.copy(item.id)
     if (disposed) return
     copied.value = item.id
     live.value = `已复制「${item.title}」的内容`
@@ -137,7 +137,7 @@ async function copy(item: VaultEntry): Promise<void> {
 
 async function remove(item: VaultEntry): Promise<void> {
   await perform(async () => {
-    await window.orbby.vault.remove(item.id)
+    await window.parallax.vault.remove(item.id)
     if (disposed) return
     deleting.value = null
     await refresh()
@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
   items.value = []
   pin.value = confirmation.value = ''
   clearEditor()
-  void window.orbby.vault.lock().catch(() => showToast('密码本锁定失败，请重新打开后锁定', 'error'))
+  void window.parallax.vault.lock().catch(() => showToast('密码本锁定失败，请重新打开后锁定', 'error'))
 })
 </script>
 

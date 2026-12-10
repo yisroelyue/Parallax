@@ -5,7 +5,7 @@
  * 传输形态（Electron 主进程 stdin 在 Windows 下不可用，故双通道）：
  * - 命令下行 + 应答上行：回环 TCP（127.0.0.1 随机端口，端口经 stdout 广播），
  *   每行一个 JSON；
- * - 事件上行：stdout 每行 `##ORBBY-TEST##` 前缀 + 事件对象（前缀免疫
+ * - 事件上行：stdout 每行 `##PARALLAX-TEST##` 前缀 + 事件对象（前缀免疫
  *   Chromium 等库的 stdout 噪音，也便于人工直接观察）。
  *
  * 业务命令不在此枚举：`agent.send` 透传 AgentClientMessage（复用
@@ -18,7 +18,7 @@ import type { AgentClientMessage, AgentServerMessage } from './agent-protocol'
 export const TESTING_PROTOCOL_VERSION = 1
 
 /** stdout 上行行的前缀，harness 只认带前缀的行 */
-export const TESTING_LINE_PREFIX = '##ORBBY-TEST##'
+export const TESTING_LINE_PREFIX = '##PARALLAX-TEST##'
 
 /** settings.provision 注入的 LLM 凭据（harness 从环境变量取得，不进用例文件） */
 export interface TestLlmProvision {

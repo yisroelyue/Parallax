@@ -200,7 +200,7 @@ function handleClick(event: MouseEvent): void {
   if (link) {
     event.preventDefault()
     const href = link.getAttribute('href') ?? ''
-    if (/^https?:\/\//i.test(href)) window.orbby?.openExternal(href)
+    if (/^https?:\/\//i.test(href)) window.parallax?.openExternal(href)
     return
   }
   const copy = target.closest<HTMLButtonElement>('.md-copy')

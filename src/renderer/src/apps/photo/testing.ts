@@ -1,7 +1,7 @@
 /*
  * photo 渲染层测试钩子（旁路）：App.vue 挂载时把**真实组件函数**注册进来，
- * 入口在测试模式（URL 带 orbby-test=1，由主进程测试模式注入）把它挂到
- * window.__orbbyPhotoTest，主进程测试桥经 webContents.executeJavaScript
+ * 入口在测试模式（URL 带 parallax-test=1，由主进程测试模式注入）把它挂到
+ * window.__parallaxPhotoTest，主进程测试桥经 webContents.executeJavaScript
  * 驱动（main/testing/bridge.ts 的 photo.call）。
  *
  * 生产模式（无标记）不挂载、不注册到 window，页面行为零变化；
@@ -68,7 +68,7 @@ export interface PhotoTestApi {
 
 declare global {
   interface Window {
-    __orbbyPhotoTest?: { invoke(action: string, args?: unknown[]): Promise<unknown> }
+    __parallaxPhotoTest?: { invoke(action: string, args?: unknown[]): Promise<unknown> }
   }
 }
 
@@ -81,8 +81,8 @@ export function registerPhotoTestApi(instance: PhotoTestApi): void {
 
 /** 页面入口调用：测试模式把钩子挂到 window 供测试桥驱动；非测试模式直接返回。 */
 export function installPhotoTestBridge(): void {
-  if (new URLSearchParams(window.location.search).get('orbby-test') !== '1') return
-  window.__orbbyPhotoTest = {
+  if (new URLSearchParams(window.location.search).get('parallax-test') !== '1') return
+  window.__parallaxPhotoTest = {
     invoke(action: string, args: unknown[] = []): Promise<unknown> {
       if (!api) return Promise.reject(new Error('photo 测试 API 未注册（页面未挂载）'))
       const fn = (api as unknown as Record<string, unknown>)[action]

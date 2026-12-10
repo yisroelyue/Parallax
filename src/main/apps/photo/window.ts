@@ -47,7 +47,7 @@ export function createPhotoWindow(filePath?: string): BrowserWindow {
 
   if (process.platform === 'win32') {
     window.setAppDetails({
-      appId: 'com.orbby.agent.photo',
+      appId: 'com.parallax.agent.photo',
       appIconPath: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'photo.ico'),
     })
   }
@@ -64,10 +64,10 @@ export function createPhotoWindow(filePath?: string): BrowserWindow {
 /** 把 photo 页面加载进窗口（带可选文件 query），创建窗口与空态打开共用。 */
 function loadPhotoPage(window: BrowserWindow, filePath?: string): void {
   // 文件路径经 URL query 传给渲染层（编码由 query 机制处理，渲染层解码）；
-  // 测试模式附加 orbby-test=1：渲染层据此暴露测试钩子（生产无标记零变化）
+  // 测试模式附加 parallax-test=1：渲染层据此暴露测试钩子（生产无标记零变化）
   const query: Record<string, string> = {
     ...(filePath ? { file: filePath } : {}),
-    ...(isTestMode() ? { 'orbby-test': '1' } : {}),
+    ...(isTestMode() ? { 'parallax-test': '1' } : {}),
   }
   if (process.env.ELECTRON_RENDERER_URL) {
     const search = new URLSearchParams(query).toString()

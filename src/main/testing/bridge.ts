@@ -7,8 +7,8 @@
  *    应答原路写回 socket。（不用 stdin：Electron 主进程在 Windows 下
  *    stdin 管道立即 EOF，实测不可用；端口经 stdout 广播给 harness。）
  *    photo.* 命令例外地穿透到渲染层：经 executeJavaScript 驱动 photo 页面
- *    暴露的测试钩子（页面侧有 ?orbby-test=1 标记才挂载，生产零暴露）。
- * 2. 事件通道：把 Agent 事件流、runtime 状态、进程异常以 `##ORBBY-TEST##`
+ *    暴露的测试钩子（页面侧有 ?parallax-test=1 标记才挂载，生产零暴露）。
+ * 2. 事件通道：把 Agent 事件流、runtime 状态、进程异常以 `##PARALLAX-TEST##`
  *    前缀行镜像到 stdout，供外部 harness 消费（也便于人工直接观察）。
  *
  * 不注册 IPC；生产模式（无测试开关）本模块不会被加载。
@@ -27,7 +27,7 @@ import {
   type TestEvent,
   type TestHelloResult,
 } from '../../shared/testing-protocol'
-import { ORBBY_HOME, ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_HOME, PARALLAX_PATHS } from '../storage/paths'
 import { clearAllSessionsForTest } from '../storage/session-store'
 import { readSessionLogs } from '../agent-runtime/session-log'
 import { APP_REGISTRY } from '../apps/registry'
@@ -75,8 +75,8 @@ function createTestingBridge(): TestingBridge {
   let photoTestWindow: BrowserWindow | null = null
 
   /**
-   * 驱动 photo 渲染层测试钩子：页面在测试模式（URL ?orbby-test=1）把钩子
-   * 挂到 window.__orbbyPhotoTest（见 renderer apps/photo/testing.ts），
+   * 驱动 photo 渲染层测试钩子：页面在测试模式（URL ?parallax-test=1）把钩子
+   * 挂到 window.__parallaxPhotoTest（见 renderer apps/photo/testing.ts），
    * 这里经 executeJavaScript 调用，返回值须为可结构化克隆的普通值。
    */
   async function photoInvoke(
@@ -85,7 +85,7 @@ function createTestingBridge(): TestingBridge {
     args: unknown[],
   ): Promise<unknown> {
     const script =
-      `window.__orbbyPhotoTest ? window.__orbbyPhotoTest.invoke(${JSON.stringify(action)}, ` +
+      `window.__parallaxPhotoTest ? window.__parallaxPhotoTest.invoke(${JSON.stringify(action)}, ` +
       `${JSON.stringify(args)}) : Promise.reject(new Error('photo 测试钩子未就绪'))`
     return window.webContents.executeJavaScript(script, true)
   }
@@ -124,7 +124,7 @@ function createTestingBridge(): TestingBridge {
           protocolVersion: TESTING_PROTOCOL_VERSION,
           appVersion: app.getVersion(),
           pid: process.pid,
-          dataHome: ORBBY_HOME,
+          dataHome: PARALLAX_HOME,
           commands: [
             'hello',
             'ping',
@@ -282,7 +282,7 @@ function createTestingBridge(): TestingBridge {
           }
         }
         return tailFile(
-          command.target === 'renderer' ? ORBBY_PATHS.rendererLogFile : ORBBY_PATHS.logFile,
+          command.target === 'renderer' ? PARALLAX_PATHS.rendererLogFile : PARALLAX_PATHS.logFile,
           tailLines,
         )
       }
@@ -361,7 +361,7 @@ function createTestingBridge(): TestingBridge {
           kind: 'ready',
           appVersion: app.getVersion(),
           pid: process.pid,
-          dataHome: ORBBY_HOME,
+          dataHome: PARALLAX_HOME,
           runtime: { state, message },
         })
       }

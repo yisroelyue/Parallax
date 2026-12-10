@@ -5,7 +5,7 @@ import type { BotCard } from '@shared/bot-protocol'
 import type { SessionEntity, SessionSummary } from '@shared/session'
 import { entityKey } from '@shared/session'
 import { IconGripVertical, IconPlus, IconSearch } from '@tabler/icons-vue'
-import orbbyIcon from '@assets/logo.png'
+import parallaxIcon from '@assets/logo.svg'
 
 const props = defineProps<{
   bots: BotCard[]
@@ -57,7 +57,7 @@ function startDrag(event: DragEvent, key: string): void {
   }
   dragKey.value = key
   event.dataTransfer.effectAllowed = 'move'
-  event.dataTransfer.setData('application/x-orbby-contact', key)
+  event.dataTransfer.setData('application/x-parallax-contact', key)
   const row = (event.currentTarget as HTMLElement).closest('li')
   if (row) event.dataTransfer.setDragImage(row, 24, row.clientHeight / 2)
 }
@@ -147,7 +147,7 @@ function isCurrent(key: string): boolean {
                 @click.stop="emit('botInfo', contact.bot)" @keydown.enter.stop>
           <img :src="contact.bot.avatar" alt="" draggable="false"/>
         </button>
-        <span v-else class="contact-avatar agent-avatar"><img :src="orbbyIcon" alt="" draggable="false"/></span>
+        <span v-else class="contact-avatar agent-avatar"><img class="parallax-logo" :src="parallaxIcon" alt="" draggable="false"/></span>
         <span class="contact-copy">
           <span class="contact-identity">
             <span class="contact-name">{{ contact.bot?.name ?? 'Agent' }}</span>

@@ -31,9 +31,9 @@ const showCloseConfirm = ref(false)
 const forceClose = ref(false)
 const maximized = ref(false)
 let offMaximizedChanged: (() => void) | null = null
-const minimizeWindow = (): void => { void window.orbby.invoke(IPC.windowMinimize) }
-const toggleMaximizeWindow = (): void => { void window.orbby.invoke(IPC.windowToggleMaximize) }
-const closeWindow = (): void => { void window.orbby.invoke(IPC.windowClose) }
+const minimizeWindow = (): void => { void window.parallax.invoke(IPC.windowMinimize) }
+const toggleMaximizeWindow = (): void => { void window.parallax.invoke(IPC.windowToggleMaximize) }
+const closeWindow = (): void => { void window.parallax.invoke(IPC.windowClose) }
 
 const dirty = computed(() => text.value !== saved.value)
 /** 脏标记以 ● 前缀体现在窗口标题上（Electron 自动同步 document.title） */
@@ -91,7 +91,7 @@ async function openFile(): Promise<void> {
     saveError.value = '有未保存的内容，请先处理后再打开新文件'
     return
   }
-  await window.orbby?.invoke(IPC.viewerOpenFile)
+  await window.parallax?.invoke(IPC.viewerOpenFile)
 }
 
 async function saveAndClose(): Promise<void> {
@@ -104,7 +104,7 @@ function discardAndClose(): void {
 }
 
 onMounted(async () => {
-  offMaximizedChanged = window.orbby?.on(IPC.windowMaximizedChanged, (value) => {
+  offMaximizedChanged = window.parallax?.on(IPC.windowMaximizedChanged, (value) => {
     maximized.value = Boolean(value)
   }) ?? null
   document.addEventListener('pointerdown', closeMenuOutside)

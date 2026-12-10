@@ -6,7 +6,7 @@ import { formatTranslationResult } from './format-result.js'
  *
  * 一个 Bot 一个目录：身份/能力在本文件；头像与默认规范是同目录的
  * `avatar.svg` / `rules.md`，运行时按 id 读取（见 `services/bot-assets.ts`）。
- * 用户可编辑的规范正文在 `~/.orbby/bots/lingo.md`。
+ * 用户可编辑的规范正文在 `~/.parallax/bots/lingo.md`。
  *
  * 此 Bot 不使用共享工具或专属工具；最终 JSON 由内嵌代码格式化。
  */

@@ -65,7 +65,7 @@ async function loadContext(): Promise<void> {
   contextLoading.value = true
   contextError.value = ''
   try {
-    snapshot.value = await window.orbby.session.context(props.entityKey)
+    snapshot.value = await window.parallax.session.context(props.entityKey)
     contextLoaded = true
   } catch (value) {
     contextError.value = `上下文读取失败：${value instanceof Error ? value.message : String(value)}`
@@ -81,7 +81,7 @@ async function loadTrace(): Promise<void> {
   traceLoading.value = true
   traceError.value = ''
   try {
-    records.value = await window.orbby.session.trace(props.entityKey)
+    records.value = await window.parallax.session.trace(props.entityKey)
     traceLoaded = true
   } catch (value) {
     traceError.value = `轨迹读取失败：${value instanceof Error ? value.message : String(value)}`
@@ -97,7 +97,7 @@ async function loadLogs(): Promise<void> {
   logsLoading.value = true
   logsError.value = ''
   try {
-    logs.value = await window.orbby.session.logs(props.entityKey, 200)
+    logs.value = await window.parallax.session.logs(props.entityKey, 200)
     logsLoaded = true
   } catch (value) {
     logsError.value = `日志读取失败：${value instanceof Error ? value.message : String(value)}`

@@ -12,15 +12,15 @@ import {
   type ProjectDraft,
   type ProjectPanelSnapshot,
 } from '../../shared/project-protocol'
-import { ORBBY_PATHS, projectContextFile } from '../storage/paths'
+import { PARALLAX_PATHS, projectContextFile } from '../storage/paths'
 import { readJson, readTextStrict, writeJson, writeText } from '../storage/json-store'
 
 /**
  * 项目模型（唯一实现）。
  *
- * - 项目列表持久化在 `~/.orbby/project/projects.json`，重启后保留名称、描述与地址。
+ * - 项目列表持久化在 `~/.parallax/project/projects.json`，重启后保留名称、描述与地址。
  * - 主 Agent 与 Bot 的项目选择只存主进程内存，重启后全部回到「无项目」。
- * - 每个项目的规范／记忆是 `~/.orbby/projects/<projectId>/context.md`，按稳定 id 定位，
+ * - 每个项目的规范／记忆是 `~/.parallax/projects/<projectId>/context.md`，按稳定 id 定位，
  *   改名或改地址都不会挪动文件，也不向项目目录写任何管理文件。
  * - 项目切换由会话宿主统一清空对话；CLI Bot 使用项目地址作为工作目录，不恢复旧会话。
  */
@@ -129,7 +129,7 @@ function projectId(): string {
 }
 
 async function readProjects(): Promise<Project[]> {
-  const file = await readJson<ProjectFile>(ORBBY_PATHS.projectFile)
+  const file = await readJson<ProjectFile>(PARALLAX_PATHS.projectFile)
   if (!file || !Array.isArray(file.projects)) return []
   const seen = new Set<string>()
   const projects: Project[] = []
@@ -150,7 +150,7 @@ function requireProject(projects: Project[], id: string): Project {
 
 /** 全量替换落盘；列表小，整份重写比局部改更不容易出错。 */
 function persist(projects: Project[]): Promise<void> {
-  return writeJson(ORBBY_PATHS.projectFile, {
+  return writeJson(PARALLAX_PATHS.projectFile, {
     version: 1,
     projects,
   } satisfies ProjectFile)
@@ -181,7 +181,7 @@ async function createProjectRecord(input: unknown): Promise<Project> {
   if (projects.some((item) => item.name === draft.name)) throw new Error(`已有同名项目：${draft.name}`)
   const project: Project = { id: projectId(), ...draft }
   // 创建时即建立空的规范／记忆文件，后续查看与编辑始终有明确目标
-  const configDir = join(ORBBY_PATHS.projectsDir, project.id)
+  const configDir = join(PARALLAX_PATHS.projectsDir, project.id)
   try {
     await mkdir(configDir, { recursive: true })
     await writeText(projectContextFile(project.id), '')
@@ -212,9 +212,9 @@ async function createLocalProjectRecord(input: unknown): Promise<Project> {
     || /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(name)) {
     throw new Error('项目名称不能包含路径、非法文件名字符或系统保留名称')
   }
-  const root = resolve(ORBBY_PATHS.projectWorkspacesDir)
+  const root = resolve(PARALLAX_PATHS.projectWorkspacesDir)
   const address = resolve(root, name)
-  if (address === root || resolve(address, '..') !== root) throw new Error('项目目录超出 OrbbyProjects')
+  if (address === root || resolve(address, '..') !== root) throw new Error('项目目录超出 ParallaxProjects')
   const draft = parseDraft({ name, address })
   if ((await readProjects()).some((item) => item.name === name)) throw new Error(`已有同名项目：${name}`)
   await mkdir(root, { recursive: true })
@@ -264,7 +264,7 @@ async function deleteProjectRecord(id: string): Promise<void> {
   for (const [botId, projectIdValue] of selections) {
     if (projectIdValue === id) await changeSelection(botId, null)
   }
-  await rm(join(ORBBY_PATHS.projectsDir, id), { recursive: true, force: true })
+  await rm(join(PARALLAX_PATHS.projectsDir, id), { recursive: true, force: true })
   notify()
 }
 
@@ -324,7 +324,7 @@ export async function saveProjectContext(
     throw new Error(`规范／记忆超过 ${PROJECT_CONTEXT_MAX_CHARS} 字符上限（当前 ${text.length}）`)
   }
   const path = projectContextFile(projectIdValue)
-  await mkdir(join(ORBBY_PATHS.projectsDir, projectIdValue), { recursive: true })
+  await mkdir(join(PARALLAX_PATHS.projectsDir, projectIdValue), { recursive: true })
   // 允许清空，但与「文件不存在」区分：始终保留一个空文件
   await writeText(path, text ? `${text}\n` : '')
   return readProjectContext(projectIdValue)

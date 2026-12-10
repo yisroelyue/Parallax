@@ -100,7 +100,7 @@ class AgentClient {
   private ensureSubscribed(): void {
     if (this.subscribed) return
     this.subscribed = true
-    window.orbby.agent.onEvent((message) => {
+    window.parallax.agent.onEvent((message) => {
       const handler = message.requestId ? this.handlers.get(message.requestId) : undefined
       if (handler) handler(message)
       // 全局事件及没有渲染层请求订阅者的后台回合事件交给会话视图。
@@ -119,7 +119,7 @@ class AgentClient {
 
   private async send(message: AgentClientMessage): Promise<void> {
     this.ensureSubscribed()
-    await window.orbby.agent.send(message)
+    await window.parallax.agent.send(message)
   }
 
   private addHandler(
@@ -176,7 +176,7 @@ class AgentClient {
   }
 
   listBots(): Promise<BotCard[]> {
-    return window.orbby.bots.list()
+    return window.parallax.bots.list()
   }
 
   /** 非流式聊天：只返回最终内容。 */

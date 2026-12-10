@@ -1,6 +1,6 @@
-/** Bot 定义与展示的唯一协议来源。Bot 分内置（代码定义）与用户（`~/.orbby/bots/<id>/`）两种。 */
+/** Bot 定义与展示的唯一协议来源。Bot 分内置（代码定义）与用户（`~/.parallax/bots/<id>/`）两种。 */
 
-/** Bot 来源：内置随应用打包；用户 Bot 来自 `~/.orbby/bots/<id>/`，可携带自有工具代码。 */
+/** Bot 来源：内置随应用打包；用户 Bot 来自 `~/.parallax/bots/<id>/`，可携带自有工具代码。 */
 export type BotSource = 'builtin' | 'user'
 
 /** 固定 welcome.vue 编译后的展示资源；缺失时接口返回 null，不在 Bot 定义里配置路径。 */

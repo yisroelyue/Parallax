@@ -321,8 +321,8 @@ export interface BrowserStatus {
   error?: string
 }
 
-/** preload 暴露到 renderer 的最小 API，`window.orbby`。 */
-export interface OrbbyApi {
+/** preload 暴露到 renderer 的最小 API，`window.parallax`。 */
+export interface ParallaxApi {
   getVersion(): Promise<string>
   writeRendererLog(entry: RendererLogEntry): Promise<void>
   getSettings(): Promise<AppSettings>
@@ -410,7 +410,7 @@ export interface OrbbyApi {
     /** 项目列表 + 当前实体的选择（botId 为空表示主 Agent） */
     panel(botId?: string): Promise<ProjectPanelSnapshot>
     create(draft: ProjectDraft): Promise<Project>
-    /** 创建 OrbbyProjects 下的空目录与项目配置，并为指定实体选中。 */
+    /** 创建 ParallaxProjects 下的空目录与项目配置，并为指定实体选中。 */
     createLocal(name: string, botId?: string): Promise<Project>
     update(id: string, draft: ProjectDraft): Promise<Project>
     /** 删除项目：清除相关实体的选择并删除规范／记忆文件，不动地址目录 */
@@ -509,7 +509,7 @@ export interface OrbbyApi {
   on(channel: string, listener: (...args: unknown[]) => void): () => void
 }
 
-/** ~/.orbby/artifacts/ 根目录下的文件或文件夹。 */
+/** ~/.parallax/artifacts/ 根目录下的文件或文件夹。 */
 export interface ArtifactFile {
   name: string
   path: string

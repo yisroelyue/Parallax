@@ -5,7 +5,7 @@
  *                          [--failed] [--json] [--quiet] [--verbose]
  *                          [--stall <秒>] [--report-dir <目录>]
  *
- * LLM 凭据零配置：直接读用户配置（~/.orbby/setting/orbby_settings.json）
+ * LLM 凭据零配置：直接读用户配置（~/.parallax/setting/parallax_settings.json）
  * 的当前 profile，与生产 withLlmConfig 同一来源；apiKey 不进用例、报告与输出。
  *
  * 退出码：0 全过；1 存在断言失败（产品问题）；2 环境故障（应用起不来 /
@@ -13,8 +13,8 @@
  *
  * 本文件只依赖 node 内置模块 + bootstrap（同样只依赖 node 内置）：suite
  * （含 judge → agent-runtime/llm/client → storage/paths）必须在
- * ORBBY_TEST_HOME 就位后才能加载 —— paths.ts 在 import 时求值数据根，
- * 静态 import 会导致 judge 的 token 记账写进真实 ~/.orbby/token_usage.json。
+ * PARALLAX_TEST_HOME 就位后才能加载 —— paths.ts 在 import 时求值数据根，
+ * 静态 import 会导致 judge 的 token 记账写进真实 ~/.parallax/token_usage.json。
  * 所以这里用动态 import。
  */
 
@@ -73,7 +73,7 @@ async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2))
   const llm = readLlmCredential()
 
-  // 建隔离目录 + 锁定 ORBBY_TEST_HOME，之后才能加载业务模块
+  // 建隔离目录 + 锁定 PARALLAX_TEST_HOME，之后才能加载业务模块
   const context = await createRunContext({ projectRoot: PROJECT_ROOT, reportDir: args.reportDir })
 
   const { runSuite } = await import('./suite')

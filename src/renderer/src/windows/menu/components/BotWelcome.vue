@@ -33,7 +33,7 @@ function fail(error: unknown): void {
   visibleId.value = undefined
   fallback.value = true
   clearTimer()
-  void window.orbby.writeRendererLog({
+  void window.parallax.writeRendererLog({
     level: 'WARN', scope: 'bot-welcome', message: 'Bot 欢迎页加载失败，已回退默认页',
     details: { botId: props.bot.id, error: String(error) },
   }).catch(() => {})
@@ -46,7 +46,7 @@ function initialize(page: WelcomeFrame): void {
   const tokens: Record<string, string> = {}
   for (const key of welcomeTokenNames) tokens[key] = style.getPropertyValue(key)
   frame?.contentWindow?.postMessage({
-    channel: 'orbby-welcome', type: 'init',
+    channel: 'parallax-welcome', type: 'init',
     value: { bot: toPlain(page.bot), tokens, theme: document.documentElement.dataset.theme ?? 'light' },
   }, '*')
 }
@@ -56,7 +56,7 @@ function receive(event: MessageEvent): void {
   const page = frames.value.find(item => event.source === frameElements.get(item.id)?.contentWindow)
   if (!page) return
   const data = event.data
-  if (!data || data.channel !== 'orbby-welcome') return
+  if (!data || data.channel !== 'parallax-welcome') return
   if (data.type === 'loaded') initialize(page)
   else if (data.type === 'ready' && page.id === generation) {
     visibleId.value = page.id
@@ -80,7 +80,7 @@ watch(() => props.bot, async bot => {
   // 旧页保留到新页就绪，快速切换时只保留当前可见页与最后一次加载。
   frames.value = frames.value.filter(page => page.id === visibleId.value)
   try {
-    const page = await window.orbby.bots.welcome(bot.id)
+    const page = await window.parallax.bots.welcome(bot.id)
     if (current !== generation) return
     if (!page) {
       frames.value = []

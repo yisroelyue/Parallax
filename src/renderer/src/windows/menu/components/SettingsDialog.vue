@@ -11,7 +11,7 @@ import type { ApiProtocol, AppSettings, BrowserStatus, StartupAnimation } from '
 import { PLATFORM_TEMPLATES } from '@shared/platform'
 import { toPlain } from '@shared/plain'
 import defaultAvatar from '@assets/svg/用户.svg'
-import logoUrl from '@assets/logo.png'
+import logoUrl from '@assets/logo.svg'
 
 const emit = defineEmits<{ close: [] }>()
 const activeTab = ref('界面')
@@ -53,7 +53,7 @@ const browserBusy = ref(false)
 
 async function refreshBrowserStatus(): Promise<void> {
   try {
-    browserStatus.value = await window.orbby.browser.status()
+    browserStatus.value = await window.parallax.browser.status()
   } catch (error) {
     browserStatus.value = {
       port: 9222,
@@ -69,7 +69,7 @@ async function openControlledBrowser(): Promise<void> {
   if (browserBusy.value) return
   browserBusy.value = true
   try {
-    browserStatus.value = await window.orbby.browser.open()
+    browserStatus.value = await window.parallax.browser.open()
   } catch (error) {
     browserStatus.value = {
       port: browserStatus.value?.port ?? 9222,
@@ -236,7 +236,7 @@ async function persist(): Promise<void> {
   value.activeProfileId = activeId.value
   // 传普通对象：draft 是 reactive 代理，跨 IPC 会「An object could not be cloned」
   const plain: AppSettings = toPlain(value)
-  draft.value = await window.orbby.saveSettings(plain)
+  draft.value = await window.parallax.saveSettings(plain)
   // normalize 可能回收 id：表单按落盘结果重新对齐
   if (!draft.value.profiles.some((item) => item.id === editingId.value)) {
     editingId.value = draft.value.activeProfileId
@@ -247,8 +247,8 @@ async function persist(): Promise<void> {
 
 async function saveAll(): Promise<void> {
   await persist()
-  await window.orbby.prefs.saveMenuTheme(themeDark.value)
-  await window.orbby.prefs.saveStartupAnimation(startupAnimation.value)
+  await window.parallax.prefs.saveMenuTheme(themeDark.value)
+  await window.parallax.prefs.saveStartupAnimation(startupAnimation.value)
   document.documentElement.dataset.theme = themeDark.value ? 'dark' : 'light'
   emit('close')
 }
@@ -268,7 +268,7 @@ function handleKeydown(event: KeyboardEvent): void {
 onMounted(async () => {
   document.addEventListener('keydown', handleKeydown, true)
   document.addEventListener('pointerdown', handleDocumentPointerDown)
-  const loaded = await window.orbby.getSettings()
+  const loaded = await window.parallax.getSettings()
   const copy: AppSettings = JSON.parse(JSON.stringify(loaded))
   draft.value = copy
   activeId.value = copy.activeProfileId
@@ -276,8 +276,8 @@ onMounted(async () => {
     ? copy.activeProfileId
     : copy.profiles[0]?.id ?? ''
   loadForm(editingId.value)
-  themeDark.value = (await window.orbby.prefs.getMenuTheme()) === 'dark'
-  startupAnimation.value = await window.orbby.prefs.getStartupAnimation()
+  themeDark.value = (await window.parallax.prefs.getMenuTheme()) === 'dark'
+  startupAnimation.value = await window.parallax.prefs.getStartupAnimation()
   void refreshBrowserStatus()
 })
 watch(activeTab, (tab) => {

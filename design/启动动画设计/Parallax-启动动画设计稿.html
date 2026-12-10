@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Orbby · 启动动画设计稿</title>
+  <title>Parallax · 启动动画设计稿</title>
   <style>
     :root { color-scheme: dark; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: #111316; color: #e9ebed; }
     * { box-sizing: border-box; }
@@ -75,7 +75,7 @@
     .is-playing .logo-type img { animation: type-reveal 1.65s steps(12, end) infinite; }
     .is-playing .logo-type .type-caret { animation: type-caret 1.65s steps(12, end) infinite; }
     .logo-tiles { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); gap: 2px; transform: rotate(-8deg); }
-    .logo-tiles i { display: block; width: 22px; height: 22px; background-image: url('./logo.png'); background-size: 300% 300%; background-repeat: no-repeat; opacity: .18; transform: translateY(8px) scale(.84); }
+    .logo-tiles i { display: block; width: 22px; height: 22px; background-image: url('logo.png'); background-size: 300% 300%; background-repeat: no-repeat; opacity: .18; transform: translateY(8px) scale(.84); }
     .logo-tiles i:nth-child(1) { background-position: 0 0; }.logo-tiles i:nth-child(2) { background-position: 50% 0; }.logo-tiles i:nth-child(3) { background-position: 100% 0; }
     .logo-tiles i:nth-child(4) { background-position: 0 50%; }.logo-tiles i:nth-child(5) { background-position: 50% 50%; }.logo-tiles i:nth-child(6) { background-position: 100% 50%; }
     .logo-tiles i:nth-child(7) { background-position: 0 100%; }.logo-tiles i:nth-child(8) { background-position: 50% 100%; }.logo-tiles i:nth-child(9) { background-position: 100% 100%; }
@@ -126,21 +126,21 @@
 <body>
   <main class="page">
     <header class="intro">
-      <div><p class="eyebrow">ORBBY / STARTUP MOTION STUDY</p><h1>启动的四种节奏</h1><p>每款演示 2 秒加载，再展示不同的退场方式。点击卡片按钮可单独重播。</p></div>
+      <div><p class="eyebrow">PARALLAX / STARTUP MOTION STUDY</p><h1>启动的四种节奏</h1><p>每款演示 2 秒加载，再展示不同的退场方式。点击卡片按钮可单独重播。</p></div>
       <button class="all-button" type="button" id="replay-all">同时重播全部</button>
     </header>
     <div class="gallery" id="gallery"></div>
   </main>
   <script>
     const concepts = [
-      { id: 'pulse', number: '01', title: '脉冲 · 上浮退场', description: '七条节拍线轮流起伏，像 Agent 正在处理信息。完成时画面微微上浮并淡去，给主界面让位。', tags: ['节拍 / 700ms', '结束 / 上浮 600ms'], mark: '<div class="logo-mark logo-pulse"><img src="./logo.png" alt="Orbby"><span class="pulse-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>' },
+      { id: 'pulse', number: '01', title: '脉冲 · 上浮退场', description: '七条节拍线轮流起伏，像 Agent 正在处理信息。完成时画面微微上浮并淡去，给主界面让位。', tags: ['节拍 / 700ms', '结束 / 上浮 600ms'], mark: '<div class="logo-mark logo-pulse"><img src="logo.png" alt="Parallax"><span class="pulse-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>' },
       { id: 'tiles', number: '02', title: '模块 · 轻微放大', description: '九块小单元交错跳动，呼应应用里的面板结构。退场时画面略微放大并淡去，显得更有动感。', tags: ['模块 / 950ms', '结束 / 放大 650ms'], mark: '<div class="logo-mark logo-tiles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' },
-      { id: 'type', number: '03', title: '字标 · 内容接力', description: 'Orbby 名称逐字写出，光标闪动。结束时加载层淡隐，主界面内容从下方轻轻进入。', tags: ['逐字 / 1.45s', '结束 / 内容上移 600ms'], mark: '<div class="logo-mark logo-type"><img src="./logo.png" alt="Orbby"><i class="type-caret"></i></div>' },
-      { id: 'progress', number: '04', title: '进度 · 单向完成', description: 'Orbby 标志随进度逐步显现，进度从 0% 稳定前进至 100%，完成后停住，再揭开主界面。', tags: ['单向 / 2s', '结束 / 淡隐 600ms'], mark: '<div class="logo-mark logo-progress"><img src="./logo.png" alt="Orbby"><span class="load-track"><i></i></span></div>' }
+      { id: 'type', number: '03', title: '字标 · 内容接力', description: 'Parallax 名称逐字写出，光标闪动。结束时加载层淡隐，主界面内容从下方轻轻进入。', tags: ['逐字 / 1.45s', '结束 / 内容上移 600ms'], mark: '<div class="logo-mark logo-type"><img src="logo.png" alt="Parallax"><i class="type-caret"></i></div>' },
+      { id: 'progress', number: '04', title: '进度 · 单向完成', description: 'Parallax 标志随进度逐步显现，进度从 0% 稳定前进至 100%，完成后停住，再揭开主界面。', tags: ['单向 / 2s', '结束 / 淡隐 600ms'], mark: '<div class="logo-mark logo-progress"><img src="logo.png" alt="Parallax"><span class="load-track"><i></i></span></div>' }
     ];
     const gallery = document.getElementById('gallery');
-    const mockApp = '<div class="window-top"><b>Orbby</b><span class="window-dots">— □ ×</span></div><div class="app-body"><div class="app-rail"><i class="rail-mark"></i><i class="rail-dot active"></i><i class="rail-dot"></i><i class="rail-dot"></i></div><div class="app-left"><span class="tiny-label">工作空间</span><div class="left-line mid"></div><div class="left-line short"></div><div class="left-line"></div><div class="left-line mid"></div></div><div class="app-main"><div><h3>有什么要做的？</h3><p>随时告诉 Orbby 你的想法。</p><div class="chat-line"></div><div class="chat-line short"></div></div><div class="input"><span>输入消息...</span><i></i></div></div><div class="app-side"></div></div>';
-    gallery.innerHTML = concepts.map(item => `<article class="concept splash-${item.id}" data-id="${item.id}"><div class="concept-copy"><div class="concept-head"><span class="number">${item.number} / 04</span><span class="state">准备播放</span></div><h2>${item.title}</h2><p>${item.description}</p><div class="detail">${item.tags.map(tag => `<span>${tag}</span>`).join('')}</div><button class="play-button" type="button">重播此方案 ↗</button></div><div class="preview"><div class="window">${mockApp}<div class="splash"><div class="splash-inner">${item.mark}<span class="brand">Orbby</span><span class="caption">正在准备工作空间…</span></div></div></div></div><div class="progress"><span>00:00</span><div class="progress-track"><i></i></div><span>02:00</span></div></article>`).join('');
+    const mockApp = '<div class="window-top"><b>Parallax</b><span class="window-dots">— □ ×</span></div><div class="app-body"><div class="app-rail"><i class="rail-mark"></i><i class="rail-dot active"></i><i class="rail-dot"></i><i class="rail-dot"></i></div><div class="app-left"><span class="tiny-label">工作空间</span><div class="left-line mid"></div><div class="left-line short"></div><div class="left-line"></div><div class="left-line mid"></div></div><div class="app-main"><div><h3>有什么要做的？</h3><p>随时告诉 Parallax 你的想法。</p><div class="chat-line"></div><div class="chat-line short"></div></div><div class="input"><span>输入消息...</span><i></i></div></div><div class="app-side"></div></div>';
+    gallery.innerHTML = concepts.map(item => `<article class="concept splash-${item.id}" data-id="${item.id}"><div class="concept-copy"><div class="concept-head"><span class="number">${item.number} / 04</span><span class="state">准备播放</span></div><h2>${item.title}</h2><p>${item.description}</p><div class="detail">${item.tags.map(tag => `<span>${tag}</span>`).join('')}</div><button class="play-button" type="button">重播此方案 ↗</button></div><div class="preview"><div class="window">${mockApp}<div class="splash"><div class="splash-inner">${item.mark}<span class="brand">Parallax</span><span class="caption">正在准备工作空间…</span></div></div></div></div><div class="progress"><span>00:00</span><div class="progress-track"><i></i></div><span>02:00</span></div></article>`).join('');
     const timers = new WeakMap();
     function play(card) {
       const previous = timers.get(card);

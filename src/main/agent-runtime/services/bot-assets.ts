@@ -2,14 +2,14 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BotDefinition } from '../../../shared/bot-protocol.js'
-import { ORBBY_PATHS } from '../../storage/paths.js'
+import { PARALLAX_PATHS } from '../../storage/paths.js'
 
 /**
  * Bot 资产目录解析（头像 / 默认规范 / welcome.vue），运行时读取，不经过构建期生成。
  *
  * - 内置 Bot：打包后读 `resources/bots/`，开发 / 测试读源码目录
  *   `src/main/agent-runtime/bots/`（electron-builder 复制头像、规范和 welcome.vue）；
- * - 用户 Bot：直接读 `~/.orbby/bots/<id>/` 下的同名文件。
+ * - 用户 Bot：直接读 `~/.parallax/bots/<id>/` 下的同名文件。
  */
 export function botAssetsRoot(): string {
   const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
@@ -36,7 +36,7 @@ export async function readBotAvatar(bot: Pick<BotDefinition, 'id' | 'source'>): 
 }
 
 export function botAssetFile(bot: Pick<BotDefinition, 'id' | 'source'>, name: BotAssetName): string {
-  if (bot.source === 'user') return join(ORBBY_PATHS.botsDir, bot.id, name)
+  if (bot.source === 'user') return join(PARALLAX_PATHS.botsDir, bot.id, name)
   return join(botAssetsRoot(), bot.id, name)
 }
 

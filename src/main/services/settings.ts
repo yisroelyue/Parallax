@@ -5,7 +5,7 @@ import type {
   AppSettings,
   LogCategoryConfig,
 } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 import { readJson, writeJson } from '../storage/json-store'
 
 type JsonRecord = Record<string, unknown>
@@ -166,12 +166,12 @@ export function defaultSettings(): AppSettings {
 }
 
 export async function loadSettings(): Promise<AppSettings> {
-  const raw = await readJson<unknown>(ORBBY_PATHS.settingsFile)
+  const raw = await readJson<unknown>(PARALLAX_PATHS.settingsFile)
   return normalizeSettings(raw)
 }
 
 export async function saveSettings(value: AppSettings): Promise<AppSettings> {
   const normalized = normalizeSettings(value)
-  await writeJson(ORBBY_PATHS.settingsFile, normalized)
+  await writeJson(PARALLAX_PATHS.settingsFile, normalized)
   return normalized
 }

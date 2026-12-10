@@ -13,7 +13,7 @@ import type {SessionEntity} from '@shared/session'
 import {toPlain} from '@shared/plain'
 import {PERSONALITY_PRESETS, type AgentPersonality} from '@shared/agent-protocol'
 import {defaultPromptFor, type ClipboardAttachmentResult} from '@shared/attachments'
-import orbbyIcon from '@assets/logo.png'
+import parallaxIcon from '@assets/logo.svg'
 import sendUpActiveIcon from '@assets/svg/send_up_active.svg'
 import artifactsRailIcon from '@assets/svg/制品仓库.svg'
 import viewerAppIcon from '@assets/svg/markdown.svg'
@@ -82,7 +82,7 @@ async function toggleMenuTheme(): Promise<void> {
   if (themeSwitching.value) return
   themeSwitching.value = true
   try {
-    const theme = await window.orbby.prefs.saveMenuTheme(!themeDark.value)
+    const theme = await window.parallax.prefs.saveMenuTheme(!themeDark.value)
     document.documentElement.dataset.theme = theme
     themeDark.value = theme === 'dark'
   } catch (error) {
@@ -114,7 +114,7 @@ async function saveContactOrder(order: string[]): Promise<void> {
   contactOrder.value = order
   contactOrderSaving.value = true
   try {
-    const saved = await window.orbby.prefs.saveContactOrder(toPlain(order))
+    const saved = await window.parallax.prefs.saveContactOrder(toPlain(order))
     contactOrder.value = saved.contacts.order
   } catch {
     contactOrder.value = previous
@@ -314,11 +314,11 @@ function sortByRecent<T>(items: T[], recent: string[], key: (item: T) => string)
 }
 
 async function recordPanelUse(kind: 'apps' | 'bots', id: string): Promise<void> {
-  panelRecent.value = await window.orbby?.panel.recordRecent(kind, id) ?? panelRecent.value
+  panelRecent.value = await window.parallax?.panel.recordRecent(kind, id) ?? panelRecent.value
 }
 
 async function launchPanelApp(item: PanelAppItem): Promise<void> {
-  const launched = await window.orbby?.invoke(`${item.id}:launch`).catch(() => false)
+  const launched = await window.parallax?.invoke(`${item.id}:launch`).catch(() => false)
   if (launched) await recordPanelUse('apps', item.id)
 }
 
@@ -377,7 +377,7 @@ const attachmentViewer = ref<{ src: string | null; fileName: string } | null>(nu
 
 /** 手动把剪贴板文本插入光标处（Ctrl+V 被接管后原生粘贴不再触发）。 */
 async function pasteTextIntoInput(): Promise<boolean> {
-  const text = await window.orbby.attachments.readClipboardText().catch(() => '')
+  const text = await window.parallax.attachments.readClipboardText().catch(() => '')
   if (!text) return false
   const el = composerInput.value
   if (!el) {
@@ -415,9 +415,9 @@ async function addClipboardAttachment(result: ClipboardAttachmentResult): Promis
 async function pasteIntoInput(): Promise<void> {
   let result: ClipboardAttachmentResult = null
   try {
-    result = await window.orbby.attachments.readClipboard()
+    result = await window.parallax.attachments.readClipboard()
     // 只打摘要：base64 可能有几 MB，整串打印会明显卡顿
-    console.info('[Orbby] 剪贴板读取结果：', result?.kind ?? null, result
+    console.info('[Parallax] 剪贴板读取结果：', result?.kind ?? null, result
         ? {
           fileName: (result as { fileName?: string }).fileName,
           sizeBytes: (result as { sizeBytes?: number }).sizeBytes
@@ -488,7 +488,7 @@ function handleComposerKeydown(event: KeyboardEvent): void {
 /** 附件预览：图片看大图，非图片用系统程序打开。 */
 async function openAttachment(item: PendingAttachment): Promise<void> {
   if (!item.mimeType.startsWith('image/')) {
-    await window.orbby.attachments.openFile(chat.state.activeEntityKey, item.localPath)
+    await window.parallax.attachments.openFile(chat.state.activeEntityKey, item.localPath)
     return
   }
   attachmentViewer.value = {
@@ -741,7 +741,7 @@ async function executeCommand(name: string, argument: string): Promise<void> {
         return
       }
       case 'file': {
-        const selected = await window.orbby.attachments.pickFile()
+        const selected = await window.parallax.attachments.pickFile()
         if (!selected) return
         // 只替换最后一个命令片段，保留 '/' 之前的正文
         const current = message.value
@@ -764,18 +764,18 @@ async function executeCommand(name: string, argument: string): Promise<void> {
       case 'project': {
         const projectName = argument.trim()
         if (!projectName) {
-          await local('用法：/project 项目名，将在用户目录/OrbbyProjects 下创建空目录并选中项目。')
+          await local('用法：/project 项目名，将在用户目录/ParallaxProjects 下创建空目录并选中项目。')
           return
         }
         const entity = chat.state.activeEntityKey
-        const project = await window.orbby.projects.createLocal(
+        const project = await window.parallax.projects.createLocal(
           projectName, entity.startsWith('bot:') ? entity.slice(4) : undefined,
         )
         showToast(`已创建项目：${project.name}`)
         return
       }
       case 'rollback': {
-        const result = await window.orbby.undo.last()
+        const result = await window.parallax.undo.last()
         await local(result || '没有可回滚的文件改动')
         return
       }
@@ -783,7 +783,7 @@ async function executeCommand(name: string, argument: string): Promise<void> {
         await chat.retryLast()
         return
       case 'copy': {
-        const snapshot = await window.orbby.session.current(chat.state.activeEntityKey)
+        const snapshot = await window.parallax.session.current(chat.state.activeEntityKey)
         if (!snapshot.messages.length) {
           await local('当前没有可复制的对话内容')
           return
@@ -799,7 +799,7 @@ async function executeCommand(name: string, argument: string): Promise<void> {
           return
         }
         const text = messages
-            .map((item) => `${item.internalEvent ? '[应用通知]' : item.isUser ? '[用户]' : `[${activeBotCard.value?.name ?? 'Orbby'}]`} ${item.text}`)
+            .map((item) => `${item.internalEvent ? '[应用通知]' : item.isUser ? '[用户]' : `[${activeBotCard.value?.name ?? 'Parallax'}]`} ${item.text}`)
             .join('\n\n')
         await navigator.clipboard.writeText(text)
         await local('已复制当前对话文本')
@@ -833,7 +833,7 @@ function handleDocumentClick(event: MouseEvent): void {
 
 async function selectPersonality(value: AgentPersonality): Promise<void> {
   try {
-    const saved = await window.orbby.prefs.savePersonality(value)
+    const saved = await window.parallax.prefs.savePersonality(value)
     personality.value = saved as AgentPersonality
     personalityMenuOpen.value = false
     showToast(`已切换为${PERSONALITY_LABELS[value]}风格`)
@@ -863,7 +863,7 @@ onMounted(async () => {
   window.addEventListener('focus', focusComposerOnWindowFocus)
   focusComposerOnWindowFocus()
   void todoStore.load()
-  const api = window.orbby
+  const api = window.parallax
   if (!api) return
   runtime.value = await api.getRuntimeStatus()
   settings.value = await api.getSettings()
@@ -910,16 +910,16 @@ onBeforeUnmount(() => {
 })
 
 function minimizeWindow(): void {
-  void window.orbby?.window.minimize()
+  void window.parallax?.window.minimize()
 }
 
 async function toggleMaximize(): Promise<void> {
   // 真实状态只由 onMaximizedChanged 推送决定：副屏最大化的返回值不可靠，不能反向覆盖
-  await window.orbby?.window.toggleMaximize()
+  await window.parallax?.window.toggleMaximize()
 }
 
 function closeWindow(): void {
-  void window.orbby?.window.close()
+  void window.parallax?.window.close()
 }
 
 </script>
@@ -943,7 +943,7 @@ function closeWindow(): void {
       </header>
       <div class="shell">
         <nav class="side-rail" aria-label="外观设置">
-          <img class="side-rail-logo" :src="orbbyIcon" alt="Orbby"/>
+          <img class="side-rail-logo parallax-logo" :src="parallaxIcon" alt="Parallax"/>
           <button type="button" :disabled="themeSwitching"
                   :title="themeDark ? '切换到浅色主题' : '切换到深色主题'"
                   :aria-label="themeDark ? '切换到浅色主题' : '切换到深色主题'"

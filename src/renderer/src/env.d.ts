@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 
-import type { OrbbyApi } from '@shared/types'
+import type { ParallaxApi } from '@shared/types'
 
 declare global {
   interface Window {
-    orbby: OrbbyApi
+    parallax: ParallaxApi
   }
 }
 

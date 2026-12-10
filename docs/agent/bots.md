@@ -6,9 +6,9 @@
 
 ## 定义、身份与规范
 
-- 同一概念只留一份实现：Agent 协议在 `src/shared/agent-protocol.ts`，Bot 定义、卡片与规范类型在 `src/shared/bot-protocol.ts`；Bot 分内置与用户两种——内置定义按目录组织在 `agent-runtime/bots/<id>/`（`index.ts` 导出 `BotModule` + 头像 + `rules.md`，注册表 `bots/index.ts`），用户 Bot 由 `agent-runtime/services/bot-loader.ts` 扫描 `~/.orbby/bots/<id>/`；两者统一归一化成 `BotModule`（定义 + 自有工具），`services/bot-service.ts` 只做汇总与查找；性格预设文案只在 `PERSONALITY_PRESETS`（shared）。
+- 同一概念只留一份实现：Agent 协议在 `src/shared/agent-protocol.ts`，Bot 定义、卡片与规范类型在 `src/shared/bot-protocol.ts`；Bot 分内置与用户两种——内置定义按目录组织在 `agent-runtime/bots/<id>/`（`index.ts` 导出 `BotModule` + 头像 + `rules.md`，注册表 `bots/index.ts`），用户 Bot 由 `agent-runtime/services/bot-loader.ts` 扫描 `~/.parallax/bots/<id>/`；两者统一归一化成 `BotModule`（定义 + 自有工具），`services/bot-service.ts` 只做汇总与查找；性格预设文案只在 `PERSONALITY_PRESETS`（shared）。
 - Bot 字段分工固定：`id` 是落盘（会话目录 `sessions/bot-<id>/`、协议实体 key `bot:<id>`、最近使用）用的 ASCII slug，改名只动 `name`；`source` 区分 `builtin` / `user`，决定规范、头像与数据目录的读取位置；`name` 为显示名，支持中文或英文，`tag` 为中文功能标签，`description` 为长描述，`avatarBg` 为头像底色（透明 SVG 垫底用）；`findBot()` 仅按当前 id/name/tag 匹配，不保留旧名称或旧 id 的兼容逻辑；更换 id 时同步修改定义目录和注册表，不迁移旧会话。
-- Bot 规范按来源分派：内置 Bot 是「定义目录默认 + 用户补充」——默认内容来自 `bots/<id>/rules.md`，用户补充写入 `~/.orbby/bots/<id>/rules.custom.md`，两者按顺序拼接生效（不是覆盖）；用户 Bot 同理，默认来自 `~/.orbby/bots/<id>/rules.md`，补充也写同目录 `rules.custom.md`。**两类 Bot 都没有 `.bak`、无审计、无头像副本**。头像同样按来源读取：内置读 `bots/<id>/`（打包后读 `resources/bots/`），用户读 `~/.orbby/bots/<id>/`；支持固定名称 `avatar.svg`、`avatar.png`、`avatar.jpg`，多文件并存时按此顺序优先读取，以对应 MIME 的 base64 data URL 传给渲染层，不创建头像副本。读写唯一实现是 `agent-runtime/services/bot-rules-store.ts`；入口有两个——Bot 信息弹窗的「查看与编辑规范」（经 IPC 走 `bots:rules-*` 通道），以及主 Agent 专属工具 `read_bot_rules` / `update_bot_rules`（`tools/bot-rules-tools.ts`，写工具只整体替换用户补充部分，标 `userTurnOnly` 并列入 `MAIN_ONLY_TOOLS`，Bot 不可见）；Bot 每个执行回合开始时读一次文件，改完下一次执行生效。删除用户 Bot（`services/bots.ts` 的 `deleteUserBot`）删除整个 `bots/<id>/`（规范补充随目录一起消失）与 `sessions/bot-<id>/`；Bot 正在执行或等待回复时拒绝删除。
+- Bot 规范按来源分派：内置 Bot 是「定义目录默认 + 用户补充」——默认内容来自 `bots/<id>/rules.md`，用户补充写入 `~/.parallax/bots/<id>/rules.custom.md`，两者按顺序拼接生效（不是覆盖）；用户 Bot 同理，默认来自 `~/.parallax/bots/<id>/rules.md`，补充也写同目录 `rules.custom.md`。**两类 Bot 都没有 `.bak`、无审计、无头像副本**。头像同样按来源读取：内置读 `bots/<id>/`（打包后读 `resources/bots/`），用户读 `~/.parallax/bots/<id>/`；支持固定名称 `avatar.svg`、`avatar.png`、`avatar.jpg`，多文件并存时按此顺序优先读取，以对应 MIME 的 base64 data URL 传给渲染层，不创建头像副本。读写唯一实现是 `agent-runtime/services/bot-rules-store.ts`；入口有两个——Bot 信息弹窗的「查看与编辑规范」（经 IPC 走 `bots:rules-*` 通道），以及主 Agent 专属工具 `read_bot_rules` / `update_bot_rules`（`tools/bot-rules-tools.ts`，写工具只整体替换用户补充部分，标 `userTurnOnly` 并列入 `MAIN_ONLY_TOOLS`，Bot 不可见）；Bot 每个执行回合开始时读一次文件，改完下一次执行生效。删除用户 Bot（`services/bots.ts` 的 `deleteUserBot`）删除整个 `bots/<id>/`（规范补充随目录一起消失）与 `sessions/bot-<id>/`；Bot 正在执行或等待回复时拒绝删除。
 
 ## 用户 Bot 目录与加载
 
@@ -26,7 +26,7 @@
 
 ### CLI 代理分工与结果返回
 
-Codex、Claude 内置模块通过主进程 `BotModule.createCli` 为每个 `BotManager` 创建独立的常驻客户端，不经过工具注册、工具执行器或 Orbby 代理模型，不依赖 Orbby 的模型配置。每轮将输入正文直接作为 prompt 转发；有附件时追加已落盘附件的绝对路径。工作目录取目标 Bot 自己选中的项目地址；无项目时使用 Electron 的系统桌面路径（支持桌面重定向），测试桌面为 `ORBBY_TEST_HOME/Desktop`。已选项目地址为空、不是绝对路径或不是现存目录时直接报错，不悄悄回退到桌面。
+Codex、Claude 内置模块通过主进程 `BotModule.createCli` 为每个 `BotManager` 创建独立的常驻客户端，不经过工具注册、工具执行器或 Parallax 代理模型，不依赖 Parallax 的模型配置。每轮将输入正文直接作为 prompt 转发；有附件时追加已落盘附件的绝对路径。工作目录取目标 Bot 自己选中的项目地址；无项目时使用 Electron 的系统桌面路径（支持桌面重定向），测试桌面为 `PARALLAX_TEST_HOME/Desktop`。已选项目地址为空、不是绝对路径或不是现存目录时直接报错，不悄悄回退到桌面。
 
 每种客户端只保留当前目录的一条常驻连接，同一对话内后续消息使用相同进程及 CLI 会话。Codex 每条连接只初始化一次并调用 `thread/start` 创建新 thread，后续通过 `turn/start` 发送输入；Claude 每轮发送一条 JSON user 消息并等待 `result`，不关闭 stdin。不调用 `thread/resume`，不传 `--resume`，也不再读取或写入旧的 `data/sessions.json`；旧映射文件可留存但不生效。
 
@@ -34,7 +34,7 @@ Codex、Claude 内置模块通过主进程 `BotModule.createCli` 为每个 `BotM
 
 停止与超时优先发送 Codex `turn/interrupt` 或 Claude `control_request/interrupt`，收到该轮终态后保留进程；握手阶段无法中断、发送中断失败或两秒内无终态时终止进程树，下次消息重新连接并新开会话。运行时关闭／重启及应用退出会等待常驻进程回收。`bot/cli-process.ts` 是 JSONL 解码、进程树清理与当前连接管理的共用实现；协议行上限 4MB，异常退出会拒绝所有在途等待器，不让回合永久挂起。
 
-直连保留 Bot 排队、取消、超时、委托完成通知及会话写入守卫。正文经 `CliRequest.onText` 增量推送到既有 `agent.token` 链路，完整最终答复作为普通助手消息落盘；不发送 `tool.start`／`tool.result`，不保存 `ToolEvent`，也不生成工具卡片或工具详情入口。停止、清空或换会话后的晚到增量被丢弃。CLI 原生执行过程以 `notice` 日志保存，`data.source` 为 `cli`，不使用 `data.toolProgress`。原 Bot 的系统规范、用户补充规范、项目资料／规范及 Orbby 聊天历史不自动拼入 CLI 输入；CLI 自己维护模型上下文并读取其支持的项目规则文件。「查看上下文」运行中展示本次对话的历史、本轮实际转发内容及正在输出的助手正文，空闲时展示保存的聊天记录；通过 `ContextSnapshot.notice` 明确说明可见范围，不代表 CLI 内部完整上下文，不展示已移除的代理提示词或工具定义。
+直连保留 Bot 排队、取消、超时、委托完成通知及会话写入守卫。正文经 `CliRequest.onText` 增量推送到既有 `agent.token` 链路，完整最终答复作为普通助手消息落盘；不发送 `tool.start`／`tool.result`，不保存 `ToolEvent`，也不生成工具卡片或工具详情入口。停止、清空或换会话后的晚到增量被丢弃。CLI 原生执行过程以 `notice` 日志保存，`data.source` 为 `cli`，不使用 `data.toolProgress`。原 Bot 的系统规范、用户补充规范、项目资料／规范及 Parallax 聊天历史不自动拼入 CLI 输入；CLI 自己维护模型上下文并读取其支持的项目规则文件。「查看上下文」运行中展示本次对话的历史、本轮实际转发内容及正在输出的助手正文，空闲时展示保存的聊天记录；通过 `ContextSnapshot.notice` 明确说明可见范围，不代表 CLI 内部完整上下文，不展示已移除的代理提示词或工具定义。
 
 CLI 成功时仅返回答复正文，不附加会话 ID、新建／续接标记、轮数、耗时、费用或 token 用量统计。执行结果由 Bot 与主 Agent 原样返回，不总结改写或再次验证；用户另行要求检查或继续修改时才开展后续工作。主 Agent 收到的完成通知仍是摘要，需通过 `read_bot_session` 按 `delegationId` 找到完整结果；该工具保留消息完整正文，不再按 2000 字符截断。读取完整结果不属于再次验证。
 
@@ -51,7 +51,7 @@ Codex 的 `cli.ts` 接收 app-server 通知，通过 `onProgress` 保存阶段�
 用户 Bot 与内置 Bot 走同一条加载/执行路径，目录即定义：
 
 ```
-~/.orbby/bots/<id>/
+~/.parallax/bots/<id>/
   bot.json          # 用户 Bot 必填：身份与工具白名单（内置 Bot 不需要，目录里通常只有 rules.custom.md 与 data/）
   tools.js          # 可选：自有工具实现（也支持 tools.mjs，二者不能并存）
   rules.md          # 可选：默认规范/提示词（就是该 Bot 的规范，无副本）
@@ -61,7 +61,7 @@ Codex 的 `cli.ts` 接收 app-server 通知，通过 `onProgress` 保存阶段�
   data/             # 可选：Bot 跨会话持久化目录（ctx.bot.dataDir）
 ```
 
-Bot 的会话与定义分根：会话在 `~/.orbby/sessions/bot-<id>/<时间戳>/`，对话原文、请求报文与日志都按实体会话落盘；`sessions/` 与 `bots/` 是两棵树，删除 Bot 时两者一起删。
+Bot 的会话与定义分根：会话在 `~/.parallax/sessions/bot-<id>/<时间戳>/`，对话原文、请求报文与日志都按实体会话落盘；`sessions/` 与 `bots/` 是两棵树，删除 Bot 时两者一起删。
 
 - `id` 是目录名，`^[a-z][a-z0-9-]{0,31}$`；与内置 Bot 的 id/name/tag 冲突、或与已加载用户 Bot 冲突时跳过并记入加载错误。
 - `bot.json`：`{ name, tag, description, tools, maxSteps?, timeoutMs?, avatarBg? }`；`tools` 同时列共享工具与自有工具，必须显式声明。旧 `notifyAgent` 字段忽略，不再进入 Bot 定义；唤醒由每次委托/上报的 `wakeAgent` 决定。

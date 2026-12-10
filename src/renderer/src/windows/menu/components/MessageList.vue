@@ -52,7 +52,10 @@ interface DisplayGroup {
   key: string
 }
 
-/** 连续的 Orbby 消息共用一张卡片；用户消息与应用通知各自成组。 */
+/**
+ * 连续的 Parallax 消息共用一张卡片；用户消息与应用通知各自成组。
+ * 每条助手消息独立渲染工具概览，不同轮次的工具调用不合并进同一容器。
+ */
 const displayGroups = computed<DisplayGroup[]>(() => {
   const groups: DisplayGroup[] = []
   messages.value.forEach((message, index) => {
@@ -68,27 +71,8 @@ const displayGroups = computed<DisplayGroup[]>(() => {
     const speaker = message.isUser ? 'user' : 'agent'
     const last = groups[groups.length - 1]
     if (speaker === 'agent' && last?.speaker === 'agent') {
-      const previous = last.items[last.items.length - 1]
-      // 工具先于正文展示：上一段只有工具时，接上本段工具与正文，避免出现相邻的折叠区。
-      // 特殊卡片、附件与通信对象变化保留原边界，原始消息和落盘数据不参与合并。
-      if (
-        previous.toolEvents.length && !previous.text.trim() &&
-        !previous.todoMode && !previous.attachments.length &&
-        !message.todoMode && !message.attachments.length &&
-        previous.from === message.from && previous.to === message.to
-      ) {
-        last.items[last.items.length - 1] = {
-          ...previous,
-          text: message.text,
-          toolEvents: [...previous.toolEvents, ...message.toolEvents],
-          fileChanges: [...previous.fileChanges, ...message.fileChanges],
-        }
-        // 使用末段下标判断流式和失败状态，组件 key 则沿用本展示段的位置。
-        last.indices[last.indices.length - 1] = index
-      } else {
-        last.items.push(message)
-        last.indices.push(index)
-      }
+      last.items.push(message)
+      last.indices.push(index)
     } else {
       groups.push({ speaker, items: [message], indices: [index], key: message.id ?? `message-${index}` })
     }

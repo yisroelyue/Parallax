@@ -1,5 +1,5 @@
 /*
- * Orbby 主题 token，逐项对应 Flutter 版 lib/theme/chat_theme.dart 的 ChatThemeData。
+ * Parallax 主题 token，逐项对应 Flutter 版 lib/theme/chat_theme.dart 的 ChatThemeData。
  * 新增颜色一律在这里加变量，禁止在组件里写死色值。
  */
 
@@ -73,7 +73,7 @@
   --agent-avatar-forge: #e7b84b;
   --agent-avatar-lens: #83b45a;
   --user-avatar-foreground: #ffffff;
-  /* Agent（Orbby）头像底色：列表与对话区、深浅主题统一使用蓝色。 */
+  /* Agent（Parallax）头像底色：列表与对话区、深浅主题统一使用蓝色。 */
   --agent-avatar-bg: #3a3a3a;
   /* 主窗口外框左上角的产物预览光晕 */
   --agent-frame-corner-glow-color: rgba(200, 107, 255, 0.12);
@@ -182,6 +182,7 @@
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --parallax-logo-image: url('../../../../assets/logo-w.svg');
 
 
   --surface: #191a1c;
@@ -290,6 +291,7 @@
 
 /* 浅色 */
 :root[data-theme='light'] {
+  --parallax-logo-image: url('../../../../assets/logo.svg');
   color-scheme: light;
 
 

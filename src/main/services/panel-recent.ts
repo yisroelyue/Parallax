@@ -1,5 +1,5 @@
 import { readJson, writeJson } from '../storage/json-store'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 import type { PanelRecentItems } from '../../shared/types'
 
 const EMPTY: PanelRecentItems = { apps: [], bots: [] }
@@ -15,7 +15,7 @@ function normalize(value: unknown): PanelRecentItems {
 }
 
 export async function loadPanelRecentItems(): Promise<PanelRecentItems> {
-  return normalize(await readJson<unknown>(ORBBY_PATHS.panelRecentItemsFile))
+  return normalize(await readJson<unknown>(PARALLAX_PATHS.panelRecentItemsFile))
 }
 
 export async function recordPanelRecentItem(
@@ -24,6 +24,6 @@ export async function recordPanelRecentItem(
 ): Promise<PanelRecentItems> {
   const recent = await loadPanelRecentItems()
   recent[kind] = [id, ...recent[kind].filter((item) => item !== id)].slice(0, 100)
-  await writeJson(ORBBY_PATHS.panelRecentItemsFile, recent)
+  await writeJson(PARALLAX_PATHS.panelRecentItemsFile, recent)
   return recent
 }

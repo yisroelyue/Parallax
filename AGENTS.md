@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Orbby Agent：Electron + Vue 3 + TypeScript 桌面 Agent。
+Parallax：Electron + Vue 3 + TypeScript 桌面 Agent。
 
 ## 全局约定（必读）
 
@@ -12,7 +12,7 @@ Orbby Agent：Electron + Vue 3 + TypeScript 桌面 Agent。
 - 新窗口沿用「每个窗口一个 BrowserWindow + 独立 HTML 入口 + 独立 entry」的结构。
 - 渲染进程传给主进程的对象**必须先在渲染层 `toPlain()`**（`src/shared/plain.ts`）：IPC 参数在**进入 preload 之前的 contextBridge 层**就被序列化，Vue 的 `reactive`/`ref`（Proxy）会在那里直接抛「An object could not be cloned」，preload 里的去代理来不及执行。典型踩坑：消息对象本身是新建的普通对象，但 `toolEvents`/`attachments`/`fileChanges` 是代理数组——空数组能过桥，一旦有元素就失败。preload 的 `invoke` 仍会兜底展开一次。
 - 同一概念只留一份实现：Agent 协议在 `src/shared/agent-protocol.ts`，Bot 定义、卡片与规范类型在 `src/shared/bot-protocol.ts`，性格预设文案只在 shared 的 `PERSONALITY_PRESETS`。
-- 主进程是会话唯一写者；数据路径使用 `ORBBY_PATHS`，保证测试数据隔离。改会话生命周期前先读下表中的会话文档。
+- 主进程是会话唯一写者；数据路径使用 `PARALLAX_PATHS`，保证测试数据隔离。改会话生命周期前先读下表中的会话文档。
 
 ## 技术栈
 

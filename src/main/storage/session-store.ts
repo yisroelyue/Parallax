@@ -1,7 +1,7 @@
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { readJson, writeJson } from './json-store'
 import {
-  ORBBY_PATHS,
+  PARALLAX_PATHS,
   sessionAttachmentsDir,
   sessionConversationFile,
   sessionDir,
@@ -24,7 +24,7 @@ import type { StoredConversation, StoredMessage } from '../../shared/chat'
 /**
  * 会话存储唯一入口。
  *
- * 布局：`~/.orbby/sessions/<entity>/<YYYYMMDD-HHmmss-SSS>/`，一个会话一个时间戳目录。
+ * 布局：`~/.parallax/sessions/<entity>/<YYYYMMDD-HHmmss-SSS>/`，一个会话一个时间戳目录。
  * 当前会话 id 只保存在进程内存里；清空 = 给旧目录写结束标记 + 新建一个目录。
  * 没有 state.json / generation：会话 id 本身就是写入守卫，换 id 后旧写入自然失效。
  */
@@ -298,7 +298,7 @@ export async function listSessionDirs(entity: SessionEntity): Promise<string[]> 
 
 /** 测试隔离：删除整个会话根并清空内存状态。 */
 export async function clearAllSessionsForTest(): Promise<void> {
-  await rm(ORBBY_PATHS.sessionsDir, { recursive: true, force: true })
+  await rm(PARALLAX_PATHS.sessionsDir, { recursive: true, force: true })
   active.clear()
   statuses.clear()
   previews.clear()

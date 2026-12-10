@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { PERSONALITY_PRESETS, type AgentPersonality } from '../../shared/agent-protocol'
 import type { MenuLayout, StartupAnimation, ThemeName } from '../../shared/types'
-import { ORBBY_PATHS } from '../storage/paths'
+import { PARALLAX_PATHS } from '../storage/paths'
 
 /**
  * 个人偏好的小文件持久化：
@@ -10,7 +10,7 @@ import { ORBBY_PATHS } from '../storage/paths'
  * - `setting/menu_theme.json`：`{theme:'dark'|'light'}`（2 空格缩进），默认 dark。
  * - `setting/menu_layout.json`：左区隐藏的区块 ID，缺失时默认全部显示。
  *
- * 之所以与 orbby_settings.json 分开，是为了避免两个窗口并发写同一文件。
+ * 之所以与 parallax_settings.json 分开，是为了避免两个窗口并发写同一文件。
  * 性格预设的取值与文案统一在 shared/agent-protocol.ts（PERSONALITY_PRESETS）。
  */
 
@@ -36,7 +36,7 @@ export function resolvePersonality(input: string): {
 
 export async function loadPersonality(): Promise<AgentPersonality> {
   try {
-    const json = JSON.parse(await readFile(ORBBY_PATHS.personalityFile, 'utf8')) as {
+    const json = JSON.parse(await readFile(PARALLAX_PATHS.personalityFile, 'utf8')) as {
       name?: unknown
     }
     const value = String(json.name ?? 'humor')
@@ -47,8 +47,8 @@ export async function loadPersonality(): Promise<AgentPersonality> {
 }
 
 export async function savePersonality(name: string): Promise<void> {
-  await mkdir(dirname(ORBBY_PATHS.personalityFile), { recursive: true })
-  await writeFile(ORBBY_PATHS.personalityFile, JSON.stringify({ name }), 'utf8')
+  await mkdir(dirname(PARALLAX_PATHS.personalityFile), { recursive: true })
+  await writeFile(PARALLAX_PATHS.personalityFile, JSON.stringify({ name }), 'utf8')
 }
 
 let themeCached = false
@@ -59,7 +59,7 @@ export async function loadMenuTheme(): Promise<ThemeName> {
   if (themeCached) return darkTheme ? 'dark' : 'light'
   themeCached = true
   try {
-    const json = JSON.parse(await readFile(ORBBY_PATHS.menuThemeFile, 'utf8')) as unknown
+    const json = JSON.parse(await readFile(PARALLAX_PATHS.menuThemeFile, 'utf8')) as unknown
     darkTheme =
       json !== null && typeof json === 'object' && (json as { theme?: unknown }).theme === 'light'
         ? false
@@ -74,9 +74,9 @@ export async function saveMenuTheme(dark: boolean): Promise<ThemeName> {
   darkTheme = dark
   themeCached = true
   try {
-    await mkdir(dirname(ORBBY_PATHS.menuThemeFile), { recursive: true })
+    await mkdir(dirname(PARALLAX_PATHS.menuThemeFile), { recursive: true })
     await writeFile(
-      ORBBY_PATHS.menuThemeFile,
+      PARALLAX_PATHS.menuThemeFile,
       JSON.stringify({ theme: dark ? 'dark' : 'light' }, null, 2),
       'utf8',
     )
@@ -90,7 +90,7 @@ const startupAnimations = new Set<StartupAnimation>(['pulse', 'tiles', 'type', '
 
 export async function loadStartupAnimation(): Promise<StartupAnimation> {
   try {
-    const value = JSON.parse(await readFile(ORBBY_PATHS.startupAnimationFile, 'utf8')) as { animation?: unknown }
+    const value = JSON.parse(await readFile(PARALLAX_PATHS.startupAnimationFile, 'utf8')) as { animation?: unknown }
     return typeof value.animation === 'string' && startupAnimations.has(value.animation as StartupAnimation)
       ? value.animation as StartupAnimation
       : 'progress'
@@ -103,8 +103,8 @@ export async function saveStartupAnimation(value: unknown): Promise<StartupAnima
   if (typeof value !== 'string' || !startupAnimations.has(value as StartupAnimation)) {
     throw new TypeError('无效的启动动画')
   }
-  await mkdir(dirname(ORBBY_PATHS.startupAnimationFile), { recursive: true })
-  await writeFile(ORBBY_PATHS.startupAnimationFile, JSON.stringify({ animation: value }, null, 2), 'utf8')
+  await mkdir(dirname(PARALLAX_PATHS.startupAnimationFile), { recursive: true })
+  await writeFile(PARALLAX_PATHS.startupAnimationFile, JSON.stringify({ animation: value }, null, 2), 'utf8')
   return value as StartupAnimation
 }
 
@@ -117,7 +117,7 @@ function parseMenuLayout(value: unknown): MenuLayout | null {
 
 export async function loadMenuLayout(): Promise<MenuLayout | null> {
   try {
-    return parseMenuLayout(JSON.parse(await readFile(ORBBY_PATHS.menuLayoutFile, 'utf8')))
+    return parseMenuLayout(JSON.parse(await readFile(PARALLAX_PATHS.menuLayoutFile, 'utf8')))
   } catch {
     return null
   }
@@ -126,6 +126,6 @@ export async function loadMenuLayout(): Promise<MenuLayout | null> {
 export async function saveMenuLayout(value: unknown): Promise<void> {
   const layout = parseMenuLayout(value)
   if (!layout) throw new TypeError('无效的左区布局设置')
-  await mkdir(dirname(ORBBY_PATHS.menuLayoutFile), {recursive: true})
-  await writeFile(ORBBY_PATHS.menuLayoutFile, JSON.stringify(layout, null, 2), 'utf8')
+  await mkdir(dirname(PARALLAX_PATHS.menuLayoutFile), {recursive: true})
+  await writeFile(PARALLAX_PATHS.menuLayoutFile, JSON.stringify(layout, null, 2), 'utf8')
 }

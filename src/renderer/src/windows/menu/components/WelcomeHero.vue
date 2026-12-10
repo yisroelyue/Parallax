@@ -6,7 +6,7 @@
  *   悬停或聚焦时下方文案切换为该 Bot 的名字与职责。
  * - Bot 列表由宿主传入：用户 Bot 优先、展示全部可用 Bot、已剔除加载失败项。
  */
-import orbbyIcon from '@assets/logo.png'
+import parallaxIcon from '@assets/logo.svg'
 import { ref } from 'vue'
 import type { BotCard } from '@shared/bot-protocol'
 import type { SessionEntity } from '@shared/session'
@@ -38,7 +38,7 @@ function selectBot(id: string): void {
 
 <template>
   <div class="conversation welcome" aria-label="欢迎">
-    <h1><img class="eyebrow-logo" :src="orbbyIcon" alt=""/>有什么要做的？</h1>
+    <h1><img class="eyebrow-logo parallax-logo" :src="parallaxIcon" alt=""/>有什么要做的？</h1>
     <div v-if="bots.length" class="welcome-bots" aria-label="Bot 入口">
       <div class="welcome-bot-images" aria-hidden="true">
         <img v-for="bot in bots" :key="bot.id" :src="bot.avatar" alt=""
@@ -59,7 +59,7 @@ function selectBot(id: string): void {
       <template v-if="hoverBot">
         <span class="welcome-caption-bot"><b>{{ botLabel(hoverBot) }}</b> — {{ hoverBot.description }}</span>
       </template>
-      <template v-else>点击 Bot 进入与它的会话，也可直接和 Orbby 对话。</template>
+      <template v-else>点击 Bot 进入与它的会话，也可直接和 Parallax 对话。</template>
     </p>
   </div>
 </template>

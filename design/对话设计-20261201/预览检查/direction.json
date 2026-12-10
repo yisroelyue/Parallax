@@ -5,7 +5,7 @@
  "seed": 956869438,
  "input": {
   "kind": "workspace",
-  "brief": "Orbby desktop agent chat, preserve existing frame and contacts, compact bot completion receipt",
+  "brief": "Parallax desktop agent chat, preserve existing frame and contacts, compact bot completion receipt",
   "theme": "light",
   "screens": [
    "inbox"

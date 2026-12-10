@@ -6,11 +6,11 @@
 
 ## 自动化测试（AI 迭代契约）
 
-架构：**旁路测试桥 + stdio 协议 + 自包含报告**，五层各司其职——外部 AI 代理（迭代主体）→ `testing/` 装备（quick / cli / transport / runner / assertions / judge / reporter / report / suite）→ stdio 前缀行 JSONL（`##ORBBY-TEST##`，免疫 stdout 噪音）→ `src/main/testing/` 桥（仅 `--orbby-test-mode` 激活，转发既有 service）→ 业务层零感知。协议类型唯一来源：`src/shared/testing-protocol.ts`。渲染层子应用（photo）例外地可被桥穿透：`photo.open` 建窗等就绪、`photo.call` 经 executeJavaScript 驱动页面注册的真实组件函数（`apps/photo/testing.ts`，测试模式 URL 标记 `orbby-test=1` 才挂载，生产零暴露）。
+架构：**旁路测试桥 + stdio 协议 + 自包含报告**，五层各司其职——外部 AI 代理（迭代主体）→ `testing/` 装备（quick / cli / transport / runner / assertions / judge / reporter / report / suite）→ stdio 前缀行 JSONL（`##PARALLAX-TEST##`，免疫 stdout 噪音）→ `src/main/testing/` 桥（仅 `--parallax-test-mode` 激活，转发既有 service）→ 业务层零感知。协议类型唯一来源：`src/shared/testing-protocol.ts`。渲染层子应用（photo）例外地可被桥穿透：`photo.open` 建窗等就绪、`photo.call` 经 executeJavaScript 驱动页面注册的真实组件函数（`apps/photo/testing.ts`，测试模式 URL 标记 `parallax-test=1` 才挂载，生产零暴露）。
 
-隔离范围：测试模式隔离 userData 与数据根（`ORBBY_TEST_HOME`），fixture 会复制成一次性用例目录；跳过全局热键注册，单实例锁因 userData 不同自然绕过。文件和命令工具仍可访问整个磁盘，用例须通过 `${caseDir}` 指向一次性目录。无测试开关时零行为变化；`testing/` 不进打包产物。**agent-runtime 内部数据路径必须走 `ORBBY_PATHS`**，否则隔离写穿。
+隔离范围：测试模式隔离 userData 与数据根（`PARALLAX_TEST_HOME`），fixture 会复制成一次性用例目录；跳过全局热键注册，单实例锁因 userData 不同自然绕过。文件和命令工具仍可访问整个磁盘，用例须通过 `${caseDir}` 指向一次性目录。无测试开关时零行为变化；`testing/` 不进打包产物。**agent-runtime 内部数据路径必须走 `PARALLAX_PATHS`**，否则隔离写穿。
 
-- **LLM 策略**：全真实调用。凭据零配置：直接读用户配置（`~/.orbby/setting/orbby_settings.json`）的当前 profile，与生产 `withLlmConfig` 同一来源同一语义 → 经 `settings.provision` 写入隔离数据根 → app 侧仍走生产读设置链路；apiKey 不进用例、报告与事件记录。
+- **LLM 策略**：全真实调用。凭据零配置：直接读用户配置（`~/.parallax/setting/parallax_settings.json`）的当前 profile，与生产 `withLlmConfig` 同一来源同一语义 → 经 `settings.provision` 写入隔离数据根 → app 侧仍走生产读设置链路；apiKey 不进用例、报告与事件记录。
 - **确定性检查（不依赖 LLM）**：`npm run test:session`（会话目录布局、清空换目录、写入守卫与旧会话丢弃）、`npm run test:bot`（Bot 定义、用户目录加载、会话执行、状态与工具权限）、`npm run test:trace`（请求报文脱敏、内联载荷省略、单条 4MB、错误合并、换会话后的文件）。
 - **常驻 CLI 检查**：`test:bot` 中的 `codex-bot.spec.ts` 使用 `cli-fixture.ts` 启动真实本地协议替身，验证两种客户端跨轮 PID 不变、切换目录后新开、中文跨字节解码、完成前正文增量、协议中断后的连接复用、超时兜底回收、崩溃重连、配置变化及销毁；不启动真实模型调用，不读取真实 CLI 历史。Bot 集成用例同时断言无代理模型调用和工具事件，结果直接保存为助手正文；会话边界用例覆盖切换项目／无项目、重复选择、切回旧项目、清空、执行中切换和宿主重启，确认界面清空事件、消息隔离及不使用 resume／旧映射。
 - **密码库确定性检查**：`npm run test:vault`，覆盖自由文本加密落盘、换行与空格保留、错误 PIN 与锁定访问限制、旧 CBC 条目字段合并兼容、编辑与空白正文校验、写盘失败回滚及损坏文件保护；数据根使用独立临时目录。

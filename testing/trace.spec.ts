@@ -20,9 +20,9 @@ const agent: SessionEntity = { kind: 'agent' }
 let agentSessionId = ''
 
 before(async () => {
-  // 所有数据模块必须在 ORBBY_TEST_HOME 生效后再加载，否则 paths 会在真实用户目录上初始化
-  home = await mkdtemp(join(tmpdir(), 'orbby-trace-test-'))
-  process.env.ORBBY_TEST_HOME = home
+  // 所有数据模块必须在 PARALLAX_TEST_HOME 生效后再加载，否则 paths 会在真实用户目录上初始化
+  home = await mkdtemp(join(tmpdir(), 'parallax-trace-test-'))
+  process.env.PARALLAX_TEST_HOME = home
   trace = await import('../src/main/agent-runtime/trace-log')
   logs = await import('../src/main/agent-runtime/session-log')
   store = await import('../src/main/storage/session-store')
