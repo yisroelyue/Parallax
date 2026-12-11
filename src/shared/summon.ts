@@ -11,19 +11,19 @@ export const SUMMON_MIN_CARD_WIDTH = 360
 export const SUMMON_PADDING_X = 20
 /** 卡片上下留白。 */
 export const SUMMON_PADDING_Y = 14
-/** 折叠态卡片高度（无内容时只有输入坞）。 */
+/** 消息卡无消息时的卡片高度（只有输入坞）。 */
 export const SUMMON_COLLAPSED_CARD_HEIGHT = 60
-/** 折叠态窗口高度。 */
+/** 消息卡无消息时的窗口高度。 */
 export const SUMMON_COLLAPSED_HEIGHT = SUMMON_COLLAPSED_CARD_HEIGHT + SUMMON_PADDING_Y * 2
-/** 紧凑态卡片高度上限占工作区高度的比例。 */
+/** 消息卡高度上限占工作区高度的比例。 */
 export const SUMMON_COMPACT_MAX_RATIO = 0.55
-/** 扩展态窗口顶部与工作区顶部的距离。 */
+/** 对话卡窗口顶部与工作区顶部的距离。 */
 export const SUMMON_EXPANDED_TOP_OFFSET = 12
 /** 卡片底边与工作区底部的距离。 */
 export const SUMMON_BOTTOM_OFFSET = 28
 
 /** 主进程下发给渲染层的尺寸信息。 */
 export interface SummonMetrics {
-  /** 紧凑态卡片高度上限（不含上下留白）；渲染层用它限制卡片自然高度。 */
+  /** 消息卡高度上限（不含上下留白）；渲染层用它限制卡片自然高度。 */
   compactMaxCardHeight: number
 }

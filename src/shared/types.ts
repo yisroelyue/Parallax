@@ -54,6 +54,8 @@ export interface AppSettings {
   userName: string
   /** 用户头像：data URL，空串回退内置占位图 */
   userAvatar: string
+  /** 资料窗口停靠侧；旧配置默认左侧。 */
+  sidePanelSide: 'left' | 'right'
 }
 
 export interface RuntimeStatus {
@@ -63,7 +65,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'summon'
+export type WindowName = 'summon' | 'sidePanel'
 
 export interface WindowBounds {
   x: number
@@ -328,6 +330,11 @@ export interface ParallaxApi {
   writeRendererLog(entry: RendererLogEntry): Promise<void>
   getSettings(): Promise<AppSettings>
   saveSettings(settings: AppSettings): Promise<AppSettings>
+  sidePanel: {
+    open(page?: 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings'): Promise<void>
+    close(): Promise<void>
+    onNavigate(listener: (page: string) => void): () => void
+  }
   getRuntimeStatus(): Promise<RuntimeStatus>
   restartRuntime(): Promise<RuntimeStatus>
   onRuntimeStatusChanged(listener: (status: RuntimeStatus) => void): () => void

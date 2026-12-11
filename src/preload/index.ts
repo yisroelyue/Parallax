@@ -141,6 +141,11 @@ const api: ParallaxApi = {
   writeRendererLog: (entry: RendererLogEntry) => invoke(IPC.rendererLogWrite, entry),
   getSettings: () => invoke(IPC.settingsGet),
   saveSettings: (settings: AppSettings) => invoke(IPC.settingsSave, settings),
+  sidePanel: {
+    open: (page) => invoke(IPC.sidePanelOpen, page),
+    close: () => invoke(IPC.sidePanelClose),
+    onNavigate: (listener) => subscribe(IPC.sidePanelNavigate, listener),
+  },
   getRuntimeStatus: () => invoke(IPC.runtimeStatus),
   restartRuntime: () => invoke(IPC.runtimeRestart),
   onRuntimeStatusChanged: (listener: (status: RuntimeStatus) => void) =>

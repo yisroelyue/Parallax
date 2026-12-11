@@ -38,6 +38,35 @@ function readTitle(hwnd: unknown): string {
   return len > 0 ? buf.toString('utf16le', 0, len * 2).slice(0, 60) : ''
 }
 export function foregroundHandle(): string { return handleText(native().foreground()) }
+
+/**
+ * 把焦点还给指定窗口句柄。
+ * Windows 对 SetForegroundWindow 有限制，直接失败时沿用 focusWindow 的
+ * AttachThreadInput + Alt 兜底；返回是否真正切换成功。
+ */
+export function focusHandle(handle: string): boolean {
+  if (process.platform !== 'win32' || !handle || handle === '0' || handle === 'null') return false
+  let hwnd: bigint
+  try {
+    hwnd = BigInt(handle)
+  } catch {
+    return false
+  }
+  const n = native()
+  n.focus(hwnd)
+  if (handleText(n.foreground()) === handle) return true
+  const foreground = n.foreground()
+  const foregroundThread = foreground ? n.pid(foreground, [0]) : 0
+  const currentThread = n.currentThread()
+  const attached = foregroundThread > 0 && n.attachInput(currentThread, foregroundThread, true)
+  try {
+    pressKeys(['alt'])
+    n.focus(hwnd)
+  } finally {
+    if (attached) n.attachInput(currentThread, foregroundThread, false)
+  }
+  return handleText(n.foreground()) === handle
+}
 function enumerateWindows(limit: number): WindowInfo[] {
   const n = native()
   const found: WindowInfo[] = []

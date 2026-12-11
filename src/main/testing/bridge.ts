@@ -174,6 +174,7 @@ function createTestingBridge(): TestingBridge {
           },
           userName: '',
           userAvatar: '',
+          sidePanelSide: 'left',
         })
         // 应答脱敏：不回传 apiKey
         return { profileId: 'test-profile', baseUrl: llm.url, model: llm.model }

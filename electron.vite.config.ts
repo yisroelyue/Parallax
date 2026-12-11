@@ -51,6 +51,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           summon: resolve(__dirname, 'src/renderer/summon.html'),
+          sidePanel: resolve(__dirname, 'src/renderer/sidePanel.html'),
           ...appHtmlEntries(),
         },
       },

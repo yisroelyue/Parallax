@@ -100,6 +100,9 @@ import {
   broadcast,
   getSummonMetrics,
   getWindow,
+  openSidePanel,
+  closeSidePanel,
+  positionSidePanel,
   hideSummon,
   placeWindow,
   resizeSummon,
@@ -124,9 +127,14 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.settingsSave, async (_event, value: AppSettings) => {
     const saved = await saveSettings(value)
     updateLogConfig(saved.logCategories)
+    positionSidePanel(saved.sidePanelSide)
     broadcast(IPC.settingsChanged, saved)
     return saved
   })
+  ipcMain.handle(IPC.sidePanelOpen, (_event, page: unknown) =>
+    openSidePanel(['task', 'todos', 'memory', 'artifacts', 'vault', 'settings'].includes(asString(page)) ? asString(page) : 'todos'),
+  )
+  ipcMain.handle(IPC.sidePanelClose, () => closeSidePanel())
 
   ipcMain.handle(IPC.runtimeStatus, () => getRuntimeStatus())
   ipcMain.handle(IPC.runtimeRestart, () => restartRuntime())

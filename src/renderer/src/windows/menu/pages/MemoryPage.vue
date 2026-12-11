@@ -241,7 +241,7 @@ function timeLabel(value: string): string {
       <h2 class="agent-side-label-title">记忆</h2>
       <div class="memory-help">
         <button type="button" aria-label="记忆功能说明" aria-describedby="memory-help-text">?</button>
-        <p id="memory-help-text" role="tooltip">Agent 在对话归档时提炼长期记忆。偏好自动注入上下文，长期资料需主动查询；最近做过什么由归档摘要承载。</p>
+        <p id="memory-help-text" role="tooltip">偏好仅在明确要求记住时保存并注入上下文；长期资料由 Agent 按需查询。这里可以核对、修改或删除已保存的记忆。</p>
       </div>
     </header>
 

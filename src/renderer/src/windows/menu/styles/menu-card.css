@@ -14,7 +14,7 @@
   box-shadow: none;
 }
 
-/* 可见卡片表面：紧凑态按内容撑开，扩展态填满窗口。 */
+/* 可见卡片表面：消息卡按内容撑开，对话卡填满窗口。 */
 .menu-window[data-card] .menu-frame {
   flex: none;
   width: 100%;
@@ -79,7 +79,7 @@
   padding-top: 0;
 }
 
-/* 紧凑态没有欢迎页：输入坞保持贴底，不沿用完整窗口的居中空态。 */
+/* 消息卡没有欢迎页：输入坞保持贴底，不沿用完整窗口的居中空态。 */
 .menu-window[data-card] .content.idle {
   justify-content: flex-end;
 }
@@ -96,33 +96,108 @@
   overflow: hidden;
 }
 
+/* 消息卡的消息区保持固定高度，不参与剩余空间分配。 */
+.menu-window[data-card] .compact-shell {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+/* 对话卡右上角的收起按钮需要留出文字空间。 */
+.menu-window[data-card][data-expanded='true'] .conversation,
+.menu-window[data-card][data-expanded='true'] .conversation-filled {
+  padding-right: 52px;
+}
+
 .menu-window[data-card] .composer-dock {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 0 12px 12px;
+  padding: 0 14px 8px;
 }
 
-/* 展开/收起按钮：位于工具组之后、发送按钮之前 */
-.card-expand {
-  flex: none;
+/* 输入区融入卡片表面，只用一条分隔线划分消息与编辑区域。 */
+.menu-window[data-card] .composer {
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 输入区在现有高度上再增加 50px，多行内容仍由自动增高逻辑处理。 */
+.menu-window[data-card] .composer textarea {
+  min-height: calc(2.7em + 50px);
+}
+
+.menu-window[data-card] .composer-footer {
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+/* 输入框底部左侧的卡片操作行，后续按钮在这里追加。 */
+.menu-window[data-card] .card-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.menu-window[data-card] .card-composer-actions button {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  margin-left: auto;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   color: var(--ink2);
-  transition: background var(--duration-fast), color var(--duration-fast);
 }
 
-.card-expand:hover:not(:disabled) {
+.menu-window[data-card] .card-composer-actions button:hover {
   background: var(--hover);
   color: var(--ink);
 }
 
-.card-expand:disabled {
-  opacity: 0.35;
-  cursor: default;
+.menu-window[data-card] .card-composer-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 底部操作行收紧高度，保留发送按钮的点击区域。 */
+.menu-window[data-card] .composer-footer .send,
+.menu-window[data-card] .composer-footer .send img {
+  width: 28px;
+  height: 28px;
+}
+
+.menu-window[data-card] .composer-footer .send {
+  margin-left: auto;
+}
+
+/* 对话卡的收起按钮固定在消息区右上角。 */
+.menu-window[data-card] .card-expand {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--agent-chat-bg);
+  color: var(--ink2);
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.menu-window[data-card] .card-expand:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.menu-window[data-card] .card-expand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

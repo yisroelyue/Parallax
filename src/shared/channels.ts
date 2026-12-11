@@ -6,6 +6,9 @@ export const IPC = {
   settingsGet: 'settings:get',
   settingsSave: 'settings:save',
   settingsChanged: 'settings:changed',
+  sidePanelOpen: 'side-panel:open',
+  sidePanelClose: 'side-panel:close',
+  sidePanelNavigate: 'side-panel:navigate',
 
   runtimeStatus: 'runtime:status',
   runtimeRestart: 'runtime:restart',

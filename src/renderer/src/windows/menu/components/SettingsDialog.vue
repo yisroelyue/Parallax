@@ -14,6 +14,7 @@ import defaultAvatar from '@assets/svg/用户.svg'
 import logoUrl from '@assets/logo.svg'
 
 const emit = defineEmits<{ close: [] }>()
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 const activeTab = ref('界面')
 const tabs = ['界面', 'Agent', 'API', '浏览器']
 
@@ -293,7 +294,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
   <div class="settings-overlay" @keydown.esc.stop.prevent="emit('close')" @click.self="emit('close')">
-    <section v-if="draft" class="settings-panel" role="dialog" aria-modal="true" aria-label="设置">
+    <section v-if="draft" class="settings-panel" :class="{ embedded: props.embedded }" role="dialog" :aria-modal="!props.embedded" aria-label="设置">
       <header class="settings-head">
         <h2>设置</h2>
         <button type="button" class="settings-close" aria-label="关闭" @click="emit('close')">×</button>
@@ -337,6 +338,13 @@ onBeforeUnmount(() => {
         </section>
         <section v-if="activeTab === '界面'" class="settings-card">
           <h3>界面</h3>
+          <div class="settings-row">
+            <span class="settings-label">资料窗口位置</span>
+            <select v-model="draft.sidePanelSide" class="settings-select" aria-label="资料窗口位置">
+              <option value="left">左侧</option>
+              <option value="right">右侧</option>
+            </select>
+          </div>
           <label class="settings-switch-row">
             <span>深色主题</span>
             <input v-model="themeDark" type="checkbox" class="switch" />
@@ -553,6 +561,11 @@ onBeforeUnmount(() => {
   background: var(--raised);
   box-shadow: var(--shadow-pop);
 }
+.settings-panel.embedded { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; padding: 10px 12px; }
+.settings-panel.embedded .settings-tabs { overflow-x: auto; }
+.settings-panel.embedded .settings-tabs button { flex: none; padding: 6px 9px; }
+.settings-panel.embedded .settings-row { align-items: stretch; flex-direction: column; gap: 6px; }
+.settings-panel.embedded .settings-label { width: auto; }
 .settings-head {
   display: flex;
   align-items: center;

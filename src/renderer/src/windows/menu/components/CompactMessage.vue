@@ -1,0 +1,122 @@
+<script setup lang="ts">
+/**
+ * 消息卡单条消息：等待时显示动画，收到内容后只展示当前 Agent 回复。
+ * 完整对话记录在对话卡由 MessageList 展示，这里不保存、不堆叠历史。
+ */
+import type { ChatMessage } from '@shared/chat'
+import parallaxIcon from '@assets/logo.svg'
+import MessageBubble from './MessageBubble.vue'
+
+defineProps<{
+  message: ChatMessage | null
+  entityKey: string
+  waiting: boolean
+  streaming: boolean
+  failed: boolean
+}>()
+</script>
+
+<template>
+  <div class="compact-shell">
+    <div class="compact-thread">
+      <div v-if="waiting" class="compact-waiting" role="status" aria-label="等待 Agent 回复">
+        <span class="waiting-avatar msg-avatar agent-avatar" aria-hidden="true">
+          <img :src="parallaxIcon" alt="" />
+        </span>
+        <span class="waiting-dots" aria-hidden="true"><i/><i/><i/></span>
+      </div>
+      <MessageBubble v-else-if="message" :message="message" :entity-key="entityKey"
+                     :streaming="streaming" :failed="failed" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.compact-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.compact-thread {
+  flex: none;
+  /* 常规屏幕下让消息卡约翻倍；矮屏给加高的输入区预留空间。 */
+  height: min(234px, max(48px, calc(var(--card-compact-max, 55vh) - 158px)));
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 消息卡只保留头像与消息正文：隐藏 Parallax / tag / 状态点 / 时间行 */
+.compact-thread :deep(.msg-meta) {
+  display: none;
+}
+
+.compact-thread :deep(.msg) {
+  margin: 0;
+}
+
+.compact-waiting {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.waiting-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-avatar);
+  background: var(--agent-avatar-bg);
+}
+
+.waiting-avatar img {
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  object-fit: contain;
+}
+
+.waiting-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+}
+
+.waiting-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink3);
+  animation: compact-wait 1.2s ease-in-out infinite;
+}
+
+.waiting-dots i:nth-child(2) { animation-delay: .15s; }
+.waiting-dots i:nth-child(3) { animation-delay: .3s; }
+
+@keyframes compact-wait {
+  0%, 60%, 100% { opacity: .4; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-dots i { animation: none; opacity: 1; }
+}
+
+/* 消息滚动时，Agent 头像固定在消息区左上角。 */
+.compact-thread :deep(.msg-avatar.agent-avatar) {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+}
+
+.compact-thread :deep(.msg-notice),
+.compact-thread :deep(.msg-cancelled) {
+  margin: 0;
+}
+
+</style>
