@@ -145,6 +145,7 @@ const api: ParallaxApi = {
     open: (page) => invoke(IPC.sidePanelOpen, page),
     close: () => invoke(IPC.sidePanelClose),
     onNavigate: (listener) => subscribe(IPC.sidePanelNavigate, listener),
+    onVisibilityChanged: (listener) => subscribe(IPC.sidePanelVisibilityChanged, listener),
   },
   getRuntimeStatus: () => invoke(IPC.runtimeStatus),
   restartRuntime: () => invoke(IPC.runtimeRestart),
@@ -287,6 +288,8 @@ const api: ParallaxApi = {
     getMenuTheme: () => invoke(IPC.prefsGetMenuTheme) as Promise<ThemeName>,
     saveMenuTheme: (dark: boolean) =>
       invoke(IPC.prefsSaveMenuTheme, dark) as Promise<ThemeName>,
+    onMenuThemeChanged: (listener: (theme: ThemeName) => void) =>
+      subscribe(IPC.prefsMenuThemeChanged, listener),
     getStartupAnimation: () => invoke(IPC.prefsGetStartupAnimation) as Promise<StartupAnimation>,
     saveStartupAnimation: (animation: StartupAnimation) =>
       invoke(IPC.prefsSaveStartupAnimation, animation) as Promise<StartupAnimation>,
@@ -303,7 +306,7 @@ const api: ParallaxApi = {
     onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
     onMetrics: (listener: (metrics: SummonMetrics) => void) =>
       subscribe(IPC.summonMetrics, listener),
-    onReset: (listener: () => void) => subscribe(IPC.summonReset, listener),
+    onReset: (listener: (hidden: boolean) => void) => subscribe(IPC.summonReset, listener),
     getMetrics: () => invoke(IPC.summonGetMetrics) as Promise<SummonMetrics | null>,
   },
   window: {

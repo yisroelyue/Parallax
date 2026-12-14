@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Parallax · 魔鬼鱼">
-    <title>Parallax · 魔鬼鱼</title>
-    <path fill="#FFFFFF" fill-rule="evenodd"
-          d="M29 81C62 87 87 70 111 51C121 43 135 43 145 51C169 70 194 87 227 81C234 80 237 84 233 92C220 120 196 135 174 140C154 145 143 157 138 173L133 210C132 219 124 219 123 210L118 173C113 157 102 145 82 140C60 135 36 120 23 92C19 84 22 80 29 81ZM100 94a6 6 0 1 0 12 0 6 6 0 1 0-12 0ZM144 94a6 6 0 1 0 12 0 6 6 0 1 0-12 0Z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 160 160" fill="none" role="img" aria-labelledby="title desc"><title id="title">Parallax · 棱镜切面</title><desc id="desc">把横向卡片重构为三块有方向的色面。对角切口形成透明通道，表达信息从输入到执行的流转。</desc><defs><linearGradient id="prism-blue" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#1d4ed8"/><stop offset="1" stop-color="#3b82f6"/></linearGradient><linearGradient id="prism-cyan" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#0891b2"/></linearGradient></defs><path d="M38 37H119Q134 37 134 52V59H26V49Q26 37 38 37Z" fill="url(#prism-blue)" /><path d="M26 67H93L54 122H38Q26 122 26 110Z" fill="url(#prism-cyan)" /><path d="M103 67H134V110Q134 122 122 122H66Z" fill="#a855f7" /></svg>

@@ -49,6 +49,9 @@ const timeText = computed(() => {
 <template>
   <!-- 委托结果独立展示 Bot 身份；其余应用内部事件继续使用通知条。 -->
   <BotResultCard v-if="botResult" :message="message" :result="botResult" :bot="bot" @bot-info="emit('botInfo', $event)" @open-bot="emit('openBot', $event)" />
+  <div v-else-if="message.local && message.internalEvent && message.from === 'system'" class="msg-local-divider" role="note">
+    <span>{{ message.text }}</span>
+  </div>
   <div v-else-if="message.internalEvent" class="msg-notice" role="note">
     <span class="msg-notice-tag">应用通知</span>
     <span class="msg-notice-text">{{ message.text }}</span>
@@ -110,6 +113,26 @@ const timeText = computed(() => {
 .msg :deep(.md-body li) {
   font-size: var(--font-size-chat-list);
 }
+
+/* 本地命令提示：文字居中，两侧用细线分隔。 */
+.msg-local-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0;
+  color: var(--test-ui-divider-ink);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+.msg-local-divider::before,
+.msg-local-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.msg-local-divider span { flex: none; }
 
 /* 应用通知条：低饱和底色 + 细边，与用户/助手气泡明确区分 */
 .msg-notice {

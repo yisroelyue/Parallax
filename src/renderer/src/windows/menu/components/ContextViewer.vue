@@ -15,6 +15,8 @@ const props = withDefaults(defineProps<{
   refreshKey?: string
   /** 是否支持轨迹，由宿主的运行能力标记决定。 */
   supportsTrace?: boolean
+  /** 在对话卡范围内显示弹窗，不覆盖输入框。 */
+  embedded?: boolean
 }>(), { entityKey: 'agent', supportsTrace: true })
 
 const emit = defineEmits<{ (event: 'close'): void }>()
@@ -278,9 +280,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div class="context-viewer-backdrop" @click.self="emit('close')">
-      <section class="context-viewer" role="dialog" aria-modal="true" aria-label="对话详情">
+  <Teleport to="body" :disabled="props.embedded">
+    <div class="context-viewer-backdrop" :class="{ embedded: props.embedded }" @click.self="emit('close')">
+      <section class="context-viewer" role="dialog" :aria-modal="!props.embedded" aria-label="对话详情">
         <header class="context-viewer-head">
           <strong>对话详情</strong>
           <div class="context-viewer-actions">
@@ -438,6 +440,26 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px 6px;
+}
+.context-viewer-backdrop.embedded {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  padding: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.context-viewer-backdrop.embedded .context-viewer {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 .context-viewer-head strong { font-size: 13px; }
 .context-viewer-tabs {

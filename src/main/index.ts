@@ -11,6 +11,8 @@ import {
   createSummonWindow,
   markAppQuitting,
   showSummon,
+  startSidePanelHover,
+  stopSidePanelHover,
 } from './windows/manager'
 import { APP_REGISTRY } from './apps/registry'
 import type { AppModule, AppLaunchOptions } from './apps/types'
@@ -64,7 +66,10 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     initLogging()
-    void loadSettings().then((settings) => updateLogConfig(settings.logCategories))
+    void loadSettings().then((settings) => {
+      updateLogConfig(settings.logCategories)
+      if (!isTestMode()) startSidePanelHover(settings.sidePanelSide)
+    })
 
     registerIpcHandlers()
     for (const module of APP_REGISTRY) module.registerIpc()
@@ -111,6 +116,7 @@ if (!gotSingleInstanceLock) {
   })
 
   app.on('will-quit', () => {
+    stopSidePanelHover()
     unregisterGlobalShortcuts()
   })
 }

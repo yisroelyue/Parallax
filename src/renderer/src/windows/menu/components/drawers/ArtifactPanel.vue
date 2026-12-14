@@ -124,7 +124,7 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
   width: 100%;
   min-width: 0;
   gap: 2px;
-  padding: 0 8px;
+  padding: 0 8px 0 14px;
   border-radius: 7px;
 }
 
@@ -137,7 +137,7 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
   align-items: center;
   min-width: 0;
   gap: 8px;
-  padding: 6px 0;
+  padding: 11px 0;
   color: var(--ink);
   text-align: left;
 }

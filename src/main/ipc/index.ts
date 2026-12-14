@@ -132,7 +132,7 @@ export function registerIpcHandlers(): void {
     return saved
   })
   ipcMain.handle(IPC.sidePanelOpen, (_event, page: unknown) =>
-    openSidePanel(['task', 'todos', 'memory', 'artifacts', 'vault', 'settings'].includes(asString(page)) ? asString(page) : 'todos'),
+    openSidePanel(['task', 'todos', 'memory', 'artifacts', 'vault', 'settings'].includes(asString(page)) ? asString(page) : undefined),
   )
   ipcMain.handle(IPC.sidePanelClose, () => closeSidePanel())
 
@@ -396,9 +396,13 @@ export function registerIpcHandlers(): void {
     resolvePersonality(asString(input)),
   )
   ipcMain.handle(IPC.prefsGetMenuTheme, () => loadMenuTheme())
-  ipcMain.handle(IPC.prefsSaveMenuTheme, (_event, dark: unknown) =>
-    saveMenuTheme(dark === true),
-  )
+  ipcMain.handle(IPC.prefsSaveMenuTheme, async (_event, dark: unknown) => {
+    const theme = await saveMenuTheme(dark === true)
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.send(IPC.prefsMenuThemeChanged, theme)
+    }
+    return theme
+  })
   ipcMain.handle(IPC.prefsGetStartupAnimation, () => loadStartupAnimation())
   ipcMain.handle(IPC.prefsSaveStartupAnimation, (_event, animation: unknown) =>
     saveStartupAnimation(animation),

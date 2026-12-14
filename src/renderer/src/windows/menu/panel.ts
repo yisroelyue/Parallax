@@ -1,5 +1,5 @@
 /**
- * 命令面板状态机：只处理 `/` 触发的命令匹配与键盘高亮。
+ * 输入提示面板状态机：复用命令与 Bot 的匹配、收起及键盘高亮。
  * 片段位于文本末尾（片段后只允许空白）才可见；
  * Esc / 确认只记录当前尾段（dismissedAt），片段一变即恢复弹出。
  */
@@ -8,6 +8,7 @@ import { reactive } from 'vue'
 import { paletteRank, type PaletteItem } from '../../services/palette-filter'
 
 export interface PanelState {
+  trigger: string
   visible: boolean
   items: PaletteItem[]
   selectedIndex: number
@@ -36,18 +37,23 @@ export interface PanelController {
   hide(): void
 }
 
-export function createPanel(getItems: () => PaletteItem[]): PanelController {
-  const state = reactive<PanelState>({ visible: false, items: [], selectedIndex: 0 })
+export function createPanel(
+  getItems: (trigger: string) => PaletteItem[],
+  triggers: string[] = ['/'],
+): PanelController {
+  const state = reactive<PanelState>({ trigger: '/', visible: false, items: [], selectedIndex: 0 })
   let dismissedAt = ''
 
-  /** 尾段（`/` 到文本末尾）与匹配关键词。 */
-  function segmentOf(text: string): { segment: string; keyword: string } | null {
-    const at = text.lastIndexOf('/')
+  /** 取最后一个触发符到文本末尾；@ 只在行首或空白后触发，避免邮箱误弹。 */
+  function segmentOf(text: string): { segment: string; keyword: string; trigger: string } | null {
+    const at = Math.max(...triggers.map(trigger => text.lastIndexOf(trigger)))
     if (at < 0) return null
+    const trigger = text[at]
+    if (trigger === '@' && at > 0 && !/\s/.test(text[at - 1])) return null
     const segment = text.slice(at)
     const rest = segment.slice(1)
     const keyword = rest.split(/\s/, 1)[0]
-    return { segment, keyword }
+    return { segment, keyword, trigger }
   }
 
   function updateQuery(text: string): void {
@@ -60,9 +66,13 @@ export function createPanel(getItems: () => PaletteItem[]): PanelController {
       state.selectedIndex = 0
       return
     }
-    const { segment, keyword } = found
-    const atTail = !/\S/.test(segment.slice(1 + keyword.length))
-    const ranked = getItems()
+    const { segment, keyword, trigger } = found
+    state.trigger = trigger
+    // @ 后出现空白即表示名称输入结束；/ 命令保留原有尾随空白匹配。
+    const atTail = trigger === '@'
+      ? !/\s/.test(segment)
+      : !/\S/.test(segment.slice(1 + keyword.length))
+    const ranked = getItems(trigger)
       .map((item) => ({ item, rank: bestRank(item, keyword) }))
       .filter((entry) => entry.rank >= 0)
     if (!atTail || !ranked.length || segment === dismissedAt) {
@@ -74,8 +84,8 @@ export function createPanel(getItems: () => PaletteItem[]): PanelController {
     // 输入关键词时先按匹配等级排序；同等级沿用置顶表顺序，空关键词仍先显示置顶命令。
     ranked.sort((a, b) => {
       if (keyword && a.rank !== b.rank) return a.rank - b.rank
-      const pa = COMMAND_ORDER.indexOf(a.item.name)
-      const pb = COMMAND_ORDER.indexOf(b.item.name)
+      const pa = trigger === '/' ? COMMAND_ORDER.indexOf(a.item.name) : -1
+      const pb = trigger === '/' ? COMMAND_ORDER.indexOf(b.item.name) : -1
       if (pa >= 0 || pb >= 0) return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb)
       return a.rank - b.rank || a.item.name.localeCompare(b.item.name)
     })

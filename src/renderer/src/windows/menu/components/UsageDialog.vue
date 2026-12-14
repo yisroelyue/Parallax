@@ -4,8 +4,9 @@ import * as echarts from 'echarts'
 import type {ECharts, EChartsOption} from 'echarts'
 import type {TokenUsageModelStat, TokenUsageSnapshot} from '@shared/types'
 
-/** 用量弹窗：侧栏底部「用量」按钮打开，展示 token 统计图表（数据源 window.parallax.usage.stats） */
+/** 用量统计：支持弹窗与资料窗口内嵌展示，数据源为 window.parallax.usage.stats。 */
 
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 const emit = defineEmits<{ close: [] }>()
 
 const snapshot = ref<TokenUsageSnapshot | null>(null)
@@ -162,13 +163,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div class="usage-backdrop" @keydown.esc.stop.prevent="emit('close')" @click.self="emit('close')">
-      <section class="usage-panel" role="dialog" aria-modal="true" aria-label="Token 用量">
+  <Teleport to="body" :disabled="props.embedded">
+    <div class="usage-backdrop" :class="{ embedded: props.embedded }" @keydown.esc.stop.prevent="emit('close')" @click.self="emit('close')">
+      <section class="usage-panel" :class="{ embedded: props.embedded }" :role="props.embedded ? 'region' : 'dialog'" :aria-modal="props.embedded ? undefined : true" aria-label="Token 用量">
         <header class="usage-head">
           <h2>Token 用量</h2>
           <p class="usage-note">按各模型返回的 usage 累计；输入 tokens 已含缓存命中</p>
-          <button type="button" class="usage-close" aria-label="关闭" @click="emit('close')">×</button>
+          <button v-if="!props.embedded" type="button" class="usage-close" aria-label="关闭" @click="emit('close')">×</button>
         </header>
         <div class="usage-body">
           <div v-if="loading" class="chart-state">用量统计加载中…</div>
@@ -207,8 +208,12 @@ onBeforeUnmount(() => {
   z-index: 1000;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 45%);
+  background: var(--dialog-overlay);
 }
+.usage-backdrop.embedded { position: relative; inset: auto; z-index: auto; display: flex; flex: 1; min-height: 0; background: transparent; }
+.usage-panel.embedded { width: 100%; height: 100%; max-width: none; max-height: none; min-width: 0; border: 0; border-radius: 0; padding: 12px; background: var(--sunken); box-shadow: none; }
+.usage-panel.embedded .usage-head { align-items: flex-start; flex-direction: column; gap: 6px; }
+.usage-panel.embedded .charts-grid { grid-template-columns: minmax(0, 1fr); }
 .usage-panel {
   display: flex;
   flex-direction: column;
@@ -217,7 +222,7 @@ onBeforeUnmount(() => {
   max-height: 86vh;
   padding: 18px 20px 14px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
 }

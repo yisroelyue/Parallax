@@ -292,8 +292,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-  <div class="settings-overlay" @keydown.esc.stop.prevent="emit('close')" @click.self="emit('close')">
+  <Teleport to="body" :disabled="props.embedded">
+  <div class="settings-overlay" :class="{ embedded: props.embedded }" @keydown.esc.stop.prevent="emit('close')" @click.self="emit('close')">
     <section v-if="draft" class="settings-panel" :class="{ embedded: props.embedded }" role="dialog" :aria-modal="!props.embedded" aria-label="设置">
       <header class="settings-head">
         <h2>设置</h2>
@@ -548,6 +548,7 @@ onBeforeUnmount(() => {
   place-items: center;
   background: rgb(0 0 0 / 45%);
 }
+.settings-overlay.embedded { position: relative; inset: auto; z-index: auto; display: flex; flex: 1; min-height: 0; background: transparent; }
 .settings-panel {
   display: flex;
   flex-direction: column;

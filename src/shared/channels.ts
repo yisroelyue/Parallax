@@ -9,6 +9,7 @@ export const IPC = {
   sidePanelOpen: 'side-panel:open',
   sidePanelClose: 'side-panel:close',
   sidePanelNavigate: 'side-panel:navigate',
+  sidePanelVisibilityChanged: 'side-panel:visibility-changed',
 
   runtimeStatus: 'runtime:status',
   runtimeRestart: 'runtime:restart',
@@ -111,6 +112,7 @@ export const IPC = {
   prefsResolvePersonality: 'prefs:resolve-personality',
   prefsGetMenuTheme: 'prefs:get-menu-theme',
   prefsSaveMenuTheme: 'prefs:save-menu-theme',
+  prefsMenuThemeChanged: 'prefs:menu-theme-changed',
   prefsGetStartupAnimation: 'prefs:get-startup-animation',
   prefsSaveStartupAnimation: 'prefs:save-startup-animation',
   prefsGetMenuLayout: 'prefs:get-menu-layout',

@@ -41,8 +41,8 @@ defineProps<{
 
 .compact-thread {
   flex: none;
-  /* 常规屏幕下让消息卡约翻倍；矮屏给加高的输入区预留空间。 */
-  height: min(234px, max(48px, calc(var(--card-compact-max, 55vh) - 158px)));
+  /* 随正文自然增高，上限沿用原消息区高度；矮屏为输入框与卡片间距留空间。 */
+  max-height: var(--card-message-max, min(234px, max(48px, calc(55vh - 170px))));
   min-height: 0;
   overflow-y: auto;
 }

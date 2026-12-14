@@ -4,7 +4,7 @@
  */
 
 /** 卡片宽度占当前显示器工作区宽度的比例；窗口宽度另加左右留白。 */
-export const SUMMON_WIDTH_RATIO = 0.4
+export const SUMMON_WIDTH_RATIO = 0.35
 /** 窄屏兜底：比例算出的卡片过窄时至少保留该宽度。 */
 export const SUMMON_MIN_CARD_WIDTH = 360
 /** 卡片左右留白：透明窗口内为 CSS 阴影留的呼吸区。 */

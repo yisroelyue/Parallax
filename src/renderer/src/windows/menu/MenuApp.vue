@@ -25,9 +25,8 @@ import artifactsRailIcon from '@assets/svg/制品仓库.svg'
 import viewerAppIcon from '@assets/svg/markdown.svg'
 import photoAppIcon from '@assets/svg/照片.svg'
 import {
-  IconListDetails as listDetailsIcon,
-  IconArrowsMaximize as expandCardIcon,
-  IconArrowsMinimize as collapseCardIcon,
+  IconCreditCard as contextIcon,
+  IconMessage2 as expandCardIcon,
   IconMaximize as maximizeIcon,
   IconMinus as minimizeIcon,
   IconDeviceAnalytics as usageIcon,
@@ -50,6 +49,7 @@ import {showToast} from '../../services/toast'
 import ToastViewport from '../../components/ToastViewport.vue'
 import {chat} from './chat'
 import {COMMANDS, findExactCommand, matchPrepareCommand} from './commands'
+import {TEST_UI_MESSAGE} from './test-ui-message'
 import {createPanel} from './panel'
 import {applyUserProfile} from './user-profile'
 import MessageList from './components/MessageList.vue'
@@ -112,7 +112,8 @@ const isMaximized = ref(false)
 const settingsOpen = ref(false)
 type DrawerId = 'todos' | 'artifacts' | 'memory' | 'vault'
 const activeDrawer = ref<DrawerId | null>(null)
-const bots = ref<BotCard[]>([])
+/** Bot 清单直接跟随会话 store，初始化及刷新后提示栏同步更新。 */
+const bots = computed(() => chat.state.bots)
 const contactOrder = ref<string[]>([])
 const contactOrderReady = ref(false)
 const contactOrderSaving = ref(false)
@@ -144,7 +145,6 @@ function useInfoBot(bot: BotCard): void {
 async function refreshBotsAfterDelete(): Promise<void> {
   const deletedId = infoBot.value?.id
   await chat.refreshContacts()
-  bots.value = chat.state.bots
   if (deletedId && chat.activeEntity.kind === 'bot' && chat.activeEntity.id === deletedId) {
     await chat.switchEntity({kind: 'agent'})
   }
@@ -181,8 +181,11 @@ const cardMode = true
 const cardExpanded = ref(false)
 /** 当前显示器下的消息卡尺寸上限，由主进程下发。 */
 const cardMetrics = ref<SummonMetrics | null>(null)
-/** 卡片可见表面，用于测量消息卡自然高度。 */
+/** 卡片布局容器，测量消息区、输入区与间距的总高度。 */
 const cardFrame = ref<HTMLElement | null>(null)
+/** 输入卡与独立提示框共同参与窗口高度测量。 */
+const composerDock = ref<HTMLElement | null>(null)
+const composerDockHeight = ref(140)
 let cardResizeFrame = 0
 let cardResizeObserver: ResizeObserver | null = null
 
@@ -194,6 +197,8 @@ const cardStyle = computed<Record<string, string>>(() => {
   }
   if (cardMetrics.value) {
     style['--card-compact-max'] = `${cardMetrics.value.compactMaxCardHeight}px`
+    // 消息正文之外还需容纳输入卡、12px 间距及消息卡的边框与内边距。
+    style['--card-message-max'] = `${Math.max(0, Math.min(234, cardMetrics.value.compactMaxCardHeight - composerDockHeight.value - 42))}px`
   }
   return style
 })
@@ -269,52 +274,18 @@ const compactKey = computed(() => {
   return 'assistant-draft'
 })
 
-/** 消息卡只暂留最新消息两分钟；流式输出期间不开始倒计时。 */
-const MESSAGE_CARD_VISIBLE_MS = 2 * 60 * 1000
-const messageCardVisible = ref(false)
-let messageCardHideTimer: ReturnType<typeof setTimeout> | null = null
-
-watch(
-  () => [
-    compactView.value.message,
-    compactView.value.message?.text.length ?? 0,
-    compactView.value.message?.toolEvents.length ?? 0,
-    compactView.value.message?.toolEvents.filter((event) => event.running).length ?? 0,
-    compactView.value.streaming,
-    compactView.value.waiting,
-    chat.busy,
-  ] as const,
-  (current, previous) => {
-    if (messageCardHideTimer) clearTimeout(messageCardHideTimer)
-    messageCardHideTimer = null
-    const message = current[0]
-    if (current[5]) {
-      messageCardVisible.value = true
-      return
-    }
-    if (!message) {
-      messageCardVisible.value = false
-      return
-    }
-    if (current[4] || current[6]) {
-      messageCardVisible.value = true
-      return
-    }
-    // 首次读取旧会话按消息时间判断；本次更新或回复结束后重新计时。
-    const refreshed = previous?.[0] === message || Boolean(previous?.[4] || previous?.[5] || previous?.[6])
-    const remaining = refreshed
-      ? MESSAGE_CARD_VISIBLE_MS
-      : Math.min(MESSAGE_CARD_VISIBLE_MS, Math.max(0, (message.at ?? Date.now()) + MESSAGE_CARD_VISIBLE_MS - Date.now()))
-    messageCardVisible.value = remaining > 0
-    if (remaining > 0) {
-      messageCardHideTimer = setTimeout(() => {
-        messageCardVisible.value = false
-        messageCardHideTimer = null
-      }, remaining)
-    }
-  },
-  { immediate: true },
-)
+/** 隐藏窗口时清掉当前展示；会话记录保留，后续新回复正常显示。 */
+const dismissedMessage = ref<ChatMessage | null>(null)
+const dismissedWaiting = ref(false)
+watch(() => compactView.value.waiting, (waiting) => {
+  if (!waiting) dismissedWaiting.value = false
+})
+const messageCardVisible = computed(() => {
+  const { message, waiting } = compactView.value
+  if (waiting) return !dismissedWaiting.value
+  if (!message || message === dismissedMessage.value) return false
+  return !message.id || message.id !== dismissedMessage.value?.id
+})
 
 /** 右栏入口一次只打开一个抽屉。 */
 function toggleDrawer(id: DrawerId): void {
@@ -336,6 +307,9 @@ function openSettings(): void {
 /* ---------------- 对话详情查看 ---------------- */
 
 const conversationDetailOpen = ref(false)
+watch(cardExpanded, (expanded) => {
+  if (!expanded) conversationDetailOpen.value = false
+})
 const conversationDetailSupportsTrace = computed(() => {
   const bot = chat.state.bots.find(item => `bot:${item.id}` === chat.state.activeEntityKey)
   return bot?.supportsTrace ?? true
@@ -351,8 +325,16 @@ function openConversationDetail(): void {
   conversationDetailOpen.value = true
 }
 
-/** / 命令面板。 */
-const commandPanel = createPanel(() => COMMANDS)
+/** / 命令与 @ Bot 共用提示面板，Bot 引用只补入正文。 */
+const commandPanel = createPanel((trigger) => trigger === '/' ? COMMANDS : bots.value
+  .filter(bot => bot.tag !== '加载失败')
+  .map(bot => ({
+    name: bot.name,
+    description: bot.description,
+    keywords: [bot.id, bot.tag],
+    icon: bot.avatar,
+    iconBg: bot.avatarBg,
+  })), ['/', '@'])
 
 function resizeComposer(): void {
   const input = composerInput.value
@@ -364,8 +346,8 @@ function resizeComposer(): void {
   input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden'
 }
 
-/** 输入变化驱动命令面板；待办目标模式下不弹面板。 */
-watch(message, (text) => {
+/** 输入或 Bot 清单变化时刷新提示；待办目标模式下不弹面板。 */
+watch([message, bots], ([text]) => {
   void nextTick(resizeComposer)
   modelPickerOpen.value = false
   if (todoQuickOpen.value) {
@@ -666,10 +648,6 @@ async function sendWithAttachments(text: string): Promise<void> {
 }
 
 /** 切换为待办目标，内容沿用主输入框，目标条只显示一项。 */
-function openSidePanel(page: 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings'): void {
-  void window.parallax.sidePanel.open(page)
-}
-
 function openTodoQuick(): void {
   todoQuickOpen.value = true
   commandPanel.hide()
@@ -767,6 +745,15 @@ function dispatchCommand(value: string): void {
 function confirmCommand(index: number): void {
   const entry = commandPanel.state.items[index]
   if (!entry) return
+  if (commandPanel.state.trigger === '@') {
+    const at = message.value.lastIndexOf('@')
+    if (at < 0) return
+    const next = `${message.value.slice(0, at)}@${entry.name} `
+    setInputText(next)
+    commandPanel.dismiss(next)
+    composerInput.value?.focus()
+    return
+  }
   // /todo 确认后切换目标，待办内容在主输入框填写。
   if (entry.name === 'todo') {
     commandPanel.dismiss(message.value)
@@ -867,6 +854,10 @@ async function executeCommand(name: string, argument: string): Promise<void> {
       }
       case 'test':
         await chat.send('这是一条测试消息，请回答收到。')
+        return
+      case 'test-ui':
+        await chat.addLocalNotice('模拟UI命令生成')
+        await local(TEST_UI_MESSAGE)
         return
       case 'clear':
         await clearCurrentContext()
@@ -971,6 +962,7 @@ async function clearCurrentContext(): Promise<void> {
   await chat.clearContext()
   attachmentStore.clear()
   message.value = ''
+  showToast('上下文已清空', 'success', 1500)
 }
 
 function handleDocumentClick(event: MouseEvent): void {
@@ -1041,8 +1033,12 @@ onMounted(async () => {
       api.summon.onFocusInput(() => {
         composerInput.value?.focus()
       }),
-      // 主进程拉起卡片时回到消息卡
-      api.summon.onReset(() => {
+      // 显示、隐藏都回到消息卡；隐藏时同时清掉当前展示。
+      api.summon.onReset((hidden) => {
+        if (hidden) {
+          dismissedMessage.value = compactView.value.message
+          dismissedWaiting.value = compactView.value.waiting
+        }
         cardExpanded.value = false
         void nextTick(scheduleCardResize)
       }),
@@ -1057,14 +1053,17 @@ onMounted(async () => {
   if (chat.state.activeEntityKey !== 'agent') await chat.switchEntity({kind: 'agent'})
   await nextTick()
   if (cardFrame.value) {
-    cardResizeObserver = new ResizeObserver(scheduleCardResize)
+    cardResizeObserver = new ResizeObserver(() => {
+      if (composerDock.value) composerDockHeight.value = composerDock.value.offsetHeight
+      scheduleCardResize()
+    })
     cardResizeObserver.observe(cardFrame.value)
+    if (composerDock.value) cardResizeObserver.observe(composerDock.value)
   }
   scheduleCardResize()
   document.addEventListener('click', handleDocumentClick)
 })
 onBeforeUnmount(() => {
-  if (messageCardHideTimer) clearTimeout(messageCardHideTimer)
   window.removeEventListener('keydown', handleDrawerEscape)
   themeObserver?.disconnect()
   if (frameGlowTimer) clearInterval(frameGlowTimer)
@@ -1139,6 +1138,13 @@ function closeWindow(): void {
         </aside>
         <div class="main-column">
           <main class="content" :class="{ idle: !chatMode }">
+            <section v-show="cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting))"
+                     class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
+            <div v-if="cardExpanded" class="card-conversation-tools">
+              <button type="button" aria-label="收起为消息卡" title="收起为消息卡" @click="toggleCardExpanded">
+                <component :is="closeIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+            </div>
             <KeepAlive :max="6">
               <MessageList v-if="cardExpanded" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
                            :entity-key="chat.state.activeEntityKey" class="conversation conversation-filled"
@@ -1148,17 +1154,39 @@ function closeWindow(): void {
                             :message="compactView.message" :entity-key="chat.state.activeEntityKey"
                             :waiting="compactView.waiting" :streaming="compactView.streaming" :failed="compactView.failed"
                             class="conversation conversation-filled"/>
-            <button v-if="cardExpanded" class="card-expand" type="button"
-                    aria-label="收起为消息卡" title="收起为消息卡"
-                    @click="toggleCardExpanded">
-              <component :is="collapseCardIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-            </button>
+            <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
+              <button type="button" title="查看上下文" aria-label="查看上下文" @click="openConversationDetail">
+                <component :is="contextIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+            </div>
+            <div v-if="cardExpanded && conversationDetailOpen" class="card-context-layer">
+              <ContextViewer
+                :entity-key="chat.state.activeEntityKey"
+                :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
+                :refresh-key="conversationDetailRefreshKey"
+                :supports-trace="conversationDetailSupportsTrace"
+                initial-tab="context"
+                embedded
+                @close="conversationDetailOpen = false"
+              />
+            </div>
+            </section>
             <BotWelcome v-if="!chatMode && activeBotCard" :bot="activeBotCard"
                         @fill="fillComposer" @send="sendWelcomeMessage">
               <WelcomeHero :bots="welcomeBots" @select="handleContactSelect"/>
             </BotWelcome>
             <WelcomeHero v-else-if="!chatMode" :bots="welcomeBots"
                          @select="handleContactSelect"/>
+            <div ref="composerDock" class="composer-area">
+              <Palette
+                  v-if="commandPanel.state.visible"
+                  class="composer-palette"
+                  :title="`${commandPanel.state.trigger === '@' ? 'Bot' : '命令'}（${commandPanel.state.items.length}）`"
+                  :prefix="commandPanel.state.trigger"
+                  :items="commandPanel.state.items"
+                  :selected-index="commandPanel.state.selectedIndex"
+                  @select="confirmCommand"
+              />
             <div class="composer-dock">
               <div v-if="todoQuickOpen" class="bot-target" role="status">
                 <component :is="todoComposerIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
@@ -1170,13 +1198,6 @@ function closeWindow(): void {
                 </button>
               </div>
               <QuestionCard/>
-              <Palette
-                  v-if="commandPanel.state.visible"
-                  :title="`命令（${commandPanel.state.items.length}）`"
-                  :items="commandPanel.state.items"
-                  :selected-index="commandPanel.state.selectedIndex"
-                  @select="confirmCommand"
-              />
               <AttachmentStrip
                   :items="attachmentStore.state.items"
                   :error="attachmentStore.state.error"
@@ -1200,37 +1221,20 @@ function closeWindow(): void {
               />
                 <div class="composer-footer">
                   <div class="card-composer-actions" role="group" aria-label="卡片操作">
-                    <button v-if="!cardExpanded" type="button" aria-label="打开对话卡" title="打开对话卡"
+                    <button type="button" :aria-label="cardExpanded ? '收起对话卡' : '打开对话卡'"
+                            :title="cardExpanded ? '收起对话卡' : '打开对话卡'" :aria-expanded="cardExpanded"
                             @click="toggleCardExpanded">
                       <component :is="expandCardIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
                     </button>
-                    <button type="button" title="任务详情" aria-label="打开任务详情" @click="openSidePanel('task')">
-                      <component :is="listDetailsIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="待办" aria-label="打开待办" @click="openSidePanel('todos')">
-                      <component :is="todoComposerIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="记忆" aria-label="打开记忆" @click="openSidePanel('memory')">
-                      <component :is="memoryRailIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="成品" aria-label="打开成品" @click="openSidePanel('artifacts')">
-                      <component :is="artifactsPanelIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="密码本" aria-label="打开密码本" @click="openSidePanel('vault')">
-                      <component :is="vaultRailIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="设置" aria-label="打开设置" @click="openSidePanel('settings')">
-                      <component :is="settingIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                    <button type="button" title="清空当前会话" aria-label="清空当前会话"
+                            @click="clearCurrentContext">
+                      <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
                     </button>
                   </div>
                   <div class="agent-composer-tools">
                     <button type="button" title="添加待办" aria-label="添加待办"
                             @click="toggleTodoQuick">
                       <component :is="todoComposerIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="查看会话详情" aria-label="查看会话详情"
-                            @click="openConversationDetail">
-                      <component :is="listDetailsIcon" :size="17" :stroke-width="1.8"/>
                     </button>
                     <div v-if="chat.state.activeEntityKey === 'agent'" ref="personalityMenuWrap" class="personality-menu-wrap">
                       <button type="button" class="personality-trigger" :aria-expanded="personalityMenuOpen"
@@ -1248,10 +1252,6 @@ function closeWindow(): void {
                         </button>
                       </div>
                     </div>
-                    <button type="button" title="清空当前会话" aria-label="清空当前会话"
-                            @click="clearCurrentContext">
-                      <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
                   </div>
                   <button class="send" :class="{ stop: chat.busy }" type="button"
                           :aria-label="chat.busy ? '停止' : '发送'"
@@ -1261,6 +1261,7 @@ function closeWindow(): void {
                   </button>
                 </div>
               </form>
+            </div>
             </div>
           </main>
         </div>
@@ -1308,15 +1309,6 @@ function closeWindow(): void {
         :src="attachmentViewer.src"
         :file-name="attachmentViewer.fileName"
         @close="attachmentViewer = null"
-    />
-    <ContextViewer
-        v-if="conversationDetailOpen"
-        :entity-key="chat.state.activeEntityKey"
-        :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
-        :refresh-key="conversationDetailRefreshKey"
-        :supports-trace="conversationDetailSupportsTrace"
-        initial-tab="context"
-        @close="conversationDetailOpen = false"
     />
     <BotInfoDialog v-if="infoBot" :bot="infoBot" @close="infoBot = null"
                    @use="useInfoBot" @deleted="refreshBotsAfterDelete"/>

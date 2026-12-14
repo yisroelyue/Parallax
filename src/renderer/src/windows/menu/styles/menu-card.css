@@ -14,19 +14,17 @@
   box-shadow: none;
 }
 
-/* 可见卡片表面：消息卡按内容撑开，对话卡填满窗口。 */
+/* 透明布局容器：统一测量两个独立表面及其间距。 */
 .menu-window[data-card] .menu-frame {
   flex: none;
   width: 100%;
   height: auto;
   max-height: var(--card-compact-max, 55vh);
-  overflow: hidden;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-window);
-  background: var(--glass-tint);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  backdrop-filter: blur(18px) saturate(135%);
-  box-shadow: var(--shadow-window);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .menu-window[data-card][data-expanded='true'] .menu-frame {
@@ -61,6 +59,7 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow: visible;
 }
 
 .menu-window[data-card] .main-column {
@@ -70,13 +69,62 @@
   min-height: 0;
   border: 0;
   border-radius: 0;
-  background: var(--agent-chat-bg);
+  background: transparent;
 }
 
 .menu-window[data-card] .content {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  gap: 12px;
   padding-top: 0;
+}
+
+/* 提示框独立于输入卡，整体测量确保消息卡窗口为提示列表留出高度。 */
+.menu-window[data-card] .composer-area {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 12px;
+  width: 100%;
+}
+
+.menu-window[data-card] .composer-palette {
+  flex: none;
+  margin: 0;
+}
+
+/* 消息与输入分别使用不透明的主题背景，间距透出桌面。 */
+.menu-window[data-card] .card-message-surface,
+.menu-window[data-card] .composer-dock {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-window);
+  background: var(--summon-card-bg);
+  box-shadow: var(--shadow-window);
+}
+
+.menu-window[data-card] .card-message-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+}
+
+.menu-window[data-card][data-expanded='true'] .card-message-surface {
+  flex: 1 1 auto;
+}
+
+/* 上下文浮层只占对话卡区域，裁剪任何溢出，避免覆盖下方输入卡。 */
+.menu-window[data-card] .card-context-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  border-radius: inherit;
+  contain: layout paint size;
+  isolation: isolate;
 }
 
 /* 消息卡没有欢迎页：输入坞保持贴底，不沿用完整窗口的居中空态。 */
@@ -92,35 +140,30 @@
 .menu-window[data-card] .conversation,
 .menu-window[data-card] .conversation-filled {
   width: 100%;
-  padding: 14px 14px 6px;
+  padding: 14px;
   overflow: hidden;
 }
 
-/* 消息卡的消息区保持固定高度，不参与剩余空间分配。 */
+/* 消息区随内容增高，不拉伸到窗口剩余高度。 */
 .menu-window[data-card] .compact-shell {
   display: flex;
   flex-direction: column;
   flex: none;
 }
 
-/* 对话卡右上角的收起按钮需要留出文字空间。 */
-.menu-window[data-card][data-expanded='true'] .conversation,
-.menu-window[data-card][data-expanded='true'] .conversation-filled {
-  padding-right: 52px;
-}
-
 .menu-window[data-card] .composer-dock {
+  flex: none;
   width: 100%;
   max-width: none;
   margin: 0;
   padding: 0 14px 8px;
+  overflow: hidden;
 }
 
-/* 输入区融入卡片表面，只用一条分隔线划分消息与编辑区域。 */
+/* 输入框单独成卡，内部不再使用消息分隔线。 */
 .menu-window[data-card] .composer {
   padding: 8px 0 0;
   border: 0;
-  border-top: 1px solid var(--line-soft);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -175,29 +218,37 @@
   margin-left: auto;
 }
 
-/* 对话卡的收起按钮固定在消息区右上角。 */
-.menu-window[data-card] .card-expand {
-  position: absolute;
-  z-index: 5;
-  top: 14px;
-  right: 14px;
+/* 对话卡顶部收起，底部提供上下文入口。 */
+.menu-window[data-card] .card-conversation-tools {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 8px 10px 0;
+}
+
+.menu-window[data-card] .card-conversation-tools button {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 50%;
-  background: var(--agent-chat-bg);
+  border-radius: var(--radius-control);
   color: var(--ink2);
   transition: background var(--duration-fast), color var(--duration-fast);
 }
 
-.menu-window[data-card] .card-expand:hover {
+.menu-window[data-card] .card-conversation-footer {
+  justify-content: flex-start;
+  padding: 0 10px 8px;
+}
+
+.menu-window[data-card] .card-conversation-tools button:hover {
   background: var(--hover);
   color: var(--ink);
 }
 
-.menu-window[data-card] .card-expand:focus-visible {
+.menu-window[data-card] .card-conversation-tools button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

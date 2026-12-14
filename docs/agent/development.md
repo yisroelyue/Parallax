@@ -40,7 +40,7 @@ npm run test:trace          # 请求报文确定性检查（脱敏/内联省略/
 
 - 主流程只创建一个常驻窗口：唤出卡。窗口透明、底部居中、失焦收起；卡片宽度与高度几何数字一律以 `windows/manager.ts` 与 `shared/summon.ts` 为准，见 [唤出卡](./summon.md)。
 - 全局热键见 `main/services/shortcuts.ts`：``Ctrl+` `` 唤出卡、`Shift+Ctrl+V` 剪贴板取附件。注意 `Shift+Ctrl+V` 是系统级注册，按下时前台应用收不到该组合键。``Win+` `` 与 ``Ctrl+Alt+` `` 已随主窗删除。
-- 卡片固定在鼠标所在显示器工作区底部居中，卡片宽为工作区宽度的 40%（最小 360，另加左右留白）；消息卡高度由渲染层测量并经 `summon:resize` 上报，上限为工作区高度的 55%；对话卡由 `summon:set-expanded` 切到工作区高度。具体数字以 `shared/summon.ts` 与 `windows/manager.ts` 为准。
+- 卡片固定在鼠标所在显示器工作区底部居中，卡片宽为工作区宽度的 35%（最小 360，另加左右留白）；消息卡高度由渲染层测量并经 `summon:resize` 上报，上限为工作区高度的 55%；对话卡由 `summon:set-expanded` 切到工作区高度。具体数字以 `shared/summon.ts` 与 `windows/manager.ts` 为准。
 - Windows 构建坑：DSH 沙箱的「工作区内修改」会把项目目录标成 Low integrity，`node_modules` 里的 `esbuild.exe` 之后在沙箱外运行时删不掉 `%TEMP%\esbuild-*`，报 `[vite:esbuild-transpile] remove ... Access is denied`。修复：`icacls "<项目根>" /setintegritylevel (OI)(CI)Medium /T`，再清理残留的 `%TEMP%\esbuild-*`；之后避免在沙箱里重装依赖，否则 node_modules 会被重新标低。
 
 - dev 期测不了文件关联（无 exe、无安装器写注册表）：用 `npm run dev -- C:\xxx.md` 模拟启动意图（`--` 后参数转发给 electron），关联行为留到安装包验证。

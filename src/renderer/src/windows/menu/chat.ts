@@ -612,6 +612,21 @@ async function addLocalMessage(text: string, view = activeConversation.value): P
   })
 }
 
+/** 仅用于界面提示的本地系统消息，不写入会话或模型上下文。 */
+async function addLocalNotice(text: string, view = activeConversation.value): Promise<void> {
+  view.messages.push({
+    text,
+    isUser: false,
+    from: 'system',
+    to: 'user',
+    attachments: [],
+    fileChanges: [],
+    toolEvents: [],
+    internalEvent: true,
+    local: true,
+  })
+}
+
 async function clearContext(): Promise<void> {
   cancel()
   const entityKeyValue = state.activeEntityKey
@@ -708,5 +723,6 @@ export const chat = {
   cancel,
   cancelQuestion,
   addLocalMessage,
+  addLocalNotice,
   retryLast,
 }

@@ -48,6 +48,12 @@ export const COMMANDS: CommandEntry[] = [
     icon: test,
   },
   {
+    name: 'test-ui',
+    description: '显示包含表格、代码、公式等组件的本地模拟消息',
+    behavior: 'immediate',
+    icon: test,
+  },
+  {
     name: 'clear',
     description: '清空当前会话并新开会话',
     behavior: 'immediate',

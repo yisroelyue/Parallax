@@ -334,6 +334,7 @@ export interface ParallaxApi {
     open(page?: 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings'): Promise<void>
     close(): Promise<void>
     onNavigate(listener: (page: string) => void): () => void
+    onVisibilityChanged(listener: (visible: boolean) => void): () => void
   }
   getRuntimeStatus(): Promise<RuntimeStatus>
   restartRuntime(): Promise<RuntimeStatus>
@@ -483,6 +484,7 @@ export interface ParallaxApi {
     resolvePersonality(input: string): Promise<PersonalityResolution>
     getMenuTheme(): Promise<ThemeName>
     saveMenuTheme(dark: boolean): Promise<ThemeName>
+    onMenuThemeChanged(listener: (theme: ThemeName) => void): () => void
     getStartupAnimation(): Promise<StartupAnimation>
     saveStartupAnimation(animation: StartupAnimation): Promise<StartupAnimation>
     getMenuLayout(): Promise<MenuLayout | null>
@@ -501,7 +503,7 @@ export interface ParallaxApi {
     /** 主进程推送紧凑态尺寸上限（显示或切换显示器时） */
     onMetrics(listener: (metrics: SummonMetrics) => void): () => void
     /** 主进程拉起卡片时推送，渲染层据此回到紧凑态 */
-    onReset(listener: () => void): () => void
+    onReset(listener: (hidden: boolean) => void): () => void
     /** 主动读取当前显示器下的尺寸上限（首次挂载时使用）；非卡片窗口返回 null */
     getMetrics(): Promise<SummonMetrics | null>
   }

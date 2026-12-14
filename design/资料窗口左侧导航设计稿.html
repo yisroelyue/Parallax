@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parallax · 资料窗口设计稿</title>
+  <link rel="stylesheet" href="../src/renderer/src/styles/tokens.css">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { min-width: 280px; min-height: 100%; margin: 0; }
+    body { background: var(--agent-ground); color: var(--ink); font-family: var(--font-ui); }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .preview { min-height: 100vh; display: grid; place-items: center; padding: 30px 18px; }
+    .preview-head { width: 384px; max-width: 100%; display: flex; justify-content: space-between; align-items: end; margin-bottom: 12px; }
+    .preview-head h1 { margin: 0; font-size: 14px; font-weight: 650; }
+    .preview-head p { margin: 4px 0 0; font-size: 11px; color: var(--ink2); }
+    .preview-actions { display: flex; gap: 5px; }
+    .preview-button { border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink2); padding: 6px 9px; font-size: 11px; }
+    .window { width: 384px; max-width: 100%; height: min(820px, calc(100vh - 120px)); min-height: 590px; display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-window); background: var(--agent-bg); box-shadow: var(--shadow-window); }
+    .window.right { flex-direction: row-reverse; }
+    .rail { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; background: var(--agent-frame-bg); border-right: 1px solid var(--agent-rule); }
+    .window.right .rail { border-right: 0; border-left: 1px solid var(--agent-rule); }
+    .nav-button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--agent-chrome-muted); }
+    .nav-button:hover { background: var(--hover); color: var(--ink); }
+    .nav-button[aria-current="page"] { background: var(--sunken); color: var(--ink); }
+    .nav-button svg { width: 17px; height: 17px; stroke-width: 1.8; }
+    .main { min-width: 0; flex: 1; background: var(--sunken); }
+    .page { height: 100%; display: none; flex-direction: column; }
+    .page.active { display: flex; }
+    .page-head { flex: none; min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 17px 18px 12px; background: var(--sunken); }
+    .page-head h2 { margin: 0; color: var(--heading); font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
+    .page-head .subtitle { margin: 3px 0 0; color: var(--ink2); font-size: 11px; }
+    .icon-button { width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink2); }
+    .icon-button:hover { background: var(--hover); color: var(--ink); }
+    .icon-button svg { width: 17px; height: 17px; }
+    .page-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 14px 20px; scrollbar-width: thin; }
+    .tabs { display: flex; gap: 17px; padding: 0 18px; border-bottom: 1px solid var(--line); flex: none; }
+    .tab { position: relative; padding: 9px 0 10px; border: 0; background: transparent; color: var(--ink2); font-size: 12px; }
+    .tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+    .tab[aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
+    .group-title { display: flex; align-items: center; gap: 7px; margin: 18px 3px 9px; color: var(--ink2); font-size: 11px; font-weight: 600; }
+    .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--run); }
+    .list-card, .card { border: 1px solid var(--line-soft); border-radius: var(--radius-card); background: var(--panel-card-bg); }
+    .todo-row { display: flex; align-items: center; min-height: 48px; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+    .todo-row:last-child { border-bottom: 0; }
+    .check { width: 17px; height: 17px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--ink3); border-radius: var(--radius-pill); background: transparent; color: transparent; font-size: 11px; }
+    .check.checked { border-color: var(--ok); background: var(--ok); color: var(--check-ink); }
+    .row-icon { display: grid; place-items: center; color: var(--ink2); }
+    .row-icon svg { width: 15px; height: 15px; }
+    .todo-text { min-width: 0; flex: 1; font-size: 11px; line-height: 1.35; }
+    .todo-text.done { color: var(--ink3); text-decoration: line-through; }
+    .row-time { flex: none; color: var(--ink3); font-size: 10px; }
+    .star { flex: none; color: var(--run); font-size: 15px; }
+    .card { padding: 13px; margin-top: 12px; }
+    .card-label { margin: 0 0 8px; color: var(--ink3); font-size: 11px; font-weight: 600; }
+    .card p { margin: 0; font-size: 12px; line-height: 1.55; }
+    .status-line { display: flex; justify-content: space-between; align-items: center; }
+    .status-line strong { color: var(--ok); font-size: 11px; }
+    .activity { display: grid; grid-template-columns: 38px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); font-size: 11px; line-height: 1.4; }
+    .activity:first-of-type { border-top: 0; }
+    .activity time { color: var(--ink3); }
+    .hint { color: var(--ink2); font-size: 11px; line-height: 1.5; }
+    .memory-item, .artifact-item { padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
+    .memory-item:last-child, .artifact-item:last-child { border-bottom: 0; }
+    .memory-item strong, .artifact-item strong { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; }
+    .memory-item p, .artifact-item p { margin: 0; color: var(--ink2); font-size: 11px; line-height: 1.5; }
+    .search { width: 100%; margin: 4px 0 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-size: 11px; }
+    .search::placeholder { color: var(--placeholder); }
+    .file-line { display: flex; gap: 9px; align-items: center; }
+    .file-line svg { width: 19px; height: 19px; color: var(--ink2); }
+    .file-line div { min-width: 0; }
+    .file-line strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lock-panel { margin-top: 32px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .lock-panel svg { width: 30px; height: 30px; margin-bottom: 12px; color: var(--ink2); }
+    .lock-panel h3 { margin: 0 0 5px; font-size: 15px; }
+    .lock-panel p { margin: 0 0 18px; color: var(--ink2); font-size: 11px; line-height: 1.5; }
+    .pin { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); text-align: center; letter-spacing: .35em; }
+    .primary { width: 100%; margin-top: 10px; padding: 10px; border: 0; border-radius: var(--radius-control); background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 650; }
+    .setting-row { padding: 13px 0; border-bottom: 1px solid var(--line-soft); }
+    .setting-row strong { display: block; font-size: 12px; font-weight: 600; }
+    .setting-row small { display: block; margin-top: 4px; color: var(--ink2); font-size: 10px; line-height: 1.4; }
+    .setting-value { display: block; margin-top: 8px; padding: 8px 9px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink2); font-size: 11px; }
+    svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+    @media (max-width: 430px) { .preview { display: block; padding: 0; } .preview-head { display: none; } .window { width: 100%; height: 100dvh; min-height: 0; max-width: none; border: 0; border-radius: 0; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <symbol id="i-task" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 18 2 2 3-4"/></symbol>
+    <symbol id="i-todo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m-3 3h7"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM9 5v14m-4-9h4m0 5h10"/></symbol>
+    <symbol id="i-artifact" viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zM10 12h4"/></symbol>
+    <symbol id="i-vault" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 3l1.3 2.2 2.5.3.9 2.4 2.4.9-.3 2.5L21 12l-2.2 1.3.3 2.5-2.4.9-.9 2.4-2.5-.3L12 21l-1.3-2.2-2.5.3-.9-2.4-2.4-.9.3-2.5L3 12l2.2-1.3-.3-2.5 2.4-.9.9-2.4 2.5.3z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 9a8 8 0 0 1 14-2l1 5M4 12l1 5a8 8 0 0 0 14-2"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 13h8m-8 4h8"/></symbol>
+  </svg>
+  <div class="preview">
+    <div>
+      <div class="preview-head"><div><h1>资料窗口 · 侧边导航</h1><p>384 × 820 预览尺寸 · 六个页面可切换</p></div><div class="preview-actions"><button id="side-toggle" class="preview-button" type="button">切换右侧</button><button id="theme-toggle" class="preview-button" type="button">切换浅色</button></div></div>
+      <div class="window" aria-label="资料窗口设计稿">
+        <nav class="rail" aria-label="资料导航">
+          <button class="nav-button" type="button" data-page="task" aria-label="任务详情"><svg><use href="#i-task"/></svg></button>
+          <button class="nav-button" type="button" data-page="todos" aria-label="待办" aria-current="page"><svg><use href="#i-todo"/></svg></button>
+          <button class="nav-button" type="button" data-page="memory" aria-label="记忆"><svg><use href="#i-memory"/></svg></button>
+          <button class="nav-button" type="button" data-page="artifacts" aria-label="成品"><svg><use href="#i-artifact"/></svg></button>
+          <button class="nav-button" type="button" data-page="vault" aria-label="密码本"><svg><use href="#i-vault"/></svg></button>
+          <button class="nav-button" type="button" data-page="settings" aria-label="设置"><svg><use href="#i-settings"/></svg></button>
+        </nav>
+        <main class="main">
+          <section class="page" data-view="task" aria-label="任务详情">
+            <header class="page-head"><h2>任务详情</h2><button class="icon-button" type="button" aria-label="刷新" title="刷新"><svg><use href="#i-refresh"/></svg></button></header>
+            <div class="page-scroll"><div class="card status-line"><span>主 Agent</span><strong>进行中</strong></div><div class="card"><h3 class="card-label">当前请求</h3><p>整理项目资料窗口的布局，设计左侧导航，并核对六个页面的内容呈现。</p></div><div class="card"><h3 class="card-label">最近活动</h3><div class="activity"><time>14:32</time><span>已读取资料窗口组件与页面结构</span></div><div class="activity"><time>14:31</time><span>开始处理当前任务</span></div><div class="activity"><time>14:30</time><span>收到用户请求</span></div></div></div>
+          </section>
+          <section class="page active" data-view="todos" aria-label="待办">
+            <header class="page-head"><h2>待办事项</h2><button class="icon-button" type="button" aria-label="新增待办" title="新增待办"><svg><use href="#i-plus"/></svg></button></header>
+            <div class="tabs" role="tablist" aria-label="待办分类"><button class="tab" type="button" data-tab="open" aria-selected="true">待处理</button><button class="tab" type="button" data-tab="done" aria-selected="false">已完成</button></div>
+            <div class="page-scroll" data-todo-list="open"><div class="group-title"><span class="dot"></span>重要</div><div class="list-card"><div class="todo-row"><button class="check" type="button" aria-label="标记完成">✓</button><span class="row-icon"><svg><use href="#i-task"/></svg></span><span class="todo-text">检查资料窗口在窄屏下的内容空间</span><span class="star">★</span></div></div><div class="group-title">常规</div><div class="list-card"><div class="todo-row"><button class="check" type="button" aria-label="标记完成">✓</button><span class="row-icon"><svg><use href="#i-file"/></svg></span><span class="todo-text">整理页面入口和导航名称</span><span class="row-time">今天</span></div><div class="todo-row"><button class="check" type="button" aria-label="标记完成">✓</button><span class="row-icon"><svg><use href="#i-task"/></svg></span><span class="todo-text">完善设置页布局</span><span class="row-time">昨天</span></div><div class="todo-row"><button class="check" type="button" aria-label="标记完成">✓</button><span class="row-icon"><svg><use href="#i-file"/></svg></span><span class="todo-text">核对密码本锁定状态</span><span class="row-time">12-09</span></div></div></div>
+            <div class="page-scroll" data-todo-list="done" hidden><div class="group-title">已完成</div><div class="list-card"><div class="todo-row"><button class="check checked" type="button" aria-label="恢复为未完成">✓</button><span class="row-icon"><svg><use href="#i-task"/></svg></span><span class="todo-text done">建立资料窗口独立入口</span><span class="row-time">昨天</span></div></div></div>
+          </section>
+          <section class="page" data-view="memory" aria-label="记忆">
+            <header class="page-head"><h2>记忆</h2><button class="icon-button" type="button" aria-label="新增记忆" title="新增记忆"><svg><use href="#i-plus"/></svg></button></header>
+            <div class="page-scroll"><input class="search" type="search" placeholder="搜索记忆" aria-label="搜索记忆"><div class="group-title">已保存的记忆</div><div class="list-card" style="padding:0 12px"><div class="memory-item"><strong>资料窗口位置</strong><p>默认显示在屏幕左侧，也可以在设置中切换到右侧。</p></div><div class="memory-item"><strong>界面偏好</strong><p>优先使用紧凑的布局，让常用信息在窄窗口中保持可读。</p></div><div class="memory-item"><strong>项目说明</strong><p>Parallax 是 Electron + Vue 3 桌面 Agent。</p></div></div></div>
+          </section>
+          <section class="page" data-view="artifacts" aria-label="成品">
+            <header class="page-head"><h2>成品</h2></header><div class="page-scroll"><p class="hint">对话中生成的文件和内容会集中显示在这里。</p><div class="group-title">最近成品</div><div class="list-card" style="padding:0 12px"><div class="artifact-item file-line"><svg><use href="#i-file"/></svg><div><strong>资料窗口布局设计稿.html</strong><p>HTML 文件 · 今天 14:35</p></div></div><div class="artifact-item file-line"><svg><use href="#i-file"/></svg><div><strong>项目结构说明.md</strong><p>Markdown 文件 · 昨天</p></div></div></div></div>
+          </section>
+          <section class="page" data-view="vault" aria-label="密码本">
+            <header class="page-head"><h2>密码本</h2></header><div class="page-scroll"><div class="lock-panel"><svg><use href="#i-vault"/></svg><h3>密码本已锁定</h3><p>输入主密码查看保存的条目。<br>离开资料窗口后会自动锁定。</p><input class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" aria-label="主密码"><button class="primary" type="button">解锁</button></div></div>
+          </section>
+          <section class="page" data-view="settings" aria-label="设置">
+            <header class="page-head"><h2>设置</h2></header><div class="tabs" role="tablist" aria-label="设置分类"><button class="tab" type="button" aria-selected="true">界面</button><button class="tab" type="button" aria-selected="false">Agent</button><button class="tab" type="button" aria-selected="false">API</button><button class="tab" type="button" aria-selected="false">浏览器</button></div><div class="page-scroll"><div class="card"><div class="setting-row"><strong>资料窗口位置</strong><small>鼠标移动到所选侧的屏幕边缘时显示</small><span class="setting-value">左侧</span></div><div class="setting-row"><strong>外观主题</strong><small>在浅色和深色之间切换</small><span class="setting-value">深色</span></div><div class="setting-row" style="border-bottom:0"><strong>窗口行为</strong><small>离开窗口后自动隐藏</small><span class="setting-value">已开启</span></div></div></div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+  <script>
+    // 设计稿交互：切换六个页面、待办分类和预览主题；不写入应用数据。
+    const navButtons = [...document.querySelectorAll('.nav-button')]
+    const pages = [...document.querySelectorAll('.page')]
+    navButtons.forEach(button => button.addEventListener('click', () => {
+      navButtons.forEach(item => item.removeAttribute('aria-current'))
+      button.setAttribute('aria-current', 'page')
+      pages.forEach(page => page.classList.toggle('active', page.dataset.view === button.dataset.page))
+    }))
+    document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
+      document.querySelectorAll('[data-tab]').forEach(item => item.setAttribute('aria-selected', String(item === button)))
+      document.querySelectorAll('[data-todo-list]').forEach(list => { list.hidden = list.dataset.todoList !== button.dataset.tab })
+    }))
+    document.querySelectorAll('.check').forEach(button => button.addEventListener('click', () => {
+      button.classList.toggle('checked')
+      button.setAttribute('aria-label', button.classList.contains('checked') ? '恢复为未完成' : '标记完成')
+      button.parentElement.querySelector('.todo-text').classList.toggle('done', button.classList.contains('checked'))
+    }))
+    document.getElementById('theme-toggle').addEventListener('click', event => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+      document.documentElement.dataset.theme = next
+      event.currentTarget.textContent = next === 'dark' ? '切换浅色' : '切换深色'
+    })
+  </script>
+</body>
+</html>

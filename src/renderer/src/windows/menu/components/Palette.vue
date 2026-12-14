@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 输入框辅助面板 UI：命令面板。
+ * 输入框辅助面板 UI：共用命令与 Bot 提示。
  * 头部计数行 + 最多 6 行的列表（高 34/行），
  * 键盘选中与鼠标悬停相互独立（hover 不改 selectedIndex）。
  * 只渲染 + 上报点击，过滤与键盘导航在 panel.ts 控制器里。
@@ -8,12 +8,13 @@
 import { nextTick, ref, watch } from 'vue'
 import type { PaletteItem } from '../../../services/palette-filter'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** 头部标题（含计数，如「命令（12）」） */
   title: string
   items: PaletteItem[]
   selectedIndex: number
-}>()
+  prefix?: string
+}>(), { prefix: '/' })
 
 const emit = defineEmits<{ select: [index: number] }>()
 
@@ -49,9 +50,10 @@ watch(
         :class="{ selected: index === selectedIndex }"
         @click="emit('select', index)"
       >
-        <span class="name">/{{ item.name }}</span>
-        <img v-if="typeof item.icon === 'string'" class="icon" :src="item.icon" alt="" />
-        <component v-else-if="item.icon" :is="item.icon" class="icon" :size="16" :stroke-width="1.8" aria-hidden="true" />
+        <img v-if="typeof item.icon === 'string'" class="avatar" :src="item.icon"
+             :style="item.iconBg ? { background: item.iconBg } : undefined" alt="" />
+        <span class="name">{{ prefix === '@' ? '' : prefix }}{{ item.name }}</span>
+        <component v-if="item.icon && typeof item.icon !== 'string'" :is="item.icon" class="icon" :size="16" :stroke-width="1.8" aria-hidden="true" />
         <span class="description">{{ item.description }}</span>
       </div>
     </div>
@@ -110,10 +112,18 @@ watch(
   color: var(--ink);
   font-weight: 600;
 }
-.icon {
+.icon,
+.avatar {
   flex: none;
   width: 16px;
   height: 16px;
+}
+.avatar {
+  margin-right: 7px;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+.icon {
   margin-left: 7px;
   opacity: 0.72;
 }
