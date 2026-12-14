@@ -33,7 +33,7 @@ export function createViewerWindow(filePath?: string): BrowserWindow {
     frame: false,
     show: false,
     title: filePath ? basename(filePath) : 'Markdown Viewer',
-    icon: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'viewer.ico'),
+    icon: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'logo.ico'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -47,7 +47,7 @@ export function createViewerWindow(filePath?: string): BrowserWindow {
   if (process.platform === 'win32') {
     window.setAppDetails({
       appId: 'com.parallax.agent.viewer',
-      appIconPath: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'viewer.ico'),
+      appIconPath: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'logo.ico'),
     })
   }
 

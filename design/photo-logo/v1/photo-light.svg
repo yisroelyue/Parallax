@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Parallax 照片应用 · 视差画框</title>
+  <desc id="desc">画框内的太阳与山峰代表照片，右下角嵌入蓝绿视差标志。</desc>
+  <defs><mask id="badge-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><g transform="translate(77 74) scale(1.4)"><path d="M10 3H24.5C26 3 26.8 4 26.3 5.5L21.5 19C21.1 20.2 20.3 21 19 21H4.5C3 21 2.2 20 2.7 18.5L7.5 5C7.9 3.8 8.7 3 10 3Z" fill="black" stroke="black" stroke-width="4.5" stroke-linejoin="round"/><path d="M16 11H27.5C29 11 29.8 12 29.3 13.5L24.5 27C24.1 28.2 23.3 29 22 29H10.5C9 29 8.2 28 8.7 26.5L13.5 13C13.9 11.8 14.7 11 16 11Z" fill="black" stroke="black" stroke-width="4.5" stroke-linejoin="round"/></g></mask></defs>
+  <g mask="url(#badge-gap)" fill="#30332f">
+    <rect x="12" y="19" width="96" height="82" rx="11" fill="none" stroke="#30332f" stroke-width="7"/>
+    <circle cx="39" cy="43" r="7"/>
+    <path d="M23 85L47 57Q49 55 51 57L66 73L78 60Q80 58 82 60L99 85Z"/>
+  </g>
+  <g transform="translate(77 74) scale(1.4)"><path d="M10 3H24.5C26 3 26.8 4 26.3 5.5L21.5 19C21.1 20.2 20.3 21 19 21H4.5C3 21 2.2 20 2.7 18.5L7.5 5C7.9 3.8 8.7 3 10 3Z" fill="#3275d8"/><path d="M16 11H27.5C29 11 29.8 12 29.3 13.5L24.5 27C24.1 28.2 23.3 29 22 29H10.5C9 29 8.2 28 8.7 26.5L13.5 13C13.9 11.8 14.7 11 16 11Z" fill="#159a83"/></g>
+</svg>

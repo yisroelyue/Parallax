@@ -24,6 +24,7 @@
   --font-code: 'Microsoft YaHei', 'Cascadia Mono', Consolas, monospace;
   --font-terminal: 'Cascadia Mono', Consolas, 'Microsoft YaHei', monospace;
   --font-size-chat-list: 13px;
+  --font-size-composer-hint: 14px;
   --test-ui-divider-ink: #ffffff;
 
   /* CLI 欢迎页固定使用黑底配色，保持深浅主题下的终端观感。 */
@@ -76,6 +77,9 @@
   --user-avatar-foreground: #ffffff;
   /* Agent（Parallax）头像底色：列表与对话区、深浅主题统一使用蓝色。 */
   --agent-avatar-bg: #3a3a3a;
+  /* 项目统一视差标志配色，SVG 与系统图标由生成脚本同步。 */
+  --parallax-logo-back: #75a9ff;
+  --parallax-logo-front: #54d9b0;
   /* 主窗口外框左上角的产物预览光晕 */
   --agent-frame-corner-glow-color: rgba(200, 107, 255, 0.12);
   --dialog-overlay: rgb(0 0 0 / 48%);
@@ -203,6 +207,10 @@
   --bar-bg: #1d1e20;
   --glass-tint: rgba(28, 29, 32, 0.94);
   --summon-card-bg: #1c1d20;
+  --summon-composer-bg: var(--summon-card-bg);
+  /* 输入卡单独抬高：近处投影交代边缘，远处投影拉开与桌面应用的距离。 */
+  --summon-composer-line: rgba(255, 255, 255, 0.14);
+  --shadow-summon-composer: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 6px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.65);
   --line: #37383a;
   --line-soft: #2b2c2e;
   /* diff 行号槽竖线：比 line 再亮一档，便于在 sunken 底上分辨 */
@@ -293,6 +301,8 @@
 
 /* 浅色 */
 :root[data-theme='light'] {
+  --parallax-logo-back: #3275d8;
+  --parallax-logo-front: #159a83;
   --parallax-logo-image: url('../../../../assets/logo.svg');
   color-scheme: light;
 
@@ -325,7 +335,12 @@
   --chat-jump-hover: #1d201c;
   --bar-bg: #f5f5f5;
   --glass-tint: rgba(245, 246, 248, 0.98);
-  --summon-card-bg: #f5f6f8;
+  /* 浅色消息／对话卡与命令提示框共用抬升表面。 */
+  --summon-card-bg: var(--agent-raised);
+  /* 浅色输入卡与命令提示框共用主界面的抬升表面。 */
+  --summon-composer-bg: var(--agent-raised);
+  --summon-composer-line: rgba(31, 42, 68, 0.16);
+  --shadow-summon-composer: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(31, 42, 68, 0.12), 0 12px 28px -8px rgba(31, 42, 68, 0.3);
   --line: #e3e3e3;
   --line-soft: #ececec;
   --line-strong: #dcdcdc;

@@ -34,7 +34,7 @@ export function createPhotoWindow(filePath?: string): BrowserWindow {
     frame: false,
     show: false,
     title: filePath ? basename(filePath) : '照片',
-    icon: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'photo.ico'),
+    icon: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'logo.ico'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -48,7 +48,7 @@ export function createPhotoWindow(filePath?: string): BrowserWindow {
   if (process.platform === 'win32') {
     window.setAppDetails({
       appId: 'com.parallax.agent.photo',
-      appIconPath: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'photo.ico'),
+      appIconPath: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'logo.ico'),
     })
   }
 

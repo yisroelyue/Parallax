@@ -162,6 +162,7 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     show: false,
     title: 'Parallax · 资料',
     frame: false,
+    skipTaskbar: true,
     thickFrame: false,
     hasShadow: false,
     icon: windowIcon,

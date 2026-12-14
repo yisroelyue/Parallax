@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
       <img class="side-nav-logo parallax-logo" :src="parallaxIcon" alt="Parallax"/>
       <button type="button" :disabled="themeSwitching"
               :aria-label="themeDark ? '切换到浅色主题' : '切换到深色主题'" @click="toggleTheme">
-        <component :is="themeDark ? IconColorSwatchOff : IconColorSwatch" :size="21" :stroke-width="1.8" aria-hidden="true"/>
+        <component :is="themeDark ? IconColorSwatchOff : IconColorSwatch" :size="18" :stroke-width="1.8" aria-hidden="true"/>
       </button>
       <span class="side-nav-divider" aria-hidden="true"/>
       <button v-for="item in navigation" :key="item.id" type="button" :aria-label="item.label"

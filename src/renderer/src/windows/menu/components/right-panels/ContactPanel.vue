@@ -203,8 +203,8 @@ function isCurrent(key: string): boolean {
 .contact-row.drop-after::before { bottom: -2px; }
 .contact-avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; overflow: hidden; border-radius: var(--radius-avatar); background: var(--agent-raised); }
 .contact-avatar img { display: block; width: 100%; height: 100%; padding: 0; object-fit: cover; }
-.contact-avatar.agent-avatar { background: var(--agent-avatar-bg); }
-.contact-avatar.agent-avatar img { padding: 7px; }
+.contact-avatar.agent-avatar { background: transparent; }
+.contact-avatar.agent-avatar img { padding: 0; }
 .contact-bot-avatar { padding: 0; border: 0; cursor: pointer; }
 .contact-bot-avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .contact-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 4px; }

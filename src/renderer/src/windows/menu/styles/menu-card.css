@@ -6,7 +6,7 @@
   flex-direction: column;
   justify-content: flex-end;
   height: 100%;
-  padding: var(--summon-padding-y, 14px) var(--summon-padding-x, 20px);
+  padding: var(--summon-padding-y, 32px) var(--summon-padding-x, 36px);
   overflow: hidden;
   border-radius: 0;
   background: transparent;
@@ -25,6 +25,8 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .menu-window[data-card][data-expanded='true'] .menu-frame {
@@ -67,6 +69,8 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  /* 保留卡片外投影；消息正文的滚动和裁剪由各自的卡片负责。 */
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -158,6 +162,10 @@
   margin: 0;
   padding: 0 14px 8px;
   overflow: hidden;
+  /* 输入卡使用独立的描边与双层外投影，顶部内高光保持轻微的受光感。 */
+  border-color: var(--summon-composer-line);
+  background: var(--summon-composer-bg);
+  box-shadow: var(--shadow-summon-composer);
 }
 
 /* 输入框单独成卡，内部不再使用消息分隔线。 */
@@ -251,4 +259,16 @@
 .menu-window[data-card] .card-conversation-tools button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* 空会话标题与欢迎内容分开布局，窄屏由欢迎区自身滚动。 */
+.menu-window[data-card] .card-welcome-header {
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 22px;
+}
+
+.menu-window[data-card] .card-welcome-label {
+  color: var(--ink2);
+  font-size: 12px;
 }

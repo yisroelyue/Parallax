@@ -4,7 +4,7 @@
  * 完整对话记录在对话卡由 MessageList 展示，这里不保存、不堆叠历史。
  */
 import type { ChatMessage } from '@shared/chat'
-import parallaxIcon from '@assets/logo.svg'
+import AgentAvatar from './AgentAvatar.vue'
 import MessageBubble from './MessageBubble.vue'
 
 defineProps<{
@@ -21,7 +21,7 @@ defineProps<{
     <div class="compact-thread">
       <div v-if="waiting" class="compact-waiting" role="status" aria-label="等待 Agent 回复">
         <span class="waiting-avatar msg-avatar agent-avatar" aria-hidden="true">
-          <img :src="parallaxIcon" alt="" />
+          <AgentAvatar />
         </span>
         <span class="waiting-dots" aria-hidden="true"><i/><i/><i/></span>
       </div>
@@ -68,16 +68,8 @@ defineProps<{
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-avatar);
-  background: var(--agent-avatar-bg);
-}
-
-.waiting-avatar img {
-  width: 100%;
-  height: 100%;
-  padding: 5px;
-  object-fit: contain;
+  border: 0;
+  background: transparent;
 }
 
 .waiting-dots {

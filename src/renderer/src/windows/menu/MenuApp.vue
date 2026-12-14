@@ -54,6 +54,7 @@ import {createPanel} from './panel'
 import {applyUserProfile} from './user-profile'
 import MessageList from './components/MessageList.vue'
 import CompactMessage from './components/CompactMessage.vue'
+import CardWelcome from './components/CardWelcome.vue'
 import WelcomeHero from './components/WelcomeHero.vue'
 import BotWelcome from './components/BotWelcome.vue'
 import QuestionCard from './components/QuestionCard.vue'
@@ -1140,16 +1141,18 @@ function closeWindow(): void {
           <main class="content" :class="{ idle: !chatMode }">
             <section v-show="cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting))"
                      class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
-            <div v-if="cardExpanded" class="card-conversation-tools">
+            <div v-if="cardExpanded" class="card-conversation-tools" :class="{ 'card-welcome-header': !chatMode }">
+              <span v-if="!chatMode" class="card-welcome-label">新对话</span>
               <button type="button" aria-label="收起为消息卡" title="收起为消息卡" @click="toggleCardExpanded">
                 <component :is="closeIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
             </div>
             <KeepAlive :max="6">
-              <MessageList v-if="cardExpanded" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
+              <MessageList v-if="cardExpanded && chatMode" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
                            :entity-key="chat.state.activeEntityKey" class="conversation conversation-filled"
                            @bot-info="infoBot = $event"/>
             </KeepAlive>
+            <CardWelcome v-if="cardExpanded && !chatMode"/>
             <CompactMessage v-if="!cardExpanded && messageCardVisible && (compactView.message || compactView.waiting)" :key="compactKey"
                             :message="compactView.message" :entity-key="chat.state.activeEntityKey"
                             :waiting="compactView.waiting" :streaming="compactView.streaming" :failed="compactView.failed"
@@ -1205,11 +1208,12 @@ function closeWindow(): void {
                   @open="openAttachment"
               />
               <form class="composer" @submit.prevent="submitFromInput">
+              <div class="composer-input-wrap">
+                <div v-if="!message" class="composer-hint" aria-hidden="true">输入<span class="composer-hint-command">/</span>快速使用命令，<span class="composer-hint-bot">@</span>Bot调用机器人完成任务。</div>
               <textarea
                   ref="composerInput"
                   v-model="message"
                   rows="1"
-                  placeholder="输入任务…"
                   :aria-label="todoQuickOpen ? '待办内容（Enter 保存，Ctrl+Enter 换行）' : '输入任务'"
                   spellcheck="false"
                   @keydown="handleComposerKeydown"
@@ -1219,6 +1223,7 @@ function closeWindow(): void {
                   @keydown.down="handleArrow($event, 1)"
                   @keydown.tab.exact="handleTab($event)"
               />
+              </div>
                 <div class="composer-footer">
                   <div class="card-composer-actions" role="group" aria-label="卡片操作">
                     <button type="button" :aria-label="cardExpanded ? '收起对话卡' : '打开对话卡'"

@@ -25,6 +25,8 @@
 
 ### 依赖纪律
 
+- 照片应用的窗口图标、Windows 任务栏图标与图片文件关联统一引用 `assets/logo.ico`，不再打包独立 `photo.ico`；资料窗口与最近应用入口保留 `assets/svg/照片.svg` 的单色照片图标。
+- Markdown 应用的窗口与 Windows 任务栏图标使用 `assets/logo.ico`；资料窗口与最近应用入口保留原 Markdown 图标，文件关联继续使用 `assets/viewer.ico`。
 - apps 可引用：`renderer/src/components/`、`renderer/src/styles/`、`shared/`、`main/apps/types.ts`
 - 禁止 apps 之间互相 import；禁止引用 main 全局 services 与 `windows/manager.ts` 的内部实现——需要全局能力走 IPC 通道
 - app 窗口不进 manager 的窗口表：不享受 `broadcast()` 推送、不做失焦隐藏；需要全局事件自己经 IPC 订阅或扩展机制

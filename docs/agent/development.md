@@ -25,6 +25,7 @@ npm install                 # 安装全部依赖（含 unpdf）
 npm run dev                 # 开发
 npm run typecheck           # tsc + vue-tsc（node + web 两段，基础验证手段）
 npm run build               # electron-vite 构建
+npm run generate:logo       # 从统一 SVG 轮廓与主题配色导出 SVG/PNG/ICO
 npm run dist:win            # 打包 Windows 安装包（NSIS）
 npm run t -- "消息" ...     # 即席测试（不写用例；参数见 testing/README.md）
 npm run mem -- [关键词|选项] # 手动查记忆库（只读；别名 scripts/query-memory.mjs，参数见 --help）

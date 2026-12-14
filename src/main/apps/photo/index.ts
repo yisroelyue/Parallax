@@ -36,7 +36,7 @@ export const photoApp: AppModule = {
       ext: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'svg'],
       name: '图片',
       role: 'Editor',
-      icon: 'assets/photo.ico',
+      icon: 'assets/logo.ico',
     },
   ],
 }

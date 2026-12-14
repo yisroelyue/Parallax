@@ -5,6 +5,7 @@
   "description": "Parallax desktop application",
   "main": "./out/main/index.js",
   "scripts": {
+    "generate:logo": "node scripts/generate-logo.cjs",
     "dev": "node scripts/run-without-env-proxy.mjs dev",
     "build": "electron-vite build",
     "start": "node scripts/run-without-env-proxy.mjs preview",
@@ -78,10 +79,6 @@
         "to": "assets/viewer.ico"
       },
       {
-        "from": "assets/photo.ico",
-        "to": "assets/photo.ico"
-      },
-      {
         "from": "src/main/agent-runtime/bots",
         "to": "bots",
         "filter": ["**/*.svg", "**/*.png", "**/*.jpg", "**/*.md", "**/welcome.vue"]
@@ -98,7 +95,7 @@
         "ext": ["png", "jpg", "jpeg", "webp", "bmp", "svg"],
         "name": "图片",
         "role": "Editor",
-        "icon": "assets/photo.ico"
+        "icon": "assets/logo.ico"
       }
     ],
     "win": {

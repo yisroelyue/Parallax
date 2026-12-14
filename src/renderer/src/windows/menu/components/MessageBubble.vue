@@ -17,7 +17,7 @@ import MessageAttachments from './MessageAttachments.vue'
 import TodoCard from './TodoCard.vue'
 import BotResultCard from './BotResultCard.vue'
 import { parseBotResult } from '../bot-result'
-import parallaxIcon from '@assets/logo.svg'
+import AgentAvatar from './AgentAvatar.vue'
 import userAvatar from '@assets/svg/用户.svg'
 import { userProfile } from '../user-profile'
 
@@ -72,7 +72,7 @@ const timeText = computed(() => {
       </div>
     </div>
     <span v-if="!continuation" class="msg-avatar" :class="{ 'agent-avatar': message.origin === 'agent' }">
-      <img v-if="message.origin === 'agent'" class="parallax-logo" :src="parallaxIcon" alt="Parallax"/>
+      <AgentAvatar v-if="message.origin === 'agent'"/>
       <img v-else class="user-avatar-photo" :src="userProfile.avatar || userAvatar" alt=""/>
     </span>
   </div>
@@ -86,7 +86,7 @@ const timeText = computed(() => {
       <img :src="bot.avatar" alt=""/>
     </button>
     <span v-else-if="!continuation" class="msg-avatar agent-avatar">
-      <img class="parallax-logo" :src="parallaxIcon" alt="Parallax"/>
+      <AgentAvatar/>
     </span>
     <div class="msg-wrap">
       <div v-if="!continuation" class="msg-meta">

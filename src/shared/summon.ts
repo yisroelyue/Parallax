@@ -8,9 +8,9 @@ export const SUMMON_WIDTH_RATIO = 0.35
 /** 窄屏兜底：比例算出的卡片过窄时至少保留该宽度。 */
 export const SUMMON_MIN_CARD_WIDTH = 360
 /** 卡片左右留白：透明窗口内为 CSS 阴影留的呼吸区。 */
-export const SUMMON_PADDING_X = 20
-/** 卡片上下留白。 */
-export const SUMMON_PADDING_Y = 14
+export const SUMMON_PADDING_X = 36
+/** 卡片上下留白，为输入卡向下扩散的投影预留空间。 */
+export const SUMMON_PADDING_Y = 32
 /** 消息卡无消息时的卡片高度（只有输入坞）。 */
 export const SUMMON_COLLAPSED_CARD_HEIGHT = 60
 /** 消息卡无消息时的窗口高度。 */

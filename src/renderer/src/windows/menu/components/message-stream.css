@@ -49,9 +49,16 @@
   object-fit: cover;
 }
 
-/* Agent（Parallax）头像：与联系人列表共用背景色。 */
+/* 消息中的 Agent 使用独立几何标志，去掉底板与内边距。 */
 .msg-avatar.agent-avatar {
-  background: var(--agent-avatar-bg);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.msg-avatar.agent-avatar img {
+  padding: 0;
 }
 
 /* 用户头像：照片铺满方形框、不留内边空白；圆角由容器裁切 */
