@@ -25,6 +25,11 @@
   --font-terminal: 'Cascadia Mono', Consolas, 'Microsoft YaHei', monospace;
   --font-size-chat-list: 13px;
   --font-size-composer-hint: 14px;
+  --font-size-task-title: 20px;
+  --font-size-task-body: 14px;
+  --font-size-task-meta: 12px;
+  --font-size-task-tag: 11px;
+  --font-size-question-meta: 10px;
   --test-ui-divider-ink: #ffffff;
 
   /* CLI 欢迎页固定使用黑底配色，保持深浅主题下的终端观感。 */
@@ -268,7 +273,17 @@
 
   --shadow-window: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 22px -6px rgba(0, 0, 0, 0.75);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-task-hover: 0 4px 10px rgba(0, 0, 0, 0.28), 0 12px 24px -12px rgba(0, 0, 0, 0.55);
   --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 34px -14px rgba(0, 0, 0, 0.7);
+
+  /* 应用通知卡片：深色下用略高于对话卡的底色和柔和描边与正文区分。 */
+  --notice-bg: #24262a;
+  --notice-line: rgba(255, 255, 255, 0.08);
+  --notice-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px -12px rgba(0, 0, 0, 0.6);
+  --notice-accent: #8ab4ef;
+  --notice-accent-soft: rgba(138, 180, 239, 0.14);
+  --notice-ink: #d4d7dc;
+  --notice-tag-ink: #9aa0a8;
 }
 
 /* Agent 主窗口（menu）深色覆盖：浅色值定义在 :root，这里必须显式覆盖，否则切到深色后主界面仍是浅色 */
@@ -395,5 +410,15 @@
 
   --shadow-window: 0 1px 2px rgba(31, 42, 68, 0.07), 0 8px 20px -6px rgba(31, 42, 68, 0.3);
   --shadow-card: 0 1px 2px rgba(31, 42, 68, 0.04);
+  --shadow-task-hover: 0 4px 10px rgba(31, 42, 68, 0.12), 0 12px 24px -12px rgba(31, 42, 68, 0.24);
   --shadow-pop: 0 1px 2px rgba(31, 42, 68, 0.06), 0 14px 30px -12px rgba(31, 42, 68, 0.2);
+
+  /* 应用通知卡片：浅色下用白底 + 柔和阴影，避免与对话卡底色融在一起。 */
+  --notice-bg: #ffffff;
+  --notice-line: rgba(31, 42, 68, 0.08);
+  --notice-shadow: 0 1px 2px rgba(31, 42, 68, 0.05), 0 8px 20px -12px rgba(31, 42, 68, 0.16);
+  --notice-accent: #4c7cc0;
+  --notice-accent-soft: #eaf1fa;
+  --notice-ink: #3a3f45;
+  --notice-tag-ink: #6a7079;
 }

@@ -10,12 +10,13 @@ import { BOT_SYSTEM_RULES } from './system-prompt.js'
 import { findBotModule } from '../services/bot-service.js'
 import { loadBotTools } from '../services/bot-loader.js'
 import { resolveBotRules } from '../services/bot-rules-store.js'
-import { buildProjectBlock, formatProjectBlock } from '../../services/projects.js'
 import { appendSessionLog } from '../session-log.js'
 import {
   appendSessionMessages,
   activeSessionId,
   ensureSession,
+  createBotExecution,
+  botTaskEntity,
   getSessionStatus,
   loadSessionMessages,
   replaceTurnMessages,
@@ -33,13 +34,13 @@ import type { WsAttachment } from '../protocol.js'
 import type { BotDefinition } from '../../../shared/bot-protocol.js'
 import type { ChatAttachmentMeta, FileChangePreview, StoredMessage, ToolEvent } from '../../../shared/chat.js'
 import { storedMessagesToSessionMessages, userStoredMessage, assistantStoredMessage } from '../agent/transcript.js'
-import { entityKey, type SessionEntity, type SessionStatus } from '../../../shared/session.js'
+import { entityKey, parseEntityKey, type SessionEntity, type SessionStatus } from '../../../shared/session.js'
 import { DESKTOP_ACTION_TOOLS, clearDesktopSession } from '../tools/desktop-tools.js'
 import { BROWSER_ACTION_TOOLS, clearBrowserSession } from '../tools/browser-tools.js'
 
 /** 只给主 Agent 的工具：即使被误写进 Bot 的 tools 白名单，Bot 会话里也不生效。 */
 const MAIN_ONLY_TOOLS = new Set([
-  'delegate_to_bot', 'read_bot_session',
+  'delegate_to_bot', 'read_task', 'list_tasks',
   'schedule_wake', 'list_scheduled', 'cancel_scheduled',
   'read_bot_rules', 'update_bot_rules',
   'list_todos', 'edit_todo',
@@ -57,6 +58,8 @@ interface PendingQuestion {
 }
 
 export interface BotSendOptions {
+  entity?: SessionEntity
+  taskId?: string
   attachments?: WsAttachment[]
   storedAttachments?: ChatAttachmentMeta[]
   clientMessageId?: string
@@ -68,7 +71,7 @@ export interface BotSendOptions {
   signal?: AbortSignal
 }
 
-export interface BotTask {
+export interface BotExecution {
   botId: string
   entity: SessionEntity
   module: BotModule
@@ -92,6 +95,7 @@ export interface BotTask {
 }
 
 export interface BotSendResult {
+  entity: SessionEntity
   turn: number
   completion: Promise<{ status: 'completed' | 'failed' | 'cancelled'; content: string }>
 }
@@ -107,6 +111,7 @@ export interface BotNoticePolicy {
 export interface DelegationComplete extends BotNoticePolicy {
   botId: string
   botName: string
+  taskId?: string
   delegationId: string
   status: 'completed' | 'failed' | 'cancelled'
   summary?: string
@@ -122,22 +127,24 @@ export interface BotManagerOptions {
   onQuestion: (entity: SessionEntity, questionId: string, questions: AgentQuestion[]) => void
   onProgress: (entity: SessionEntity, notice: string, policy: BotNoticePolicy) => void
   onLog?: (entity: SessionEntity, entry: NonNullable<Awaited<ReturnType<typeof appendSessionLog>>>) => void
+  onResult?: (result: import('../../../shared/task-protocol.js').BotResultNotice) => void
   onDelegationComplete: (payload: DelegationComplete) => void
   maxConcurrentRuns?: number
 }
 
 /** Bot 会话执行器：保留执行循环与工具白名单，状态/历史/日志全部落到实体会话目录。 */
 export class BotManager {
-  private readonly waiting: BotTask[] = []
+  private readonly waiting: BotExecution[] = []
   private readonly controllers = new Map<string, AbortController>()
   private readonly questions = new Map<string, PendingQuestion>()
   private readonly notifyAt = new Map<string, number>()
   private readonly notifyCount = new Map<string, number>()
-  private readonly activeBots = new Set<string>()
-  private readonly activeTasks = new Map<string, BotTask>()
+  private readonly activeEntities = new Set<string>()
+  private readonly activeTasks = new Map<string, BotExecution>()
   private readonly contexts = new Map<string, { sessionId: string; messages: LlmMessage[]; tools: { name: string; description: string }[]; notice?: string; cliRequests?: ReturnType<typeof cliRequestSnapshots> }>()
   private readonly maxConcurrent: number
   private readonly cliClients = new Map<string, CliClient>()
+  private readonly usedExecutions = new Set<string>()
   private questionTail: Promise<void> = Promise.resolve()
   private active = 0
   private disposed = false
@@ -155,10 +162,10 @@ export class BotManager {
   }
 
   /** 查看上下文不创建会话；执行中直接投影本轮消息，空闲时按下一次请求的规则构建。 */
-  async previewContext(botId: string) {
-    const entity = this.entityOf(botId)
+  async previewContext(botId: string, scope?: SessionEntity) {
+    const entity = scope ?? this.entityOf(botId)
     const sessionId = activeSessionId(entity)
-    const current = this.contexts.get(botId)
+    const current = this.contexts.get(entityKey(entity))
     if (current && current.sessionId === sessionId) {
       return { messages: current.messages.map((message) => ({ ...message })), tools: current.tools, notice: current.notice, cliRequests: current.cliRequests }
     }
@@ -183,13 +190,10 @@ export class BotManager {
   private async buildPrompt(bot: BotDefinition, tempDir?: string): Promise<string> {
     const rules = await resolveBotRules(bot)
     const instructions = tempDir ? rules.replaceAll('{{PARALLAX_TEMP_DIR}}', tempDir) : rules
-    // 当前项目块：与「查看上下文」共用同一构造方法，无选择时不出现在提示词里
-    const projectBlock = await buildProjectBlock(bot.id)
     return [
       BOT_SYSTEM_RULES,
-      `你是专业 Bot「${bot.name}」（${bot.tag}）。这是一条持续会话，按用户或主 Agent 的最新消息工作。`,
+      `你是专业 Bot「${bot.name}」（${bot.tag}）。${bot.taskType === 'one-shot' ? '这是一次独立执行，完成本次输入即可。' : '这是独立持久任务，按用户或主 Agent 的最新消息工作。'}`,
       instructions,
-      projectBlock ? formatProjectBlock(projectBlock) : '',
     ].filter(Boolean).join('\n\n')
   }
 
@@ -206,25 +210,35 @@ export class BotManager {
     const bot = module.definition
     if (this.waiting.length >= 50) throw new Error('Bot 排队消息已达到上限（50）')
 
-    const entity = this.entityOf(bot.id)
+    const entity = options.entity ?? (options.taskId
+      ? await botTaskEntity(options.taskId, bot.id)
+      : await createBotExecution(bot, text))
+    if (entity.kind !== 'bot' || entity.id !== bot.id || (!entity.taskId && !entity.executionId)) throw new Error('Bot 执行需要有效任务或执行标识')
+    if (entity.taskId) await botTaskEntity(entity.taskId, bot.id)
+    if ((bot.taskType === 'one-shot') !== Boolean(entity.executionId)) throw new Error('Bot 类型与任务不匹配')
+    if (entity.executionId) {
+      if (this.usedExecutions.has(entity.executionId)) throw new Error('一次性执行不可续聊，请重新调用 Bot')
+      this.usedExecutions.add(entity.executionId)
+    }
     await ensureSession(entity)
     const history = await loadSessionMessages(entity)
-    const queued = this.waiting.filter((item) => item.botId === bot.id)
+    const queued = this.waiting.filter((item) => entityKey(item.entity) === entityKey(entity))
     const turn = Math.max(
       0,
       ...history.map((item) => item.turn ?? 0),
       ...queued.map((item) => item.turn),
+      this.activeTasks.get(entityKey(entity))?.turn ?? 0,
     ) + 1
 
-    let resolve!: BotTask['resolve']
-    let reject!: BotTask['reject']
+    let resolve!: BotExecution['resolve']
+    let reject!: BotExecution['reject']
     const completion = new Promise<{ status: 'completed' | 'failed' | 'cancelled'; content: string }>(
       (res, rej) => {
         resolve = res
         reject = rej
       },
     )
-    const task: BotTask = {
+    const task: BotExecution = {
       botId: bot.id,
       entity,
       module,
@@ -236,7 +250,7 @@ export class BotManager {
       storedAttachments: options.storedAttachments ?? [],
       clientMessageId: options.clientMessageId,
       delegationId: options.delegationId,
-      wakeAgent: options.wakeAgent ?? (origin === 'agent' && Boolean(options.delegationId)),
+      wakeAgent: bot.taskType === 'persistent' && (options.wakeAgent ?? (origin === 'agent' && Boolean(options.delegationId))),
       wakeSignal: options.wakeSignal,
       agentSessionId: options.agentSessionId,
       onEvent: options.onEvent,
@@ -247,7 +261,7 @@ export class BotManager {
     }
     this.waiting.push(task)
     this.drain()
-    return { turn, completion }
+    return { entity, turn, completion }
   }
 
   private validateTools(bot: BotDefinition, customTools: BotToolDefinition[]): void {
@@ -263,22 +277,22 @@ export class BotManager {
 
   private drain(): void {
     while (!this.disposed && this.active < this.maxConcurrent) {
-      const index = this.waiting.findIndex((item) => !this.activeBots.has(item.botId))
+      const index = this.waiting.findIndex((item) => !this.activeEntities.has(entityKey(item.entity)))
       if (index < 0) return
       const [task] = this.waiting.splice(index, 1)
       this.active++
-      this.activeBots.add(task.botId)
-      this.activeTasks.set(task.botId, task)
+      this.activeEntities.add(entityKey(task.entity))
+      this.activeTasks.set(entityKey(task.entity), task)
       void this.execute(task).finally(() => {
         this.active--
-        this.activeBots.delete(task.botId)
-        this.activeTasks.delete(task.botId)
+        this.activeEntities.delete(entityKey(task.entity))
+        this.activeTasks.delete(entityKey(task.entity))
         this.drain()
       })
     }
   }
 
-  private async prepare(task: BotTask): Promise<string> {
+  private async prepare(task: BotExecution): Promise<string> {
     await mkdir(userBotDataDir(task.botId), { recursive: true })
     const sessionId = await ensureSession(task.entity)
     if (!task.userMessage) {
@@ -311,7 +325,7 @@ export class BotManager {
     return sessionId
   }
 
-  private async execute(task: BotTask): Promise<void> {
+  private async execute(task: BotExecution): Promise<void> {
     const bot = task.module.definition
     const controller = new AbortController()
     let timedOut = false
@@ -319,7 +333,7 @@ export class BotManager {
       timedOut = true
       controller.abort(new Error('Bot 执行超时'))
     }, bot.timeoutMs)
-    this.controllers.set(task.botId, controller)
+    this.controllers.set(entityKey(task.entity), controller)
     const abort = () => controller.abort(new Error('用户取消'))
     task.signal?.addEventListener('abort', abort, { once: true })
     if (task.signal?.aborted) abort()
@@ -345,10 +359,15 @@ export class BotManager {
       sessionId = await this.prepare(task)
       turnMessages = task.userMessage ? [task.userMessage] : []
       if (task.module.createCli) {
-        const cwd = await directCliCwd(task.botId)
+        const cwd = await directCliCwd()
         controller.signal.throwIfAborted()
         const paths = task.storedAttachments.map(item => `${item.fileName}：${resolve(sessionDir(task.entity, sessionId), item.localPath)}`)
-        const prompt = paths.length ? `${task.text}\n\n附件本地路径：\n${paths.join('\n')}` : task.text
+        let prompt = paths.length ? `${task.text}\n\n附件本地路径：\n${paths.join('\n')}` : task.text
+        const previous = (await loadSessionMessages(task.entity)).filter(message => message.id !== task.userMessage?.id)
+        if (!this.cliClients.has(entityKey(task.entity)) && previous.length) {
+          const history = previous.map(message => `${message.role === 'user' ? '用户' : '助手'}：${message.content}`).join('\n\n')
+          prompt = `以下为此持久任务已保存的对话，请在此基础上继续：\n\n${history}\n\n本次输入：\n${prompt}`
+        }
         if (task.userMessage) {
           task.userMessage.cliRequest = { cwd, prompt }
           await replaceTurnMessages(task.entity, task.turn, turnMessages, sessionId)
@@ -357,11 +376,11 @@ export class BotManager {
         const cliMessages: LlmMessage[] = storedMessagesToSessionMessages(history)
         const latest = cliMessages.at(-1)
         if (latest?.role === 'user') latest.content = prompt
-        this.contexts.set(task.botId, { sessionId, messages: cliMessages, tools: [], notice: CLI_CONTEXT_NOTICE, cliRequests: cliRequestSnapshots(history) })
-        let client = this.cliClients.get(task.botId)
+        this.contexts.set(entityKey(task.entity), { sessionId, messages: cliMessages, tools: [], notice: CLI_CONTEXT_NOTICE, cliRequests: cliRequestSnapshots(history) })
+        let client = this.cliClients.get(entityKey(task.entity))
         if (!client) {
           client = task.module.createCli()
-          this.cliClients.set(task.botId, client)
+          this.cliClients.set(entityKey(task.entity), client)
         }
         let streamed = ''
         let streamedMessage: LlmMessage | undefined
@@ -410,7 +429,7 @@ export class BotManager {
 
       const scoped = this.createScopedRegistry(bot, task.tools, reportProgress)
       const tools = scoped.definitionsForBot().map((tool) => ({ type: 'function', function: tool }))
-      this.contexts.set(task.botId, {
+      this.contexts.set(entityKey(task.entity), {
         sessionId,
         messages,
         tools: tools.map(({ function: { name, description } }) => ({ name, description })),
@@ -645,12 +664,12 @@ export class BotManager {
             data: { turn: task.turn, ...(timedOut ? { timedOut: true } : {}) },
           })
     } finally {
-      this.contexts.delete(task.botId)
+      this.contexts.delete(entityKey(task.entity))
       clearTimeout(timer)
       task.signal?.removeEventListener('abort', abort)
-      this.controllers.delete(task.botId)
-      this.notifyAt.delete(task.botId)
-      this.notifyCount.delete(task.botId)
+      this.controllers.delete(entityKey(task.entity))
+      this.notifyAt.delete(entityKey(task.entity))
+      this.notifyCount.delete(entityKey(task.entity))
       clearDesktopSession(entityKey(task.entity))
       clearBrowserSession(entityKey(task.entity))
       // 后台委托没有直聊流订阅者，收尾时必须把已落盘的助手消息推给会话视图。
@@ -678,6 +697,7 @@ export class BotManager {
           data: { turn: task.turn },
         })
       }
+      if (task.entity.kind === 'bot' && task.entity.executionId) await this.resetCli(task.entity)
       this.reportCompletion(task, status, content)
       if (!task.settled) {
         task.settled = true
@@ -686,11 +706,16 @@ export class BotManager {
     }
   }
 
-  private reportCompletion(task: BotTask, status: DelegationComplete['status'], content: string): void {
+  private reportCompletion(task: BotExecution, status: DelegationComplete['status'], content: string): void {
+    if (task.entity.kind === 'bot' && task.entity.executionId) {
+      this.options.onResult?.({ executionId: task.entity.executionId, botId: task.botId, content, status })
+      return
+    }
     if (task.origin !== 'agent' || !task.delegationId) return
     this.options.onDelegationComplete({
       botId: task.botId,
       botName: task.module.definition.name,
+      taskId: task.entity.kind === 'bot' ? task.entity.taskId : undefined,
       delegationId: task.delegationId,
       status,
       ...(status === 'completed' ? { summary: content.slice(0, 1000) } : { error: content.slice(0, 1000) }),
@@ -700,13 +725,13 @@ export class BotManager {
     })
   }
 
-  private ask(task: BotTask, questions: AgentQuestion[], signal: AbortSignal): Promise<string[][]> {
+  private ask(task: BotExecution, questions: AgentQuestion[], signal: AbortSignal): Promise<string[][]> {
     const pending = this.questionTail.then(() => this.askNow(task, questions, signal))
     this.questionTail = pending.then(() => undefined, () => undefined)
     return pending
   }
 
-  private async askNow(task: BotTask, questions: AgentQuestion[], signal: AbortSignal): Promise<string[][]> {
+  private async askNow(task: BotExecution, questions: AgentQuestion[], signal: AbortSignal): Promise<string[][]> {
     signal.throwIfAborted()
     const questionId = `${entityKey(task.entity)}:${randomUUID()}`
     setSessionStatus(task.entity, 'waiting_user')
@@ -759,7 +784,7 @@ export class BotManager {
     setPendingQuestion(pending.entity, null)
     // 取消提问 = 用户不想让这次 Bot 任务继续，按「取消」收尾而不是「失败」。
     if (pending.entity.kind === 'bot') {
-      this.controllers.get(pending.entity.id)?.abort(new Error('用户已取消'))
+      this.controllers.get(entityKey(pending.entity))?.abort(new Error('用户已取消'))
     }
     pending.reject(new Error('用户已取消'))
     return true
@@ -767,9 +792,16 @@ export class BotManager {
 
   async cancelEntity(entity: SessionEntity): Promise<void> {
     if (entity.kind !== 'bot') return
-    this.controllers.get(entity.id)?.abort(new Error('用户取消'))
+    if (!entity.taskId && !entity.executionId) {
+      const entities = new Map([...this.activeTasks.values(), ...this.waiting]
+        .filter(task => task.botId === entity.id).map(task => [entityKey(task.entity), task.entity]))
+      await Promise.all([...entities.values()].map(scope => this.cancelEntity(scope)))
+      return
+    }
+    const running = this.activeTasks.get(entityKey(entity))
+    this.controllers.get(entityKey(entity))?.abort(new Error('用户取消'))
     for (const [questionId, pending] of this.questions) {
-      if (pending.entity.kind === 'bot' && pending.entity.id === entity.id) {
+      if (pending.entity.kind === 'bot' && entityKey(pending.entity) === entityKey(entity)) {
         this.questions.delete(questionId)
         setPendingQuestion(pending.entity, null)
         pending.reject(new Error('Bot 已取消'))
@@ -778,7 +810,7 @@ export class BotManager {
     setPendingQuestion(entity, null)
     for (let index = this.waiting.length - 1; index >= 0; index--) {
       const task = this.waiting[index]
-      if (task.botId !== entity.id) continue
+      if (entityKey(task.entity) !== entityKey(entity)) continue
       this.waiting.splice(index, 1)
       if (!task.settled) {
         task.settled = true
@@ -786,6 +818,11 @@ export class BotManager {
         task.resolve({ status: 'cancelled', content: '已取消' })
       }
     }
+    if (running) await new Promise<void>(resolve => {
+      const original = running.resolve
+      if (running.settled) return resolve()
+      running.resolve = result => { original(result); resolve() }
+    })
     setSessionStatus(entity, 'idle')
     this.options.onStatus(entity, 'idle')
   }
@@ -793,9 +830,15 @@ export class BotManager {
   /** 新会话只回收当前 Bot 的 CLI 连接，不再从目录映射恢复旧上下文。 */
   async resetCli(entity: SessionEntity): Promise<void> {
     if (entity.kind !== 'bot') return
-    this.contexts.delete(entity.id)
-    const client = this.cliClients.get(entity.id)
-    this.cliClients.delete(entity.id)
+    if (!entity.taskId && !entity.executionId) {
+      await Promise.all([...this.cliClients.keys()].map(key => parseEntityKey(key))
+        .filter((scope): scope is SessionEntity => scope?.kind === 'bot' && scope.id === entity.id)
+        .map(scope => this.resetCli(scope)))
+      return
+    }
+    this.contexts.delete(entityKey(entity))
+    const client = this.cliClients.get(entityKey(entity))
+    this.cliClients.delete(entityKey(entity))
     await client?.dispose()
   }
 
@@ -803,19 +846,20 @@ export class BotManager {
     const text = message.trim()
     if (!text) throw new Error('上报内容不能为空')
     if (entity.kind !== 'bot') throw new Error('只有 Bot 会话可以主动上报')
+    if (entity.executionId) return '一次性执行只展示结果，不向主 Agent 上报'
     if (getSessionStatus(entity) !== 'running') return '当前 Bot 没有正在执行的消息，本次上报未送达'
     const now = Date.now()
-    const last = this.notifyAt.get(entity.id) ?? 0
+    const last = this.notifyAt.get(entityKey(entity)) ?? 0
     if (now - last < NOTIFY_MIN_INTERVAL_MS) {
       const wait = Math.ceil((NOTIFY_MIN_INTERVAL_MS - (now - last)) / 1000)
       return `距上次上报不到 ${NOTIFY_MIN_INTERVAL_MS / 1000} 秒，请 ${wait} 秒后再试`
     }
-    const count = this.notifyCount.get(entity.id) ?? 0
+    const count = this.notifyCount.get(entityKey(entity)) ?? 0
     if (count >= NOTIFY_MAX_PER_EXECUTION) return `本次执行上报次数已达上限（${NOTIFY_MAX_PER_EXECUTION}），未送达`
-    this.notifyAt.set(entity.id, now)
-    this.notifyCount.set(entity.id, count + 1)
+    this.notifyAt.set(entityKey(entity), now)
+    this.notifyCount.set(entityKey(entity), count + 1)
     void this.log(entity, { kind: 'notice', message: text })
-    const task = this.activeTasks.get(entity.id)
+    const task = this.activeTasks.get(entityKey(entity))
     this.options.onProgress(entity, text, {
       wakeAgent,
       wakeSignal: task?.wakeSignal,
@@ -835,6 +879,8 @@ export class BotManager {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    const scopes = [...new Map([...this.activeTasks.values(), ...this.waiting].map(task => [entityKey(task.entity), task.entity])).values()]
+    await Promise.all(scopes.map(entity => this.cancelEntity(entity)))
     for (const controller of this.controllers.values()) controller.abort(new Error('Bot 服务已停止'))
     for (const pending of this.questions.values()) pending.reject(new Error('Bot 服务已停止'))
     this.questions.clear()

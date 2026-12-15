@@ -7,14 +7,6 @@ import type {
   PersistedAttachment,
 } from './attachments'
 import type { BotCard, BotRulesSnapshot, BotWelcomePage } from './bot-protocol'
-import type {
-  Project,
-  ProjectContextSnapshot,
-  ProjectDirChange,
-  ProjectDirSnapshot,
-  ProjectDraft,
-  ProjectPanelSnapshot,
-} from './project-protocol'
 import type { EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
 import type { SummonMetrics } from './summon'
 
@@ -65,7 +57,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'summon' | 'sidePanel'
+export type WindowName = 'summon' | 'sidePanel' | 'notification'
 
 export interface WindowBounds {
   x: number
@@ -336,6 +328,16 @@ export interface ParallaxApi {
     onNavigate(listener: (page: string) => void): () => void
     onVisibilityChanged(listener: (visible: boolean) => void): () => void
   }
+  notification: {
+    visible(): Promise<import('./notification').DesktopNotification[]>
+    onChanged(listener: (items: import('./notification').DesktopNotification[]) => void): () => void
+    dismiss(id: string): Promise<void>
+    open(id: string): Promise<void>
+    answer(id: string, answers: string[][]): Promise<void>
+    cancelQuestion(id: string): Promise<void>
+    setInputContext(entityKey: string): Promise<void>
+    resize(height: number): Promise<void>
+  }
   getRuntimeStatus(): Promise<RuntimeStatus>
   restartRuntime(): Promise<RuntimeStatus>
   onRuntimeStatusChanged(listener: (status: RuntimeStatus) => void): () => void
@@ -359,7 +361,7 @@ export interface ParallaxApi {
     trace(entityKey: string): Promise<TraceRecord[]>
     /** 该实体会话日志（最近 N 条） */
     logs(entityKey: string, limit?: number): Promise<SessionLogEntry[]>
-    /** 联系人面板摘要：主 Agent + 所有 Bot */
+    /** 会话摘要：主 Agent + 所有持久任务 */
     list(): Promise<SessionSummary[]>
     /** 清空当前会话：旧目录保留，立即新建会话；返回新会话 id */
     clear(entityKey: string): Promise<string>
@@ -400,6 +402,7 @@ export interface ParallaxApi {
     onChanged(listener: (item?: ArtifactFile) => void): () => void
   }
   bots: {
+    prepare(botId: string, title: string): Promise<import('./session').SessionEntity>
     list(): Promise<BotCard[]>
     welcome(botId: string): Promise<BotWelcomePage | null>
     delete(botId: string): Promise<void>
@@ -413,28 +416,10 @@ export interface ParallaxApi {
     recent(): Promise<PanelRecentItems>
     recordRecent(kind: 'apps' | 'bots', id: string): Promise<PanelRecentItems>
   }
-  /** 项目模型：项目列表全局共享，主 Agent 与每个 Bot 各自记一份运行时选择 */
-  projects: {
-    /** 项目列表 + 当前实体的选择（botId 为空表示主 Agent） */
-    panel(botId?: string): Promise<ProjectPanelSnapshot>
-    create(draft: ProjectDraft): Promise<Project>
-    /** 创建 ParallaxProjects 下的空目录与项目配置，并为指定实体选中。 */
-    createLocal(name: string, botId?: string): Promise<Project>
-    update(id: string, draft: ProjectDraft): Promise<Project>
-    /** 删除项目：清除相关实体的选择并删除规范／记忆文件，不动地址目录 */
-    remove(id: string): Promise<void>
-    /** 设置当前实体的项目，botId 为空表示主 Agent；projectId 为 null 表示无项目 */
-    select(botId: string | undefined, projectId: string | null): Promise<ProjectPanelSnapshot>
-    context(id: string): Promise<ProjectContextSnapshot>
-    saveContext(id: string, content: string): Promise<ProjectContextSnapshot>
-    /** 读取目录某一层（relative 为空读根层），只按需展开、不递归扫描 */
-    dir(address: string, relative?: string): Promise<ProjectDirSnapshot>
-    /** 当前窗口监听一个项目目录；null 释放监听。 */
-    watchDir(address: string | null): Promise<void>
-    onDirChanged(listener: (change: ProjectDirChange) => void): () => void
-    openDir(address: string): Promise<boolean>
-    /** 项目列表或选择变化推送 */
-    onChanged(listener: () => void): () => void
+  tasks: {
+    list(): Promise<import('./task-protocol').BotTaskSummary[]>
+    delete(taskId: string): Promise<void>
+    open(taskId: string): Promise<void>
   }
   models: {
     /** /models：在线拉取配置的模型列表（主进程 HTTP） */

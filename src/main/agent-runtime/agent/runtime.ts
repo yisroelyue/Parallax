@@ -7,7 +7,6 @@ import { toPlainText, toUserContent } from '../llm/content-adapter.js'
 import { extractAttachments } from '../llm/attachment-extractor.js'
 import { AGENT_SYSTEM_PROMPT, buildToolIndexBlock } from './system-prompt.js'
 import { buildBotCatalogBlock, buildPreferenceBlock } from './system-blocks.js'
-import { buildProjectBlock, formatProjectBlock } from '../../services/projects.js'
 import { storedMessagesToSessionMessages, userStoredMessage, assistantStoredMessage } from './transcript.js'
 import { AgentQuestion, WsAttachment } from '../protocol.js'
 import { PERSONALITY_PRESETS } from '../../../shared/agent-protocol.js'
@@ -378,7 +377,6 @@ export class AgentRuntime {
   private async rebuildPrefixIfNeeded(session: AgentSession, config: LlmConfig) {
     const preferences = await listMemories('preference')
     const bots = await loadBots()
-    const project = await buildProjectBlock()
     const custom = (config.systemPrompt || config.usageRules || config.personality)
       ? [
           config.systemPrompt,
@@ -393,7 +391,6 @@ export class AgentRuntime {
       session.compactSummary ? session.compactSummary : '',
       buildBotCatalogBlock(bots),
       buildPreferenceBlock(preferences),
-      project ? formatProjectBlock(project) : '',
     ]
     const messages = blocks.filter(Boolean)
     const signature = messages.join('\u0000')

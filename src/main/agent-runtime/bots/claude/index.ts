@@ -7,9 +7,11 @@ export const claudeBotModule: BotModule = {
   definition: {
     id: 'claude',
     source: 'builtin',
+    taskType: 'persistent',
+    agentVisible: true,
     name: 'Claude',
     tag: 'Claude代理',
-    description: '直接把输入转发给本机 Claude Code CLI，在当前项目里问答、改代码、执行任务；未选项目使用桌面，当前对话保持上下文，切项目或清空后新开，答复直接显示在对话记录。',
+    description: '直接把输入转发给本机 Claude Code CLI，在桌面目录问答、改代码、执行任务；当前对话保持上下文，清空后新开，答复直接显示在对话记录。',
     avatarBg: '#ffffff',
     tools: [],
     maxSteps: 12,

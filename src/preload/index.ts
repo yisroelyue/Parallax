@@ -12,13 +12,6 @@ import type {
   SessionSummary,
 } from '../shared/session'
 import type {
-  Project,
-  ProjectContextSnapshot,
-  ProjectDirSnapshot,
-  ProjectDraft,
-  ProjectPanelSnapshot,
-} from '../shared/project-protocol'
-import type {
   AppSettings,
   ArtifactFile,
   BrowserStatus,
@@ -147,6 +140,16 @@ const api: ParallaxApi = {
     onNavigate: (listener) => subscribe(IPC.sidePanelNavigate, listener),
     onVisibilityChanged: (listener) => subscribe(IPC.sidePanelVisibilityChanged, listener),
   },
+  notification: {
+    visible: () => invoke(IPC.notificationVisible),
+    onChanged: (listener) => subscribe(IPC.notificationChanged, listener),
+    dismiss: (id) => invoke(IPC.notificationDismiss, id),
+    open: (id) => invoke(IPC.notificationOpen, id),
+    answer: (id, answers) => invoke(IPC.notificationAnswer, id, answers),
+    cancelQuestion: (id) => invoke(IPC.notificationCancelQuestion, id),
+    setInputContext: (entityKey) => invoke(IPC.notificationInputContext, entityKey),
+    resize: (height) => invoke(IPC.notificationResize, height),
+  },
   getRuntimeStatus: () => invoke(IPC.runtimeStatus),
   restartRuntime: () => invoke(IPC.runtimeRestart),
   onRuntimeStatusChanged: (listener: (status: RuntimeStatus) => void) =>
@@ -212,6 +215,7 @@ const api: ParallaxApi = {
       subscribe(IPC.artifactsChanged, listener),
   },
   bots: {
+    prepare: (botId, title) => invoke(IPC.botsPrepare, botId, title),
     list: () => invoke(IPC.botsList),
     welcome: (botId) => invoke(IPC.botsWelcome, botId),
     delete: (botId) => invoke(IPC.botsDelete, botId),
@@ -225,27 +229,10 @@ const api: ParallaxApi = {
     recent: () => invoke(IPC.panelRecentGet),
     recordRecent: (kind, id) => invoke(IPC.panelRecentRecord, kind, id),
   },
-  projects: {
-    panel: (botId?: string) =>
-      invoke(IPC.projectsPanel, botId) as Promise<ProjectPanelSnapshot>,
-    create: (draft: ProjectDraft) => invoke(IPC.projectsCreate, draft) as Promise<Project>,
-    createLocal: (name: string, botId?: string) =>
-      invoke(IPC.projectsCreateLocal, name, botId) as Promise<Project>,
-    update: (id: string, draft: ProjectDraft) =>
-      invoke(IPC.projectsUpdate, id, draft) as Promise<Project>,
-    remove: (id: string) => invoke(IPC.projectsDelete, id) as Promise<void>,
-    select: (botId: string | undefined, projectId: string | null) =>
-      invoke(IPC.projectsSelect, botId, projectId) as Promise<ProjectPanelSnapshot>,
-    context: (id: string) =>
-      invoke(IPC.projectsContextRead, id) as Promise<ProjectContextSnapshot>,
-    saveContext: (id: string, content: string) =>
-      invoke(IPC.projectsContextSave, id, content) as Promise<ProjectContextSnapshot>,
-    dir: (address: string, relative?: string) =>
-      invoke(IPC.projectsDir, address, relative) as Promise<ProjectDirSnapshot>,
-    watchDir: (address) => invoke(IPC.projectsWatchDir, address),
-    onDirChanged: (listener) => subscribe(IPC.projectsDirChanged, listener),
-    openDir: (address: string) => invoke(IPC.projectsOpenDir, address) as Promise<boolean>,
-    onChanged: (listener: () => void) => subscribe(IPC.projectsChanged, listener),
+  tasks: {
+    list: () => invoke(IPC.tasksList),
+    delete: (taskId) => invoke(IPC.tasksDelete, taskId),
+    open: (taskId) => invoke(IPC.tasksOpen, taskId),
   },
   models: {
     list: (profile) => invoke(IPC.modelsList, profile) as Promise<string[]>,

@@ -1,4 +1,8 @@
 import { mkdir, readdir, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import type { BotTaskRecord, BotTaskSummary } from '../../shared/task-protocol'
+import type { BotDefinition } from '../../shared/bot-protocol'
 import { readJson, writeJson } from './json-store'
 import {
   PARALLAX_PATHS,
@@ -13,6 +17,7 @@ import {
 } from './paths'
 import {
   entityKey,
+  parseEntityKey,
   type EntitySessionSnapshot,
   type SessionEntity,
   type SessionStatus,
@@ -24,8 +29,8 @@ import type { StoredConversation, StoredMessage } from '../../shared/chat'
 /**
  * 会话存储唯一入口。
  *
- * 布局：`~/.parallax/sessions/<entity>/<YYYYMMDD-HHmmss-SSS>/`，一个会话一个时间戳目录。
- * 当前会话 id 只保存在进程内存里；清空 = 给旧目录写结束标记 + 新建一个目录。
+ * 主会话、持久任务、一次性诊断分根；一个会话一个时间戳目录。
+ * Task 的当前指针写入 task.json，主 Agent 指针只存内存；清空会更新指针并保留旧目录。
  * 没有 state.json / generation：会话 id 本身就是写入守卫，换 id 后旧写入自然失效。
  */
 
@@ -48,6 +53,79 @@ const statuses = new Map<string, SessionStatus>()
 const previews = new Map<string, Preview>()
 const pendingQuestions = new Map<string, { questionId: string; questions: AgentQuestion[] }>()
 const locks = new Map<string, Promise<unknown>>()
+const tasks = new Map<string, BotTaskRecord>()
+
+interface TaskFile {
+  version: 1
+  task: BotTaskRecord
+  sessionId: string
+}
+
+/** 任务索引与会话指针一起持久化；执行状态与进程连接不恢复。 */
+export async function listBotTasks(): Promise<BotTaskSummary[]> {
+  return enqueue('task-catalog', async () => {
+    let entries
+    try { entries = await readdir(PARALLAX_PATHS.tasksDir, { withFileTypes: true }) }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+    const result: BotTaskSummary[] = []
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/.test(entry.name)) continue
+      const stored = await readJson<TaskFile>(join(PARALLAX_PATHS.tasksDir, entry.name, 'task.json'))
+      if (!stored || stored.version !== 1 || stored.task?.id !== entry.name
+        || !parseEntityKey(`task:${stored.task.botId}:${stored.task.id}`)
+        || !/^\d{8}-\d{6}-\d{3}(?:-\d+)?$/.test(stored.sessionId)) continue
+      const entity: SessionEntity = { kind: 'bot', id: stored.task.botId, taskId: stored.task.id }
+      tasks.set(stored.task.id, stored.task)
+      if (!active.has(entityKey(entity))) active.set(entityKey(entity), stored.sessionId)
+      result.push({ ...stored.task, status: getSessionStatus(entity) })
+    }
+    return result.sort((a, b) => b.createdAt - a.createdAt)
+  })
+}
+
+export async function botTaskEntity(taskId: string, botId?: string): Promise<SessionEntity> {
+  await listBotTasks()
+  const task = tasks.get(taskId)
+  if (!task || (botId && task.botId !== botId)) throw new Error('任务不存在或不属于此 Bot')
+  return { kind: 'bot', id: task.botId, taskId }
+}
+
+/** 一次性执行与持久任务使用各自目录，共用会话原文、附件及诊断存储。 */
+export async function createBotExecution(bot: BotDefinition, title: string): Promise<SessionEntity> {
+  const id = randomUUID()
+  const entity: SessionEntity = { kind: 'bot', id: bot.id, ...(bot.taskType === 'persistent' ? { taskId: id } : { executionId: id }) }
+  const task: BotTaskRecord = { id, botId: bot.id, title: title.trim().slice(0, 120) || bot.name, createdAt: Date.now() }
+  if (bot.taskType === 'persistent') tasks.set(id, task)
+  try {
+    await ensureSession(entity)
+    return entity
+  } catch (error) {
+    tasks.delete(id)
+    throw error
+  }
+}
+
+/** 调用方先取消并等待在途执行，再删除；与会话写入使用同一把锁。 */
+export function deleteBotTask(entity: SessionEntity): Promise<void> {
+  if (entity.kind !== 'bot' || !entity.taskId) throw new Error('只能删除持久任务')
+  return enqueue('task-catalog', () => enqueue(entityKey(entity), async () => {
+    active.delete(entityKey(entity))
+    tasks.delete(entity.taskId!)
+    statuses.delete(entityKey(entity))
+    previews.delete(entityKey(entity))
+    pendingQuestions.delete(entityKey(entity))
+    await rm(sessionEntityDir(entity), { recursive: true, force: true })
+  }))
+}
+
+/** 删除 Bot 前核对其所有任务与执行，而非只看 Bot 模板入口。 */
+export function botExecutionEntities(botId: string): SessionEntity[] {
+  return [...active.keys()].map(parseEntityKey)
+    .filter((entity): entity is SessionEntity => entity?.kind === 'bot' && entity.id === botId)
+}
 
 function enqueue<T>(key: string, job: () => Promise<T>): Promise<T> {
   const previous = locks.get(key) ?? Promise.resolve()
@@ -134,6 +212,7 @@ async function createSessionLocked(
   reason?: 'manual' | 'idle',
 ): Promise<string> {
   const key = entityKey(entity)
+  if (entity.kind === 'bot' && entity.taskId && !tasks.has(entity.taskId)) throw new Error('任务不存在')
   const previous = active.get(key)
   if (previous) await markEnded(entity, previous, reason ?? 'idle')
 
@@ -167,6 +246,11 @@ async function createSessionLocked(
     sessionId: id,
     messages: [],
   } satisfies StoredConversation)
+  if (entity.kind === 'bot' && entity.taskId) {
+    const task = tasks.get(entity.taskId)
+    if (!task) throw new Error('任务不存在')
+    await writeJson(join(root, 'task.json'), { version: 1, task, sessionId: id } satisfies TaskFile)
+  }
   active.set(key, id)
   statuses.set(key, 'idle')
   previews.delete(key)
@@ -299,6 +383,14 @@ export async function listSessionDirs(entity: SessionEntity): Promise<string[]> 
 /** 测试隔离：删除整个会话根并清空内存状态。 */
 export async function clearAllSessionsForTest(): Promise<void> {
   await rm(PARALLAX_PATHS.sessionsDir, { recursive: true, force: true })
+  await rm(PARALLAX_PATHS.tasksDir, { recursive: true, force: true })
+  await rm(PARALLAX_PATHS.botRunsDir, { recursive: true, force: true })
+  resetSessionMemoryForTest()
+}
+
+/** 模拟冷启动：保留磁盘任务，仅清空运行时指针和执行状态。 */
+export function resetSessionMemoryForTest(): void {
+  tasks.clear()
   active.clear()
   statuses.clear()
   previews.clear()

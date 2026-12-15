@@ -24,6 +24,8 @@ export interface FileExpect {
 }
 
 export interface StepExpect {
+  /** 等待一次性 Bot 的展示结果，不依赖主 Agent 内部通知。 */
+  botResult?: { botId: string; contentMatches?: string }
   /** 自定义请求终态；缺省 agent.done（Bot 直接对话也以 agent.done 结束）。 */
   terminal?: string
   /** 本步应正常结束（收到 agent.done 且无 agent.error） */
@@ -120,6 +122,15 @@ export function assertEvents(
   events: AgentServerMessage[],
 ): AssertionFailure[] {
   const failures: AssertionFailure[] = []
+  if (expect.botResult) {
+    const results = events.filter(event => event.type === 'bot.result')
+      .map(event => event.payload?.result as { botId?: string; content?: string; status?: string })
+      .filter(result => result?.botId === expect.botResult!.botId)
+    if (results.length !== 1 || results[0].status !== 'completed'
+      || (expect.botResult.contentMatches && !new RegExp(expect.botResult.contentMatches, 'i').test(results[0].content ?? ''))) {
+      failures.push({ kind: 'session', detail: `一次性 Bot ${expect.botResult.botId} 未产生唯一且匹配的成功展示结果` })
+    }
+  }
   const terminal = terminalOf(events)
   const errorEvents = events.filter((event) => event.type === 'agent.error')
 

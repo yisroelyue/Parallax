@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import type { AgentQuestion } from '../src/shared/agent-protocol'
 import type { StoredMessage } from '../src/shared/chat'
-import type { SessionEntity, SessionStatus, SessionLogEntry } from '../src/shared/session'
+import { entityKey, type SessionEntity, type SessionStatus, type SessionLogEntry } from '../src/shared/session'
 import type { DelegationComplete } from '../src/main/agent-runtime/bot/manager'
 
 let home = ''
@@ -50,6 +50,7 @@ before(async () => {
 
 beforeEach(async () => {
   // 每个用例从空会话与空用户 Bot 目录开始；工具缓存也要清，避免热更新用例互相影响
+  fixtureEntities.clear()
   loader.clearBotToolCache()
   await store.clearAllSessionsForTest()
   await rm(join(home, 'bots'), { recursive: true, force: true })
@@ -183,6 +184,7 @@ async function startLlm(responder: FakeResponder): Promise<FakeLlm> {
 }
 
 interface ManagerHooks {
+  onResult?: (result: import('../src/shared/task-protocol').BotResultNotice) => void
   onLog?: (entity: SessionEntity, entry: SessionLogEntry) => void
   onMessage?: (entity: SessionEntity, message: StoredMessage) => void
   onStatus?: (entity: SessionEntity, status: SessionStatus) => void
@@ -196,7 +198,7 @@ function makeManager(
   hooks: ManagerHooks = {},
   registry = new toolTypes.ToolRegistry(),
 ) {
-  return new managerModule.BotManager({
+  const manager = new managerModule.BotManager({
     registry,
     getConfig: async () => ({ url, apiKey: 'test', model: 'test' }),
     onStatus: (entity, status) => hooks.onStatus?.(entity, status),
@@ -204,16 +206,39 @@ function makeManager(
     onQuestion: (entity, questionId, questions) => hooks.onQuestion?.(entity, questionId, questions),
     onProgress: () => undefined,
     onLog: (entity, entry) => hooks.onLog?.(entity, entry),
+    onResult: hooks.onResult,
     onDelegationComplete: (payload) => hooks.onDelegationComplete?.(payload),
   })
+  return bindTaskFixture(manager)
+}
+
+function bindTaskFixture(manager: InstanceType<typeof managerModule.BotManager>) {
+  const send = manager.send.bind(manager)
+  manager.send = async (botId, text, origin, options = {}) => {
+    if (options.entity || options.taskId) return send(botId, text, origin, options)
+    const bot = await service.findBot(botId)
+    if (!bot || !text.trim()) return send(botId, text, origin, options)
+    const entity = entityOf(botId)
+    if (bot.taskType === 'one-shot' || (entity.kind === 'bot' && !entity.taskId)) {
+      const created = await store.createBotExecution(bot, text)
+      Object.assign(entity, created)
+    }
+    return send(botId, text, origin, { ...options, entity })
+  }
+  const preview = manager.previewContext.bind(manager)
+  manager.previewContext = (botId, scope) => preview(botId, scope ?? fixtureEntities.get(botId))
+  return manager
 }
 
 function createManager(llm: FakeLlm, hooks: ManagerHooks = {}) {
   return makeManager(llm.url, hooks)
 }
 
+const fixtureEntities = new Map<string, SessionEntity>()
 function entityOf(botId: string): SessionEntity {
-  return { kind: 'bot', id: botId }
+  let entity = fixtureEntities.get(botId)
+  if (!entity) { entity = { kind: 'bot', id: botId }; fixtureEntities.set(botId, entity) }
+  return entity
 }
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -275,6 +300,8 @@ async function writeUserBot(
     tag: spec.tag ?? `测试${id.slice(0, 8)}`,
     description: spec.description ?? '自动化测试 Bot',
     tools: spec.tools ?? [],
+    taskType: 'persistent',
+    agentVisible: true,
     ...(spec.notifyAgent === undefined ? {} : { notifyAgent: spec.notifyAgent }),
     ...(spec.maxSteps === undefined ? {} : { maxSteps: spec.maxSteps }),
     ...(spec.timeoutMs === undefined ? {} : { timeoutMs: spec.timeoutMs }),
@@ -599,7 +626,7 @@ test('Bot 单会话：send 完成后写入会话原文、请求报文与连续�
     await waitFor(async () => (await readRows(requestsFile)).length >= 2, 3000, '请求报文落盘')
     const requests = await readRows(requestsFile)
     assert.deepEqual(requests.map(row => row.type), ['request', 'reply'])
-    assert.deepEqual(requests.map(row => row.entity), ['bot:single-bot', 'bot:single-bot'])
+    assert.deepEqual(requests.map(row => row.entity), [entityKey(entity), entityKey(entity)])
     assert.deepEqual(requests.map(row => row.turn), [1, 1])
 
     const entries = await sessionLog.readSessionLogs(entity, 1000)
@@ -762,6 +789,7 @@ test('委托来源：user 消息带 origin/delegationId，完成后回调 onDele
     assert.deepEqual(completed, [{
       botId: id,
       botName: 'DelegateBot',
+      taskId: entity.kind === 'bot' ? entity.taskId : undefined,
       delegationId: 'delegation-1',
       status: 'completed',
       summary: '委托完成',
@@ -1119,7 +1147,9 @@ test('用户 Bot：非法定义与内置 id 重名被隔离', async () => {
   await writeFile(join(home, 'bots', 'broken', 'bot.json'), '{ not json', 'utf8')
   await mkdir(join(home, 'bots', 'missing-tools'), { recursive: true })
   await writeFile(join(home, 'bots', 'missing-tools', 'bot.json'), JSON.stringify({
-    name: 'MissingTools', tag: '测试', description: '缺少 tools',
+    name: 'MissingTools',
+    taskType: 'persistent',
+    agentVisible: true, tag: '测试', description: '缺少 tools',
   }), 'utf8')
   await writeUserBot('lingo', { name: 'FakeLingo', tag: '翻译' })
 
@@ -1161,23 +1191,17 @@ test('用户 Bot：工具定义校验与按内容热更新', async () => {
   await assert.rejects(loader.loadBotTools(definition), /execute 必须是函数/)
 })
 
-test('CLI 直连：两种代理无模型调用、默认桌面、项目隔离、续会话和正文落盘', async () => {
-  const projects = await import('../src/main/services/projects')
+test('CLI 直连：两种代理无模型调用、默认桌面、续会话和正文落盘', async () => {
   const desktop = join(home, 'Desktop')
-  const projectDir = join(home, '中文 项目')
   await mkdir(desktop, { recursive: true })
-  await mkdir(projectDir, { recursive: true })
-  projects.clearAllSelections()
-  const project = await projects.createProject({ name: 'CLI 直连项目', description: '', address: projectDir })
-  const invalid = await projects.createProject({ name: 'CLI 无效项目', description: '', address: '' })
   const messages: StoredMessage[] = []
-  const manager = new managerModule.BotManager({
+  const manager = bindTaskFixture(new managerModule.BotManager({
     registry: new toolTypes.ToolRegistry(),
     getConfig: async () => { throw new Error('直连不应读取模型配置') },
     onStatus: () => undefined, onQuestion: () => undefined, onProgress: () => undefined,
     onMessage: (_entity, message) => { if (message.role === 'assistant') messages.push(message) },
     onDelegationComplete: () => undefined,
-  })
+  }))
   try {
     for (const botId of ['codex', 'claude']) {
       const dataDir = paths.userBotDataDir(botId)
@@ -1209,11 +1233,6 @@ test('CLI 直连：两种代理无模型调用、默认桌面、项目隔离、�
       assert.equal((await next.completion).status, 'completed')
       assert.equal((await capture()).pid, desktopPid)
       assert.equal((await journal()).filter(item => item.type === 'spawn').length, 1)
-      await projects.selectProject(botId, project.id)
-      const selected = await manager.send(botId, '项目任务', 'user')
-      assert.equal((await selected.completion).status, 'completed')
-      assert.equal((await capture()).cwd, projectDir)
-      assert.notEqual((await capture()).pid, desktopPid)
       const attachmentPath = join(paths.sessionDir(entityOf(botId), store.activeSessionId(entityOf(botId))!), 'attachments', '中文.txt')
       await mkdir(join(attachmentPath, '..'), { recursive: true })
       await writeFile(attachmentPath, '附件内容', 'utf8')
@@ -1225,14 +1244,9 @@ test('CLI 直连：两种代理无模型调用、默认桌面、项目隔离、�
       const preview = await manager.previewContext(botId)
       assert.equal(preview.tools.length, 0)
       assert.ok(preview.messages.every(item => item.role !== 'system'))
-      assert.deepEqual(preview.cliRequests?.at(-1), { turn: attached.turn, cwd: projectDir, prompt: (await capture()).prompt }, '执行结束后仍保存真实目录与包含附件路径的完整输入')
+      assert.deepEqual(preview.cliRequests?.at(-1), { turn: attached.turn, cwd: desktop, prompt: (await capture()).prompt }, '执行结束后仍保存真实目录与包含附件路径的完整输入')
       const savedInput = (await store.loadSessionMessages(entityOf(botId))).find(item => item.role === 'user' && item.turn === attached.turn)
-      assert.deepEqual(savedInput?.cliRequest, { cwd: projectDir, prompt: (await capture()).prompt })
-      await projects.selectProject(botId, invalid.id)
-      const rejected = await manager.send(botId, '不能悄悄回退到桌面', 'user')
-      assert.equal((await rejected.completion).status, 'failed')
-      assert.ok((await capture()).prompt.startsWith('查看附件'), '无效项目不应启动 CLI')
-      await projects.selectProject(botId, null)
+      assert.deepEqual(savedInput?.cliRequest, { cwd: desktop, prompt: (await capture()).prompt })
       const pending = await manager.send(botId, '等待取消', 'user')
       await waitFor(async () => (await capture()).prompt === '等待取消', 3000, 'CLI 开始等待')
       await manager.cancelEntity(entityOf(botId))
@@ -1240,112 +1254,6 @@ test('CLI 直连：两种代理无模型调用、默认桌面、项目隔离、�
     }
   } finally {
     await manager.dispose()
-    projects.clearAllSelections()
-  }
-})
-
-test('CLI 新会话边界：切项目、清空、切回旧项目和宿主重启均不恢复旧上下文', async () => {
-  const { createAgentService } = await import('../src/main/agent-runtime/service')
-  const projects = await import('../src/main/services/projects')
-  const desktop = join(home, 'Desktop')
-  const firstDir = join(home, '会话项目甲')
-  const secondDir = join(home, '会话项目乙')
-  for (const dir of [desktop, firstDir, secondDir]) await mkdir(dir, { recursive: true })
-  projects.clearAllSelections()
-  const firstProject = await projects.createProject({ name: '会话项目甲', address: firstDir })
-  const secondProject = await projects.createProject({ name: '会话项目乙', address: secondDir })
-  const events: import('../src/shared/agent-protocol').AgentServerMessage[] = []
-  let runtime = createAgentService({ onEvent: event => events.push(event), getLlmConfig: async () => null })
-  let request = 0
-  const send = async (botId: string, message: string) => {
-    const requestId = `cli-boundary-${++request}`
-    runtime.send({ type: 'chat.start', requestId, sessionId: `bot:${botId}`, payload: { message } })
-    await waitFor(() => events.some(event => event.requestId === requestId && event.type === 'agent.done'), 4000, 'CLI 回合结束')
-  }
-  try {
-    for (const entity of [{ kind: 'agent' } as const, { kind: 'bot', id: 'lingo' } as const]) {
-      await store.ensureSession(entity)
-      await store.appendSessionMessages(entity, [{ id: 'project-before-switch', role: 'user', content: '切换前的旧消息' }])
-      const normalContext = await runtime.contextSnapshot(entity.kind === 'bot' ? `bot:${entity.id}` : 'agent')
-      assert.ok(normalContext.messages.every(message => message.cliCwd === undefined), '其他 Bot 与主 Agent 不展示 CLI 参数')
-      await projects.selectProject(entity.kind === 'bot' ? entity.id : undefined, firstProject.id)
-      assert.equal((await runtime.sessionSnapshot(entity.kind === 'bot' ? `bot:${entity.id}` : 'agent')).messages.length, 0)
-    }
-    for (const botId of ['codex', 'claude']) {
-      const dataDir = paths.userBotDataDir(botId)
-      const { capture, journal } = await createCliFixture(dataDir, botId)
-      const oldMapping = JSON.stringify({ [desktop]: { sessionId: 'missing-session' } })
-      await writeFile(join(dataDir, 'sessions.json'), oldMapping, 'utf8')
-      const key = `bot:${botId}`
-      await send(botId, '第一轮')
-      const firstPid = (await capture()).pid
-      const initial = await runtime.sessionSnapshot(key)
-      const desktopContext = await runtime.contextSnapshot(key)
-      assert.equal(desktopContext.messages[0].cliCwd, desktop)
-      assert.equal(desktopContext.messages[0].text, (await capture()).prompt)
-      await send(botId, '同项目连续聊天')
-      assert.equal((await capture()).pid, firstPid)
-      await projects.selectProject(botId, firstProject.id)
-      let cleared = await runtime.sessionSnapshot(key)
-      assert.notEqual(cleared.sessionId, initial.sessionId)
-      assert.equal(cleared.messages.length, 0)
-      assert.equal((await runtime.contextSnapshot(key)).messages.length, 0, '切项目后上下文弹窗也必须为空')
-      assert.ok(events.some(event => event.type === 'session.cleared' && event.sessionId === key), '界面必须收到清空事件')
-      await send(botId, '甲项目第一轮')
-      const firstProjectPid = (await capture()).pid
-      const firstProjectSession = (await runtime.sessionSnapshot(key)).sessionId
-      await projects.selectProject(botId, firstProject.id)
-      assert.equal((await runtime.sessionSnapshot(key)).sessionId, firstProjectSession, '重复选择当前项目不清空')
-      await projects.selectProject(botId, secondProject.id)
-      assert.equal((await runtime.sessionSnapshot(key)).messages.length, 0)
-      await send(botId, '乙项目第一轮')
-      await projects.selectProject(botId, firstProject.id)
-      assert.equal((await runtime.sessionSnapshot(key)).messages.length, 0)
-      await send(botId, '切回甲也从零开始')
-      assert.notEqual((await capture()).pid, firstProjectPid)
-      const beforeClear = await runtime.sessionSnapshot(key)
-      const beforeClearPid = (await capture()).pid
-      await runtime.clearSession(key)
-      cleared = await runtime.sessionSnapshot(key)
-      assert.notEqual(cleared.sessionId, beforeClear.sessionId)
-      assert.equal(cleared.messages.length, 0)
-      assert.equal((await runtime.contextSnapshot(key)).messages.length, 0, '清空后不保留旧上下文快照')
-      await send(botId, '清空后第一轮')
-      assert.notEqual((await capture()).pid, beforeClearPid)
-      // 项目切换必须中止旧回合；它的晚到消息不得写入新会话。
-      runtime.send({ type: 'chat.start', requestId: `pending-${botId}`, sessionId: key, payload: { message: '等待取消' } })
-      await waitFor(async () => (await capture()).prompt === '等待取消', 3000, 'CLI 进入执行中')
-      await waitFor(async () => (await runtime.contextSnapshot(key)).messages.some(message => message.role === 'assistant' && message.text === '完整答复'), 3000, 'CLI 上下文包含正在输出的正文')
-      const runningContext = await runtime.contextSnapshot(key)
-      assert.equal(runningContext.messages.length, 4, '执行中也保留本次对话的上一轮历史')
-      assert.ok(runningContext.messages.some(message => message.text === '清空后第一轮'))
-      assert.ok(runningContext.notice?.includes('CLI 内部'))
-      assert.deepEqual(runningContext.tools, [])
-      const currentInput = runningContext.messages.find(message => message.role === 'user' && message.text === '等待取消')
-      assert.equal(currentInput?.cliCwd, (await capture()).cwd, '执行中的工作目录必须与 CLI 接收值相同')
-      await projects.selectProject(botId, secondProject.id)
-      assert.equal((await runtime.sessionSnapshot(key)).messages.length, 0)
-      await send(botId, '中止旧回合后的新消息')
-      assert.equal((await runtime.sessionSnapshot(key)).messages.length, 2)
-      await projects.selectProject(botId, null)
-      assert.equal((await runtime.sessionSnapshot(key)).messages.length, 0)
-      await send(botId, '回到桌面也是新会话')
-      const desktopPid = (await capture()).pid
-      await runtime.dispose()
-      await store.clearAllSessionsForTest()
-      projects.clearAllSelections()
-      runtime = createAgentService({ onEvent: event => events.push(event), getLlmConfig: async () => null })
-      assert.equal((await runtime.sessionSnapshot(key)).messages.length, 0)
-      assert.equal((await runtime.contextSnapshot(key)).messages.length, 0, '重启后上下文弹窗为空')
-      await send(botId, '重启后从零开始')
-      assert.notEqual((await capture()).pid, desktopPid)
-      assert.ok((await journal()).every(frame => frame.method !== 'thread/resume'))
-      assert.ok(!(await capture()).args.includes('--resume'))
-      assert.equal(await readFile(join(dataDir, 'sessions.json'), 'utf8'), oldMapping, '旧目录映射不再读取或更新')
-    }
-  } finally {
-    await runtime.dispose()
-    projects.clearAllSelections()
   }
 })
 
@@ -1371,4 +1279,119 @@ test('加载器：内置运行目录无 bot.json 不报错，用户目录有定�
   assert.ok(catalog.errors.some(error => error.id === 'Bad_Name' && /目录名/.test(error.message)))
   // 内置 lingo 仍只有一份
   assert.equal(catalog.modules.filter(item => item.definition.id === 'lingo').length, 1)
+})
+
+test('任务协议：字段必填，不可见 Bot 不注入 Agent 清单，用户仍可调用', async () => {
+  const dir = await writeUserBot('hidden-bot', { name: 'HiddenBot' })
+  const file = join(dir, 'bot.json')
+  const definition = JSON.parse(await readFile(file, 'utf8'))
+  definition.agentVisible = false
+  await writeFile(file, JSON.stringify(definition), 'utf8')
+  const bot = await service.findBot('hidden-bot')
+  assert.ok(bot)
+  assert.equal(bot.agentVisible, false)
+  const { buildBotCatalogBlock } = await import('../src/main/agent-runtime/agent/system-blocks')
+  const block = buildBotCatalogBlock(await service.loadBots())
+  assert.ok(!block.includes('hidden-bot'))
+  assert.ok(block.includes('lingo'))
+  assert.equal((await botCards.listBotCards()).find(card => card.id === bot.id)?.agentVisible, false)
+  delete definition.taskType
+  await writeFile(file, JSON.stringify(definition), 'utf8')
+  assert.ok((await loader.loadBotCatalog()).errors.some(error => error.id === bot.id && error.message.includes('taskType')))
+  definition.taskType = 'persistent'
+  delete definition.agentVisible
+  await writeFile(file, JSON.stringify(definition), 'utf8')
+  assert.ok((await loader.loadBotCatalog()).errors.some(error => error.id === bot.id && error.message.includes('agentVisible')))
+})
+
+test('持久任务：同 Bot 多任务隔离、冷启动重载、继续原上下文与删除', async () => {
+  await writeUserBot('task-bot')
+  const bot = await service.findBot('task-bot')
+  assert.ok(bot)
+  const first = await store.createBotExecution(bot, '任务甲')
+  const second = await store.createBotExecution(bot, '任务乙')
+  const llm = await startLlm(() => ({ content: '独立回复' }))
+  let manager = createManager(llm)
+  try {
+    await (await manager.send(bot.id, '甲的专属内容', 'user', { entity: first })).completion
+    await (await manager.send(bot.id, '乙的专属内容', 'user', { entity: second })).completion
+    assert.ok(!JSON.stringify(llm.requests[1]).includes('甲的专属内容'))
+    const firstSession = store.activeSessionId(first)
+    store.setSessionStatus(first, 'running')
+    await manager.dispose()
+    store.resetSessionMemoryForTest()
+    assert.equal(store.activeSessionId(first), null)
+    const restored = await store.listBotTasks()
+    assert.equal(restored.length, 2)
+    assert.ok(restored.every(task => task.status === 'idle'))
+    assert.equal(store.activeSessionId(first), firstSession)
+    assert.equal((await store.loadSessionMessages(first))[0].content, '甲的专属内容')
+    const meta = JSON.parse(await readFile(join(paths.sessionEntityDir(first), 'task.json'), 'utf8'))
+    assert.equal('status' in meta.task, false)
+    manager = createManager(llm)
+    const next = await manager.send(bot.id, '继续甲', 'user', { entity: first })
+    assert.equal(next.turn, 2)
+    await next.completion
+    assert.ok(JSON.stringify(llm.requests[2]).includes('甲的专属内容'))
+    assert.ok(!JSON.stringify(llm.requests[2]).includes('乙的专属内容'))
+    await store.deleteBotTask(first)
+    assert.equal(existsSync(paths.sessionEntityDir(first)), false)
+    assert.equal((await store.listBotTasks()).length, 1)
+    if (first.kind === 'bot') await assert.rejects(store.botTaskEntity(first.taskId!), /不存在/)
+  } finally { await manager.dispose(); await llm.stop() }
+})
+
+test('CLI 持久任务：清空仍生效，重启重读任务并转发已存历史', async () => {
+  const { createAgentService } = await import('../src/main/agent-runtime/service')
+  await mkdir(join(home, 'Desktop'), { recursive: true })
+  const events: import('../src/shared/agent-protocol').AgentServerMessage[] = []
+  let runtime = createAgentService({ onEvent: event => events.push(event), getLlmConfig: async () => null })
+  let sequence = 0
+  const send = async (key: string, text: string) => {
+    const requestId = `task-cli-${++sequence}`
+    runtime.send({ type: 'chat.start', requestId, sessionId: key, payload: { message: text } })
+    await waitFor(() => events.some(event => event.requestId === requestId && event.type === 'agent.done'), 5000, '任务 CLI 完成')
+  }
+  try {
+    for (const botId of ['codex', 'claude']) {
+      const { capture, journal } = await createCliFixture(paths.userBotDataDir(botId), botId)
+      const entity = await runtime.prepareBot(botId, '持续任务')
+      const key = entityKey(entity)
+      assert.ok(entity.kind === 'bot' && entity.taskId)
+      await send(key, '第一轮保存内容')
+      const firstPid = (await capture()).pid
+      await send(key, '同一任务继续')
+      assert.equal((await capture()).pid, firstPid)
+      assert.equal((await runtime.contextSnapshot(key)).messages[0].cliCwd, join(home, 'Desktop'))
+      await runtime.clearSession(key)
+      assert.equal((await runtime.contextSnapshot(key)).messages.length, 0)
+      assert.ok(events.some(event => event.type === 'session.cleared' && event.sessionId === key))
+      await send(key, '重启前保存内容')
+      const saved = await runtime.sessionSnapshot(key)
+      const beforeRestart = (await capture()).pid
+      await runtime.dispose()
+      store.resetSessionMemoryForTest()
+      runtime = createAgentService({ onEvent: event => events.push(event), getLlmConfig: async () => null })
+      const restored = await runtime.sessionSnapshot(key)
+      assert.equal(restored.sessionId, saved.sessionId)
+      assert.deepEqual(restored.messages, saved.messages)
+      await send(key, '重启后继续')
+      assert.notEqual((await capture()).pid, beforeRestart)
+      assert.match((await capture()).prompt, /重启前保存内容/)
+      assert.match((await capture()).prompt, /完整答复/)
+      assert.match((await capture()).prompt, /重启后继续/)
+      assert.ok((await journal()).every(frame => frame.method !== 'thread/resume'))
+      assert.ok(!(await capture()).args.includes('--resume'))
+      const context = await runtime.contextSnapshot(key)
+      assert.equal(context.messages.filter(message => message.role === 'user').at(-1)?.text, (await capture()).prompt)
+      const pendingId = `delete-running-${botId}`
+      runtime.send({ type: 'chat.start', requestId: pendingId, sessionId: key, payload: { message: '等待取消' } })
+      await waitFor(async () => (await capture()).prompt === '等待取消', 3000, '删除前 CLI 已在执行')
+      await runtime.deleteTask(entity.taskId)
+      assert.equal((await runtime.listTasks()).some(task => task.id === entity.taskId), false)
+      await waitFor(() => events.some(event => event.requestId === pendingId && event.type === 'agent.done'), 3000, '删除时执行已取消')
+      await delay(60)
+      assert.equal(existsSync(paths.sessionEntityDir(entity)), false, '晚到写入不得重建已删除任务')
+    }
+  } finally { await runtime.dispose() }
 })

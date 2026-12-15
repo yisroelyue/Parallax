@@ -19,7 +19,7 @@ export function welcomeDocument(page: BotWelcomePage): string {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <style>
-html, body { margin: 0; background: var(--agent-chat-bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; }
+html, body { margin: 0; background: var(--summon-card-bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; }
 * { box-sizing: border-box; } button, input, textarea, select { font: inherit; }
 #app { display: flow-root; overflow-wrap: anywhere; }
 </style><script type="importmap">${imports}</script></head><body><div id="app"></div>

@@ -25,12 +25,13 @@ export function buildPreferenceBlock(memories: MemoryItem[]): string {
  * 只放委托所需的 id / 名称 / 标签 / 职责，不放工具权限与运行状态。
  */
 export function buildBotCatalogBlock(bots: BotDefinition[]): string {
+  bots = bots.filter(bot => bot.agentVisible)
   if (!bots.length) return ''
   const lines = bots.map((bot) => {
     const description = bot.description.length <= BOT_DESCRIPTION_MAX_CHARS
       ? bot.description
       : `${bot.description.slice(0, BOT_DESCRIPTION_MAX_CHARS)}…`
-    return `- ${bot.id} · ${bot.name}（${bot.tag}）：${description}`
+    return `- ${bot.id} · ${bot.name}（${bot.tag}，${bot.taskType === 'one-shot' ? '一次性' : '持续性'}）：${description}`
   })
   return `${BOT_CATALOG_DISCLAIMER}\n${lines.join('\n')}`
 }

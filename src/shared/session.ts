@@ -2,10 +2,10 @@
 import type { StoredMessage } from './chat'
 import type { AgentQuestion } from './agent-protocol'
 
-/** 一个会话实体：主 Agent、单个 Bot。 */
+/** 主会话、Bot 模板入口、具体持久任务或一次性执行。 */
 export type SessionEntity =
   | { kind: 'agent' }
-  | { kind: 'bot'; id: string }
+  | { kind: 'bot'; id: string; taskId?: string; executionId?: string }
 
 export type SessionStatus = 'idle' | 'running' | 'waiting_user'
 
@@ -58,11 +58,15 @@ export interface SessionClearedEvent {
 
 /** 实体 key：协议 sessionId 与内存 Map 的键。 */
 export function entityKey(entity: SessionEntity): string {
+  if (entity.kind === 'bot' && entity.taskId) return `task:${entity.id}:${entity.taskId}`
+  if (entity.kind === 'bot' && entity.executionId) return `run:${entity.id}:${entity.executionId}`
   return entity.kind === 'agent' ? 'agent' : `${entity.kind}:${entity.id}`
 }
 
-/** 目录名：sessions/agent、sessions/bot-<id>。 */
+/** 实体目录名；具体根目录由主进程路径模块按作用域决定。 */
 export function entityDirName(entity: SessionEntity): string {
+  if (entity.kind === 'bot' && entity.taskId) return entity.taskId
+  if (entity.kind === 'bot' && entity.executionId) return entity.executionId
   return entity.kind === 'agent' ? 'agent' : `${entity.kind}-${entity.id}`
 }
 
@@ -74,6 +78,8 @@ export function isValidEntityId(id: string): boolean {
 /** 解析实体 key；非法返回 null。 */
 export function parseEntityKey(key: string): SessionEntity | null {
   if (key === 'agent') return { kind: 'agent' }
+  const scoped = /^(task|run):([a-z][a-z0-9-]{0,31}):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(key)
+  if (scoped) return { kind: 'bot', id: scoped[2], ...(scoped[1] === 'task' ? { taskId: scoped[3] } : { executionId: scoped[3] }) }
   const index = key.indexOf(':')
   if (index <= 0) return null
   const kind = key.slice(0, index)

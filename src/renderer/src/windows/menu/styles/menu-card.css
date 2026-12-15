@@ -44,8 +44,7 @@
 .menu-window[data-card] .panel-drawer-layer,
 .menu-window[data-card] .agent-composer-tools,
 .menu-window[data-card] .bot-target,
-.menu-window[data-card] .welcome,
-.menu-window[data-card] .bot-welcome-host {
+.menu-window[data-card] .welcome {
   display: none !important;
 }
 
@@ -96,6 +95,19 @@
 
 .menu-window[data-card] .composer-palette {
   flex: none;
+  margin: 0;
+}
+
+.menu-window[data-card] .card-personality-menu {
+  position: static;
+  flex: none;
+  width: 100%;
+}
+
+/* 提问卡与命令/Bot 提示框一样独立浮在输入卡上方，间距由 composer-area 统一提供。 */
+.menu-window[data-card] .composer-question {
+  flex: none;
+  width: 100%;
   margin: 0;
 }
 
@@ -203,11 +215,17 @@
   padding: 0;
   border-radius: var(--radius-control);
   color: var(--ink2);
+  transition: background var(--duration-fast), color var(--duration-fast);
 }
 
 .menu-window[data-card] .card-composer-actions button:hover {
   background: var(--hover);
   color: var(--ink);
+}
+
+.menu-window[data-card] .card-composer-actions .personality-trigger[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--accent);
 }
 
 .menu-window[data-card] .card-composer-actions button:focus-visible {

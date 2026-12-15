@@ -12,6 +12,7 @@ import { decodeStoredMessage } from '@shared/chat'
 import type { SessionEntity, SessionLogEntry, SessionStatus, SessionSummary } from '@shared/session'
 import { entityKey, parseEntityKey } from '@shared/session'
 import type { BotCard } from '@shared/bot-protocol'
+import type { BotResultNotice } from '@shared/task-protocol'
 import { agentClient, type AgentStreamEvent } from '../../services/agent-client'
 import type { ReadyAttachment } from '../../services/attachments'
 import { defaultPromptFor } from '@shared/attachments'
@@ -73,6 +74,11 @@ interface ChatStoreState extends Omit<ConversationState, 'epoch' | 'revision' | 
 }
 
 const conversations = reactive(new Map<string, ConversationState>())
+/** 展示态与会话分离，隐藏后丢弃，不从持久记录恢复。 */
+const transient = reactive<{ message: ChatMessage | null; entityKey: string; runningKey: string | null; questionKey: string | null; failed: boolean }>({
+  message: null, entityKey: 'agent', runningKey: null, questionKey: null, failed: false,
+})
+const shownResults = new Set<string>()
 
 function conversation(key: string): ConversationState {
   let view = conversations.get(key)
@@ -89,6 +95,10 @@ function conversation(key: string): ConversationState {
 }
 
 const activeConversation = computed<ConversationState>(() => conversation(state.activeEntityKey))
+const questionConversation = computed(() => {
+  const key = transient.questionKey ?? transient.runningKey
+  return key ? conversation(key) : activeConversation.value
+})
 
 /** 保持输入坞等调用方的当前会话接口，实际数据只存于各实体自己的状态中。 */
 const state = reactive<ChatStoreState>({
@@ -109,10 +119,10 @@ const state = reactive<ChatStoreState>({
   set streaming(value: boolean) { activeConversation.value.streaming = value },
   get failed() { return activeConversation.value.failed },
   set failed(value: boolean) { activeConversation.value.failed = value },
-  get question() { return activeConversation.value.question },
-  set question(value: QuestionItem | null) { activeConversation.value.question = value },
-  get questionQueue() { return activeConversation.value.questionQueue },
-  set questionQueue(value: QuestionItem[]) { activeConversation.value.questionQueue = value },
+  get question() { return questionConversation.value.question },
+  set question(value: QuestionItem | null) { questionConversation.value.question = value },
+  get questionQueue() { return questionConversation.value.questionQueue },
+  set questionQueue(value: QuestionItem[]) { questionConversation.value.questionQueue = value },
   get queuedTexts() { return activeConversation.value.queuedTexts },
   set queuedTexts(value: string[]) { activeConversation.value.queuedTexts = value },
   get scrollToBottomRequest() { return activeConversation.value.scrollToBottomRequest },
@@ -254,6 +264,25 @@ function acceptLog(view: ConversationState, entry: SessionLogEntry, key: string)
 
 function handleServerEvent(event: AgentServerMessage): void {
   const payload = event.payload ?? {}
+  if (event.type === 'bot.result') {
+    const result = payload.result as BotResultNotice | undefined
+    if (!result || shownResults.has(result.executionId)) return
+    shownResults.add(result.executionId)
+    transient.entityKey = `run:${result.botId}:${result.executionId}`
+    if (transient.questionKey === transient.entityKey) transient.questionKey = null
+    if (transient.runningKey !== transient.entityKey) conversations.delete(transient.entityKey)
+    transient.failed = result.status === 'failed'
+    transient.message = {
+      id: result.executionId, text: result.content, isUser: false, from: `bot:${result.botId}`, to: 'user',
+      attachments: [], fileChanges: [], toolEvents: [], at: Date.now(),
+    }
+    return
+  }
+  if (event.type === 'task.changed' && payload.deleted && event.sessionId) {
+    conversations.delete(event.sessionId)
+    if (state.activeEntityKey === event.sessionId) void switchEntity({ kind: 'agent' })
+    return
+  }
   const key = String(event.sessionId ?? '')
   const view = conversations.get(key)
   if (view && event.type.startsWith('session.')) view.revision++
@@ -263,6 +292,9 @@ function handleServerEvent(event: AgentServerMessage): void {
     if (summary && status) summary.status = status
     if (view && status) {
       view.status = status
+      if (status !== 'waiting_user' && view.question) {
+        view.question = view.questionQueue.shift() ?? null
+      }
       if (status === 'idle' && !view.streaming && view.draft) {
         view.draft = null
         void refreshConversation(key)
@@ -298,7 +330,9 @@ function handleServerEvent(event: AgentServerMessage): void {
     return
   }
   if (event.type === 'session.question') {
-    if (!view) return
+    const entity = parseEntityKey(key)
+    if (entity?.kind === 'bot' && entity.executionId) transient.questionKey = key
+    if (!view && !transient.questionKey) return
     const questionId = String(payload.questionId ?? '')
     const questions = payload.questions as AgentQuestion[] | undefined
     if (questionId && Array.isArray(questions)) offerQuestion(questionId, questions, key)
@@ -441,14 +475,46 @@ async function send(text: string, attachments: ReadyAttachment[] = []): Promise<
   const value = text.trim()
   if (!value && !attachments.length) return
   if (isBusy()) {
+    if (transient.runningKey || transient.questionKey || /^@\S+\s/.test(value)) {
+      showToast('请等待当前回复完成，或先停止执行')
+      return
+    }
     if (!attachments.length) await enqueueText(value)
+    return
+  }
+  transient.message = null
+  const mention = value.startsWith('@') ? state.bots
+    .flatMap(bot => [bot.id, bot.name, bot.tag].map(name => ({ bot, prefix: `@${name}` })))
+    .sort((a, b) => b.prefix.length - a.prefix.length)
+    .find(item => value.startsWith(item.prefix) && /\s/.test(value[item.prefix.length] ?? '')) : undefined
+  const mentionedBot = mention?.bot
+  const selected = activeEntity.value
+  const bot = mentionedBot || (selected.kind === 'bot' && !selected.taskId && !selected.executionId
+    ? state.bots.find(bot => bot.id === selected.id) : undefined)
+  if (bot) {
+    const prompt = mention ? value.slice(mention.prefix.length).trim() : value
+    if (!prompt && !attachments.length) return
+    try {
+      const entity = await window.parallax.bots.prepare(bot.id, prompt)
+      if (entity.kind !== 'bot') return
+      if (entity.executionId) {
+        transient.runningKey = entityKey(entity)
+        try { await runTurn(transient.runningKey, prompt, false, attachments) }
+        finally { transient.runningKey = null; conversations.delete(entityKey(entity)) }
+      } else {
+        await switchEntity(entity)
+        await runTurn(entityKey(entity), prompt, false, attachments)
+      }
+    } catch (error) {
+      showToast(`启动 Bot 失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+    }
     return
   }
   await runTurn(state.activeEntityKey, value, false, attachments)
 }
 
 function isBusy(): boolean {
-  return state.streaming || state.status !== 'idle'
+  return Boolean(transient.runningKey || transient.questionKey) || state.streaming || state.status !== 'idle'
 }
 
 async function drainQueued(): Promise<void> {
@@ -569,12 +635,13 @@ async function runTurn(
 }
 
 function findAskToolEvent(): ToolEvent | null {
-  if (state.draft) {
-    const found = state.draft.toolEvents.find((item) => item.name === 'ask_user_question')
+  const view = questionConversation.value
+  if (view.draft) {
+    const found = view.draft.toolEvents.find((item) => item.name === 'ask_user_question')
     if (found) return found
   }
-  for (let index = state.messages.length - 1; index >= 0; index--) {
-    const found = state.messages[index].toolEvents.find((item) => item.name === 'ask_user_question')
+  for (let index = view.messages.length - 1; index >= 0; index--) {
+    const found = view.messages[index].toolEvents.find((item) => item.name === 'ask_user_question')
     if (found) return found
   }
   return null
@@ -583,7 +650,7 @@ function findAskToolEvent(): ToolEvent | null {
 function answer(answers: string[][]): void {
   const question = state.question
   if (!question) return
-  activeConversation.value.revision++
+  questionConversation.value.revision++
   const trace: QuestionPanel = {
     questions: question.questions.map((item) => ({
       question: item.question,
@@ -691,18 +758,19 @@ async function retryLast(): Promise<void> {
 }
 
 function cancel(): void {
-  agentClient.cancelCurrent(state.activeEntityKey)
+  agentClient.cancelCurrent(transient.questionKey ?? transient.runningKey ?? state.activeEntityKey)
 }
 
 function cancelQuestion(): void {
   const question = state.question
   if (!question) return
-  activeConversation.value.revision++
+  questionConversation.value.revision++
   state.question = state.questionQueue.shift() ?? null
   agentClient.cancelQuestion(question.entityKey, question.id)
 }
 
 export const chat = {
+  transient,
   state,
   conversation,
   get activeEntity(): SessionEntity {

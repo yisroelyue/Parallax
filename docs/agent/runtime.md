@@ -16,8 +16,8 @@
 - `sessions/` — `config.ts`（上下文窗口、1 小时空闲、请求 4MB 等参数）、`session-coordinator.ts`（每实体空闲计时与手动清空，清空＝取消当前工作后新建会话）
 - `agent/` — `runtime.ts`（LLM 主循环：流式补全 + 工具调度；会话为空时从当前会话原文重建）、`tool-scheduler.ts`（工具并行执行，上限 4）、`session.ts`（会话事件流）、`system-prompt.ts`（内置提示词与工具索引）、`system-blocks.ts`（偏好块、Bot 清单块）、`transcript.ts`（落盘消息 ↔ runtime 上下文的唯一转换点）
 - `llm/` — `client.ts`（`streamComplete`/`complete`，OpenAI 与 Anthropic 双格式请求）、`content-adapter.ts`（统一内容块与双格式互转）、`attachment-extractor.ts`（附件文本预算：单文件 5 万字符 / 总量 12 万）
-- `tools/` — `types.ts`（ToolRegistry / ToolContext / FileUndoHooks；`exclusiveGroup` 独占组、`userTurnOnly` 仅用户回合、`lazy` 按需加载）、fs-tools（绝对路径读写与删除）、shell-tools（搜索、命令执行，输出 64KB 截断 + 超时）、glob/grep-tools、bot-tools（`delegate_to_bot` 立即返回 `{ botId, botName, delegationId, status }`、`read_bot_session`〈主 Agent 专属、lazy〉、`notify_agent`〈`botOnly`：Bot 执行中主动上报〉）、ask-user、desktop-tools（Windows 桌面键鼠/截图/窗口，原生实现在 `tools/desktop/native/`）、browser-tools（CDP 通道；两组工具保留实现，本版不在 core 注册，Bot 和 Agent 均不可用，见 [自动化文档](./automation.md)）、memory-tools（remember/forget/list_memories）、todo-tools、schedule-tools（schedule_wake / list_scheduled / cancel_scheduled，主 Agent 专用）、bot-rules-tools（read_bot_rules / update_bot_rules，主 Agent 专属、`userTurnOnly`）、load-tools（load_tools：激活 lazy 工具）
-- `bot/manager.ts` — Bot 会话执行器：`send(botId, text, origin, options)` 把用户直聊与主 Agent 委托送进该 Bot 的会话目录；每 Bot 串行、全局并发上限默认 4；忙碌时消息先留在内存队列，轮到时才落盘；执行循环沿用白名单工具、构造独立作用域 `ToolRegistry`（共享工具 + 该 Bot 自有工具），`ctx.callTool` 只能调白名单内工具，状态在 idle / running / waiting_user 间切换；委托完成经 `onDelegationComplete` 交还主 Agent，由 service 写一条内部通知
+- `tools/` — `types.ts`（ToolRegistry / ToolContext / FileUndoHooks；`exclusiveGroup` 独占组、`userTurnOnly` 仅用户回合、`lazy` 按需加载）、fs-tools（绝对路径读写与删除）、shell-tools（搜索、命令执行，输出 64KB 截断 + 超时）、glob/grep-tools、bot-tools（`delegate_to_bot` 立即返回 `{ botId, botName, delegationId, status }`、`read_task / list_tasks`〈主 Agent 专属、lazy〉、`notify_agent`〈`botOnly`：Bot 执行中主动上报〉）、ask-user、desktop-tools（Windows 桌面键鼠/截图/窗口，原生实现在 `tools/desktop/native/`）、browser-tools（CDP 通道；两组工具保留实现，本版不在 core 注册，Bot 和 Agent 均不可用，见 [自动化文档](./automation.md)）、memory-tools（remember/forget/list_memories）、todo-tools、schedule-tools（schedule_wake / list_scheduled / cancel_scheduled，主 Agent 专用）、bot-rules-tools（read_bot_rules / update_bot_rules，主 Agent 专属、`userTurnOnly`）、load-tools（load_tools：激活 lazy 工具）
+- `bot/manager.ts` — Bot 执行器：`send(botId, text, origin, options)` 按具体 Task／一次性实体隔离执行、队列与 CLI；`options.entity / taskId` 指定继续目标，不指定则新建。持续委托经 `onDelegationComplete` 通知主 Agent，一次性经 `onResult` 只发展示事件；白名单工具、独立作用域与全局并发规则不变。持久化与生命周期以 [会话文档](./sessions.md#task-与一次性执行) 为准。
 - `services/` — `bot-assets.ts`（内置/用户 Bot 头像与默认规范读取）、`bot-loader.ts`（加载唯一入口：内置 + 用户目录扫描、`bot.json` 校验、`tools.js` 热加载）、`bot-service.ts`（汇总与查找）、`bot-rules-store.ts`（规范唯一读写实现）、memory/（node:sqlite 记忆库）、`schedule-store.ts`（定时任务唯一落盘入口，`~/.parallax/schedule/schedule.json`）、`scheduler.ts`（单 setTimeout 最长一小时、到点重算，电源恢复经 `recheck()` 补算）
 - `bots/` — 内置 Bot 按目录组织（`<id>/index.ts` 导出 `BotModule` + `avatar.svg` + `rules.md`，注册表 `bots/index.ts`；打包时由 `extraResources` 复制到 `resources/bots/`）
 
@@ -29,7 +29,7 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 
 ## 工具按需加载
 
-不常用工具（remember/forget、todo 两个、schedule 三个、Bot 规范读写两个、项目规范读写两个、read_bot_session）标 `ToolDefinition.lazy`：
+不常用工具（remember/forget、todo 两个、schedule 三个、Bot 规范读写两个、read_task / list_tasks）标 `ToolDefinition.lazy`：
 
 - 默认不进请求的 `tools` 数组，只在 system 前缀「工具索引」块里出现（`buildToolIndexBlock`，只放 name + 一句话 `summary`）；
 - 模型调用 `load_tools`（一次最多 5 个）激活，写入会话级 `AgentSession.activatedTools`，此后本会话每步请求自动带上完整定义；

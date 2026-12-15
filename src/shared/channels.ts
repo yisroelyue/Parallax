@@ -10,6 +10,14 @@ export const IPC = {
   sidePanelClose: 'side-panel:close',
   sidePanelNavigate: 'side-panel:navigate',
   sidePanelVisibilityChanged: 'side-panel:visibility-changed',
+  notificationVisible: 'notification:visible',
+  notificationChanged: 'notification:changed',
+  notificationDismiss: 'notification:dismiss',
+  notificationOpen: 'notification:open',
+  notificationAnswer: 'notification:answer',
+  notificationCancelQuestion: 'notification:cancel-question',
+  notificationInputContext: 'notification:input-context',
+  notificationResize: 'notification:resize',
 
   runtimeStatus: 'runtime:status',
   runtimeRestart: 'runtime:restart',
@@ -28,6 +36,10 @@ export const IPC = {
   sessionLogs: 'session:logs',
   sessionList: 'session:list',
   sessionClear: 'session:clear',
+  botsPrepare: 'bots:prepare',
+  tasksList: 'tasks:list',
+  tasksDelete: 'tasks:delete',
+  tasksOpen: 'tasks:open',
   /** 记忆库 CRUD（管理页后续接入） */
   memoryList: 'memory:list',
   memoryRemember: 'memory:remember',
@@ -64,21 +76,6 @@ export const IPC = {
   panelRecentRecord: 'panel:recent-record',
 
   modelsList: 'models:list',
-
-  /** 项目模型：面板投影 / 增删改 / 选择 / 规范记忆 / 目录浏览 */
-  projectsPanel: 'projects:panel',
-  projectsCreate: 'projects:create',
-  projectsCreateLocal: 'projects:create-local',
-  projectsUpdate: 'projects:update',
-  projectsDelete: 'projects:delete',
-  projectsSelect: 'projects:select',
-  projectsContextRead: 'projects:context-read',
-  projectsContextSave: 'projects:context-save',
-  projectsDir: 'projects:dir',
-  projectsWatchDir: 'projects:watch-dir',
-  projectsDirChanged: 'projects:dir-changed',
-  projectsOpenDir: 'projects:open-dir',
-  projectsChanged: 'projects:changed',
 
   /** 受控浏览器（CDP 通道）：状态查询 / 启动或复用 */
   browserStatus: 'browser:status',

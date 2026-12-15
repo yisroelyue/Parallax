@@ -5,6 +5,8 @@ export const atlasBotModule: BotModule = {
   definition: {
     id: 'atlas',
     source: 'builtin',
+    taskType: 'one-shot',
+    agentVisible: false,
     name: 'Atlas',
     tag: '百科',
     description: '解答科学、历史、人文与日常百科问题，解释概念、原理和背景，区分已知事实与不确定信息。',

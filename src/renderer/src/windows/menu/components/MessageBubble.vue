@@ -9,6 +9,7 @@
  * 样式类 .msg-* 为共享样式（同目录 message-stream.css，本组件 scoped 引入）。
  */
 import { computed } from 'vue'
+import { IconBell } from '@tabler/icons-vue'
 import type { ChatMessage } from '@shared/chat'
 import type { BotCard } from '@shared/bot-protocol'
 import MarkdownView from '../../../components/MarkdownView.vue'
@@ -37,6 +38,19 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ botInfo: [bot: BotCard]; openBot: [botId: string] }>()
 const botResult = computed(() => parseBotResult(props.message))
+/** 展示去掉开头的【xxx】包装：全角方括号自带左侧留白，会让首行看起来缩进。 */
+function stripNoticeLabel(text: string): string {
+  const match = /^【([^】]+)】\s*/.exec(text)
+  if (!match) return text
+  const rest = text.slice(match[0].length)
+  return rest ? `${match[1]} · ${rest}` : match[1]
+}
+
+/** 应用通知正文按空行分段，段间距交给样式控制，不再由空行撑开。 */
+const noticeParagraphs = computed(() =>
+  props.message.text.split(/\n{2,}/)
+    .map(line => stripNoticeLabel(line.trim()))
+    .filter(Boolean))
 
 /** 元信息行的时间：只有带时间戳的消息才显示（旧数据可能没有） */
 const timeText = computed(() => {
@@ -53,8 +67,13 @@ const timeText = computed(() => {
     <span>{{ message.text }}</span>
   </div>
   <div v-else-if="message.internalEvent" class="msg-notice" role="note">
-    <span class="msg-notice-tag">应用通知</span>
-    <span class="msg-notice-text">{{ message.text }}</span>
+    <div class="msg-notice-head">
+      <span class="msg-notice-icon" aria-hidden="true"><IconBell :size="12" :stroke-width="1.8" /></span>
+      <span class="msg-notice-tag">应用通知</span>
+    </div>
+    <div class="msg-notice-body">
+      <p v-for="(paragraph, index) in noticeParagraphs" :key="index" class="msg-notice-text">{{ paragraph }}</p>
+    </div>
   </div>
   <!-- 用户主动取消：中性状态行，不是失败提示 -->
   <div v-else-if="message.cancelled" class="msg-cancelled" role="status">{{ message.text }}</div>
@@ -134,29 +153,44 @@ const timeText = computed(() => {
 }
 .msg-local-divider span { flex: none; }
 
-/* 应用通知条：低饱和底色 + 细边，与用户/助手气泡明确区分 */
+/* 应用通知卡片：图标与标签同行作头部，正文从卡片左内边距起全宽排列；大圆角、柔和描边与浮起阴影，左缩进对齐消息正文列。 */
 .msg-notice {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 10px 0;
-  padding: 8px 12px;
-  border: 1px dashed var(--line-soft);
-  border-radius: var(--radius-control);
-  background: var(--sunken);
-  color: var(--ink2);
-  font-size: 12px;
-  line-height: 1.6;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 14px 52px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--notice-line);
+  border-radius: 14px;
+  background: var(--notice-bg);
+  box-shadow: var(--notice-shadow);
+  color: var(--notice-ink);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.msg-notice-head { display: flex; align-items: center; gap: 6px; }
+.msg-notice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--notice-accent-soft);
+  color: var(--notice-accent);
 }
 .msg-notice-tag {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--radius-tag);
-  background: var(--raised);
-  color: var(--ink3);
-  font-size: 10px;
+  color: var(--notice-tag-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
 }
-.msg-notice-text { min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.msg-notice-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.msg-notice-text { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .msg-notice { margin-left: 46px; }
+}
 /* 用户取消：居中弱化状态行，不带头像、不用错误色 */
 .msg-cancelled {
   margin: 10px 0;

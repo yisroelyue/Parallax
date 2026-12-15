@@ -16,12 +16,12 @@
   gap: 3px;
   min-width: 0;
   min-height: 0;
-  /* 面板自身不滚动：联系人列表内部滚动，项目区用下拉层，避免菜单被裁切 */
+  /* 面板自身不滚动：联系人列表内部滚动 */
   overflow: hidden;
   border-radius: var(--radius-window) 0 0 var(--radius-window);
 }
 
-/* 联系人列表占上方并独立滚动，项目区在下、高度固定，不挤压上方列表。 */
+/* 联系人列表占据面板并独立滚动。 */
 .panel-sidebar > :deep(.contact-panel) {
   flex: 1 1 auto;
   min-height: 140px;
@@ -30,12 +30,6 @@
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
   border-bottom-left-radius: 0;
-}
-
-.panel-sidebar > :deep(.project-panel) {
-  flex: 0 0 auto;
-  overflow: visible;
-  border-radius: 0;
 }
 
 .panel-drawer > :deep(.panel-surface) {

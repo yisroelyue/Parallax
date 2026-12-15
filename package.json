@@ -15,7 +15,6 @@
     "typecheck:testing": "tsc --noEmit -p testing/tsconfig.json",
     "test:session": "tsx --test testing/session.spec.ts",
     "test:selection": "tsx --test testing/selection-analysis.spec.ts",
-    "test:project": "tsx --test testing/project.spec.ts",
     "test:bot": "tsx --test testing/bot.spec.ts testing/codex-bot.spec.ts",
     "test:wake": "tsx --test testing/wake.spec.ts testing/message.spec.ts",
     "test:trace": "tsx --test testing/trace.spec.ts",

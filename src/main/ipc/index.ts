@@ -48,6 +48,9 @@ import {
   getRuntimeStatus,
   getSessionSnapshot,
   listSessions,
+  prepareBotExecution,
+  listTasks,
+  deleteTask,
   onRuntimeStatus,
   readSessionLogs,
   readSessionTrace,
@@ -60,7 +63,6 @@ import { deleteUserBot, listBotCards, readBotRules, resetBotRules, saveBotRules 
 import { readBotWelcome } from '../services/bot-welcome'
 import { loadPanelRecentItems, recordPanelRecentItem } from '../services/panel-recent'
 import { APP_REGISTRY } from '../apps/registry'
-import { watchProjectDirectory } from '../services/project-watcher'
 import {
   addTodo,
   loadTodos,
@@ -83,21 +85,11 @@ import {
   vaultStatus,
 } from '../services/vault'
 import { addArtifact, deleteArtifact, listArtifacts, openArtifact, openArtifactsDirectory } from '../services/artifacts'
-import {
-  createProject,
-  createLocalProject,
-  deleteProject,
-  onProjectsChanged,
-  openProjectDir,
-  projectPanelSnapshot,
-  readProjectContext,
-  readProjectDir,
-  saveProjectContext,
-  selectProject,
-  updateProject,
-} from '../services/projects'
+import { dismissNotification, openNotification, visibleNotifications } from '../services/notifications'
+import { answerNotification, cancelNotificationQuestion, setNotificationInputContext } from '../services/notifications'
 import {
   broadcast,
+  showSummon,
   getSummonMetrics,
   getWindow,
   openSidePanel,
@@ -108,6 +100,7 @@ import {
   resizeSummon,
   setSummonExpanded,
   setSummonKeepOnBlur,
+  resizeNotification,
   toggleWindowMaximized,
 } from '../windows/manager'
 
@@ -135,6 +128,23 @@ export function registerIpcHandlers(): void {
     openSidePanel(['task', 'todos', 'memory', 'artifacts', 'vault', 'settings'].includes(asString(page)) ? asString(page) : undefined),
   )
   ipcMain.handle(IPC.sidePanelClose, () => closeSidePanel())
+  ipcMain.handle(IPC.notificationVisible, () => visibleNotifications())
+  ipcMain.handle(IPC.notificationDismiss, (_event, id: unknown) => dismissNotification(asString(id)))
+  ipcMain.handle(IPC.notificationOpen, (_event, id: unknown) => openNotification(asString(id)))
+  ipcMain.handle(IPC.notificationAnswer, (event, id: unknown, answers: unknown) => {
+    if (senderWindow(event) !== getWindow('notification')) return
+    return answerNotification(asString(id), answers)
+  })
+  ipcMain.handle(IPC.notificationCancelQuestion, (event, id: unknown) => {
+    if (senderWindow(event) !== getWindow('notification')) return
+    return cancelNotificationQuestion(asString(id))
+  })
+  ipcMain.handle(IPC.notificationInputContext, (event, entityKey: unknown) => {
+    if (senderWindow(event) === getWindow('summon')) setNotificationInputContext(asString(entityKey))
+  })
+  ipcMain.handle(IPC.notificationResize, (event, height: unknown) => {
+    if (senderWindow(event) === getWindow('notification')) resizeNotification(Number(height))
+  })
 
   ipcMain.handle(IPC.runtimeStatus, () => getRuntimeStatus())
   ipcMain.handle(IPC.runtimeRestart, () => restartRuntime())
@@ -193,6 +203,15 @@ export function registerIpcHandlers(): void {
     ),
   )
   ipcMain.handle(IPC.sessionList, () => listSessions())
+  ipcMain.handle(IPC.botsPrepare, (_event, botId: string, title: string) => prepareBotExecution(String(botId), String(title)))
+  ipcMain.handle(IPC.tasksList, () => listTasks())
+  ipcMain.handle(IPC.tasksDelete, (_event, taskId: string) => deleteTask(String(taskId)))
+  ipcMain.handle(IPC.tasksOpen, async (_event, taskId: string) => {
+    const task = (await listTasks()).find(item => item.id === taskId)
+    if (!task) throw new Error('任务不存在')
+    showSummon()
+    broadcast(IPC.agentEvent, { type: 'task.open', payload: { entity: { kind: 'bot', id: task.botId, taskId: task.id } } })
+  })
   ipcMain.handle(IPC.sessionClear, (_event, entityKey: unknown) =>
     clearEntitySession(asString(entityKey) || 'agent'),
   )
@@ -276,55 +295,6 @@ export function registerIpcHandlers(): void {
     }
     return recordPanelRecentItem(kind, id.trim())
   })
-
-  // —— 项目模型：列表全局共享，Bot 的项目选择只在主进程内存 ——
-  onProjectsChanged(() => broadcast(IPC.projectsChanged, undefined))
-  ipcMain.handle(IPC.projectsPanel, (_event, botId: unknown) =>
-    projectPanelSnapshot(asString(botId) || undefined))
-  ipcMain.handle(IPC.projectsCreate, (_event, draft: unknown) => createProject(draft))
-  ipcMain.handle(IPC.projectsCreateLocal, (_event, name: unknown, botId: unknown) =>
-    createLocalProject(name, asString(botId) || undefined))
-  ipcMain.handle(IPC.projectsUpdate, (_event, id: unknown, draft: unknown) =>
-    updateProject(asString(id), draft))
-  ipcMain.handle(IPC.projectsDelete, (_event, id: unknown) => deleteProject(asString(id)))
-  ipcMain.handle(IPC.projectsSelect, (_event, botId: unknown, projectId: unknown) =>
-    selectProject(asString(botId) || undefined, projectId === null ? null : asString(projectId))
-      .then(() => projectPanelSnapshot(asString(botId) || undefined)))
-  ipcMain.handle(IPC.projectsContextRead, (_event, id: unknown) => readProjectContext(asString(id)))
-  ipcMain.handle(IPC.projectsContextSave, (_event, id: unknown, content: unknown) =>
-    saveProjectContext(asString(id), content))
-  ipcMain.handle(IPC.projectsDir, (_event, address: unknown, relative: unknown) =>
-    readProjectDir(address, relative))
-  const projectWatches = new Map<number, () => void>()
-  ipcMain.handle(IPC.projectsWatchDir, (event, address: unknown) => {
-    const sender = event.sender
-    projectWatches.get(sender.id)?.()
-    projectWatches.delete(sender.id)
-    if (address === null || address === '') return
-    if (typeof address !== 'string') throw new Error('项目监听地址无效')
-    const stop = watchProjectDirectory(address, (change) => {
-      if (!sender.isDestroyed()) sender.send(IPC.projectsDirChanged, change)
-    })
-    const release = (): void => {
-      stop()
-      if (projectWatches.get(sender.id) === release) projectWatches.delete(sender.id)
-      sender.removeListener('destroyed', release)
-      sender.removeListener('render-process-gone', release)
-      sender.removeListener('did-start-navigation', releaseOnNavigation)
-    }
-    const releaseOnNavigation = (_event: Electron.Event, _url: string, isInPlace: boolean, isMainFrame: boolean): void => {
-      if (isMainFrame && !isInPlace) release()
-    }
-    projectWatches.set(sender.id, release)
-    sender.once('destroyed', release)
-    sender.once('render-process-gone', release)
-    sender.on('did-start-navigation', releaseOnNavigation)
-  })
-  app.once('before-quit', () => {
-    for (const stop of projectWatches.values()) stop()
-    projectWatches.clear()
-  })
-  ipcMain.handle(IPC.projectsOpenDir, (_event, address: unknown) => openProjectDir(address))
 
   // 密码库操作共用队列，避免写盘期间锁定或并发编辑造成状态与文件不一致。
   let vaultQueue = Promise.resolve<unknown>(undefined)

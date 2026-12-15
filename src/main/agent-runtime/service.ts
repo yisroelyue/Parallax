@@ -7,9 +7,8 @@ import { toPlainText } from './llm/content-adapter.js'
 import { AGENT_SESSION_ID } from './agent/runtime.js'
 import type { SessionMessage } from './agent/session.js'
 import { SessionCoordinator } from './sessions/session-coordinator.js'
-import { loadBots } from './services/bot-service.js'
-import { readSessionLogs } from './session-log.js'
-import { readSessionTrace } from './trace-log.js'
+import { readSessionLogs, flushSessionLogs } from './session-log.js'
+import { readSessionTrace, flushSessionTrace } from './trace-log.js'
 import {
   entityKey,
   type EntitySessionSnapshot,
@@ -18,8 +17,9 @@ import {
   type SessionSummary,
 } from '../../shared/session.js'
 import { parseEntityKey } from '../../shared/session.js'
-import { activeSessionId, sessionSnapshot, sessionSummary } from '../storage/session-store.js'
-import { onProjectSelectionChanging } from '../services/projects.js'
+import { sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask } from '../storage/session-store.js'
+import { findBotModule } from './services/bot-service.js'
+import type { BotTaskSummary } from '../../shared/task-protocol.js'
 import type { ContextMessage, ContextSnapshot, TraceRecord } from '../../shared/types.js'
 
 export interface AgentServiceOptions {
@@ -29,6 +29,9 @@ export interface AgentServiceOptions {
 }
 
 export interface AgentService {
+  prepareBot(botId: string, title: string): Promise<SessionEntity>;
+  listTasks(): Promise<BotTaskSummary[]>;
+  deleteTask(taskId: string): Promise<void>;
   send(message: ClientMessage): void;
   sessionSnapshot(entityKey: string): Promise<EntitySessionSnapshot>;
   listSessions(): Promise<SessionSummary[]>;
@@ -78,6 +81,7 @@ function parseEntity(value: string): SessionEntity {
 }
 
 export function createAgentService(options: AgentServiceOptions): AgentService {
+  const ready = listBotTasks()
   let core!: AgentCore
   let channel: AgentChannel | null = null
   let disposed = false
@@ -102,6 +106,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
     onBotMessage: (entity, message) => emitSession('session.message', entity, { message }),
     onBotQuestion: (entity, questionId, questions) => emitSession('session.question', entity, { questionId, questions }),
     onBotLog: (entity, entry) => emitSession('session.log', entity, { entry }),
+    onBotResult: (result) => options.onEvent({ type: 'bot.result', payload: { result } }),
     onBotProgress: (entity, notice, policy) => {
       channel?.notifyAgent({
         ...policy,
@@ -116,7 +121,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       const body = payload.status === 'completed' ? (payload.summary ?? '无结果') : (payload.error ?? '无结果')
       channel?.notifyAgent({
         ...payload,
-        content: `${head}（${payload.delegationId}）：\n${body}`,
+        content: `${head}（委托 ${payload.delegationId}，任务 ${payload.taskId}）：\n${body}`,
         from: `bot:${payload.botId}`,
       })
     },
@@ -133,31 +138,47 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
     return '已排队'
   })
   core.scheduler.initialize()
-  const unsubscribeProjectSelection = onProjectSelectionChanging(async (key) => {
-    const entity = parseEntity(key)
-    if (!disposed && activeSessionId(entity)) await lifecycle.clearNow(entity, 'manual')
-  })
 
   return {
-    send: (message) => channel?.send(message),
-    sessionSnapshot: (key) => sessionSnapshot(parseEntity(key)),
+    async prepareBot(botId, title) {
+      await ready
+      const module = await findBotModule(botId)
+      if (!module) throw new Error(`找不到 Bot：${botId}`)
+      const entity = await createBotExecution(module.definition, title)
+      options.onEvent({ type: 'task.changed' })
+      return entity
+    },
+    listTasks: async () => { await ready; return listBotTasks() },
+    async deleteTask(taskId) {
+      await ready
+      const entity = await botTaskEntity(taskId)
+      await channel?.cancelEntity(entity)
+      await core.bots.resetCli(entity)
+      await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
+      await deleteBotTask(entity)
+      options.onEvent({ type: 'task.changed', sessionId: entityKey(entity), payload: { deleted: true } })
+    },
+    send: (message) => { void ready.then(() => channel?.send(message)).catch(error => options.onEvent({ type: 'agent.error', requestId: message.requestId, error: { code: 'TASK_LOAD_FAILED', message: String(error) } })) },
+    sessionSnapshot: async (key) => { await ready; return sessionSnapshot(parseEntity(key)) },
     async listSessions(): Promise<SessionSummary[]> {
-      const bots = await loadBots()
+      await ready
+      const tasks = await listBotTasks()
       return [
         sessionSummary({ kind: 'agent' }),
-        ...bots.map((bot) => sessionSummary({ kind: 'bot', id: bot.id })),
+        ...tasks.map((task) => sessionSummary({ kind: 'bot', id: task.botId, taskId: task.id })),
       ]
     },
-    readTrace: (key) => readSessionTrace(parseEntity(key)),
-    readLogs: (key, limit) => readSessionLogs(parseEntity(key), limit),
-    clearSession: (key) => lifecycle.clearNow(parseEntity(key), 'manual'),
+    readTrace: async (key) => { await ready; return readSessionTrace(parseEntity(key)) },
+    readLogs: async (key, limit) => { await ready; return readSessionLogs(parseEntity(key), limit) },
+    clearSession: async (key) => { await ready; return lifecycle.clearNow(parseEntity(key), 'manual') },
     async analyzeSelection(key, text, signal) {
+      await ready
       if (!text.trim()) throw new Error('请先选中要分析的文本')
       const entity = parseEntity(key)
       const config = await options.getLlmConfig?.()
       if (!config) throw new Error('请先配置可用的模型')
       const source = entity.kind === 'bot'
-        ? (await core.bots.previewContext(entity.id)).messages
+        ? (await core.bots.previewContext(entity.id, entity)).messages
         : await core.agent.previewMessages(AGENT_SESSION_ID, config)
       // 独立副本保留附件；工具历史改为文本，兼容无工具定义及执行中的未完成调用。
       const messages = structuredClone(source).map((message) => {
@@ -175,9 +196,10 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       return result.content
     },
     async contextSnapshot(key: string): Promise<ContextSnapshot> {
+      await ready
       const entity = parseEntity(key)
       const preview = entity.kind === 'bot'
-        ? await core.bots.previewContext(entity.id)
+        ? await core.bots.previewContext(entity.id, entity)
         : {
             tools: core.agent.tools().map(({ name, description }) => ({ name, description })),
             messages: await core.agent.previewMessages(AGENT_SESSION_ID,
@@ -217,7 +239,6 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
     dispose: () => {
       if (disposed) return core.dispose()
       disposed = true
-      unsubscribeProjectSelection()
       channel?.dispose('agent service disposed')
       lifecycle.dispose()
       return core.dispose()

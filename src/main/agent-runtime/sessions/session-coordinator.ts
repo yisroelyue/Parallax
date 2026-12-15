@@ -23,6 +23,7 @@ export class SessionCoordinator {
 
   noteUserMessage(entity: SessionEntity): void {
     if (this.disposed) return
+    if (entity.kind === 'bot') return
     const key = entityKey(entity)
     this.epochs.set(key, (this.epochs.get(key) ?? 0) + 1)
     this.arm(entity, sessionIdleMs())

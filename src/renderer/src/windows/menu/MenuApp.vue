@@ -25,6 +25,7 @@ import artifactsRailIcon from '@assets/svg/制品仓库.svg'
 import viewerAppIcon from '@assets/svg/markdown.svg'
 import photoAppIcon from '@assets/svg/照片.svg'
 import {
+  IconArrowLeft as backToAgentIcon,
   IconCreditCard as contextIcon,
   IconMessage2 as expandCardIcon,
   IconMaximize as maximizeIcon,
@@ -71,7 +72,6 @@ import ColorPaletteDialog from './components/ColorPaletteDialog.vue'
 import ArtifactPanel from './components/drawers/ArtifactPanel.vue'
 import VaultPanel from './components/drawers/VaultPanel.vue'
 import ContactPanel from './components/right-panels/ContactPanel.vue'
-import ProjectPanel from './components/right-panels/ProjectPanel.vue'
 import BotInfoDialog from './components/BotInfoDialog.vue'
 import type {PendingAttachment} from '../../services/attachments'
 
@@ -107,6 +107,7 @@ const message = computed({
   get: () => chat.state.composerText,
   set: (text: string) => { chat.state.composerText = text },
 })
+const composerComposing = ref(false)
 const usageOpen = ref(false)
 const colorPaletteOpen = ref(false)
 const isMaximized = ref(false)
@@ -165,6 +166,7 @@ const drawerItems = [
 const modelPickerOpen = ref(false)
 const personalityMenuOpen = ref(false)
 const personalityMenuWrap = ref<HTMLElement | null>(null)
+const personalityMenuRef = ref<HTMLElement | null>(null)
 const personality = ref<AgentPersonality>('humor')
 const PERSONALITY_LABELS: Record<AgentPersonality, string> = {
   humor: '幽默',
@@ -225,12 +227,19 @@ async function toggleCardExpanded(): Promise<void> {
   composerInput.value?.focus()
 }
 
-/** 流式回答或等待提问期间失焦不收起；其余时刻恢复默认收起。 */
+/** 仅流式工作期间失焦不收起；等待用户回答时允许输入框隐藏。 */
 watch(
-  () => chat.busy || Boolean(chat.state.question),
+  () => chat.busy && chat.state.status !== 'waiting_user' && !chat.state.question,
   (keep) => {
     void window.parallax?.summon.setKeepOnBlur(keep)
   },
+  { immediate: true },
+)
+
+/** 主进程据此判断可否直接在当前输入框回答，避免重复弹提问通知。 */
+watch(
+  () => chat.state.question?.entityKey ?? chat.state.activeEntityKey,
+  (key) => { void window.parallax?.notification.setInputContext(key) },
   { immediate: true },
 )
 
@@ -244,6 +253,8 @@ const compactView = computed<{
   streaming: boolean
   failed: boolean
 }>(() => {
+  if (chat.transient.message) return { message: chat.transient.message, waiting: false, streaming: false, failed: chat.transient.failed }
+  if (chat.transient.runningKey || chat.transient.questionKey) return { message: null, waiting: true, streaming: false, failed: false }
   const view = chat.conversation(chat.state.activeEntityKey)
   const visible = view.messages.filter((message) => !message.queued)
   let start = -1
@@ -312,7 +323,8 @@ watch(cardExpanded, (expanded) => {
   if (!expanded) conversationDetailOpen.value = false
 })
 const conversationDetailSupportsTrace = computed(() => {
-  const bot = chat.state.bots.find(item => `bot:${item.id}` === chat.state.activeEntityKey)
+  const entity = chat.activeEntity
+  const bot = entity.kind === 'bot' ? chat.state.bots.find(item => item.id === entity.id) : undefined
   return bot?.supportsTrace ?? true
 })
 const conversationDetailRefreshKey = computed(() => {
@@ -368,6 +380,7 @@ watch(() => [chat.state.activeEntityKey, chat.conversation(chat.state.activeEnti
   historyIndex = -1
   historyDraft = ''
   todoQuickOpen.value = false
+  personalityMenuOpen.value = false
   commandPanel.hide()
   void nextTick(resizeComposer)
 })
@@ -904,19 +917,6 @@ async function executeCommand(name: string, argument: string): Promise<void> {
         else await window.parallax.sidePanel.open('todos')
         return
       }
-      case 'project': {
-        const projectName = argument.trim()
-        if (!projectName) {
-          await local('用法：/project 项目名，将在用户目录/ParallaxProjects 下创建空目录并选中项目。')
-          return
-        }
-        const entity = chat.state.activeEntityKey
-        const project = await window.parallax.projects.createLocal(
-          projectName, entity.startsWith('bot:') ? entity.slice(4) : undefined,
-        )
-        showToast(`已创建项目：${project.name}`)
-        return
-      }
       case 'rollback': {
         const result = await window.parallax.undo.last()
         await local(result || '没有可回滚的文件改动')
@@ -970,7 +970,8 @@ function handleDocumentClick(event: MouseEvent): void {
   if (modelPickerOpen.value && modelChipWrap.value && !modelChipWrap.value.contains(event.target as Node)) {
     modelPickerOpen.value = false
   }
-  if (personalityMenuOpen.value && personalityMenuWrap.value && !personalityMenuWrap.value.contains(event.target as Node)) {
+  if (personalityMenuOpen.value && !personalityMenuWrap.value?.contains(event.target as Node) &&
+      !personalityMenuRef.value?.contains(event.target as Node)) {
     personalityMenuOpen.value = false
   }
 }
@@ -1008,6 +1009,11 @@ onMounted(async () => {
   focusComposerOnWindowFocus()
   const api = window.parallax
   if (!api) return
+  try {
+    personality.value = await api.prefs.getPersonality() as AgentPersonality
+  } catch {
+    // 读取失败时沿用默认性格，保存时仍会显示明确错误。
+  }
   runtime.value = await api.getRuntimeStatus()
   settings.value = await api.getSettings()
   applyUserProfile(settings.value)
@@ -1033,10 +1039,12 @@ onMounted(async () => {
       // 卡片每次显示时主进程推送：聚焦输入框
       api.summon.onFocusInput(() => {
         composerInput.value?.focus()
+        void api.notification.setInputContext(chat.state.question?.entityKey ?? chat.state.activeEntityKey)
       }),
       // 显示、隐藏都回到消息卡；隐藏时同时清掉当前展示。
       api.summon.onReset((hidden) => {
         if (hidden) {
+          chat.transient.message = null
           dismissedMessage.value = compactView.value.message
           dismissedWaiting.value = compactView.value.waiting
         }
@@ -1050,7 +1058,19 @@ onMounted(async () => {
       }),
   )
   await chat.initialize()
-  // 卡片固定使用主 Agent 会话；多窗口入口删除后这里只做兜底。
+  cleanup.push(api.agent.onEvent((event) => {
+    if (event.type === 'bot.result') {
+      if (cardExpanded.value) void toggleCardExpanded()
+      return
+    }
+    if (event.type !== 'task.open') return
+    const entity = event.payload?.entity as SessionEntity | undefined
+    if (!entity) return
+    void chat.switchEntity(entity).then(async () => {
+      if (!cardExpanded.value) await toggleCardExpanded()
+    })
+  }))
+  // 新窗口默认主对话，后续由用户打开具体 Task。
   if (chat.state.activeEntityKey !== 'agent') await chat.switchEntity({kind: 'agent'})
   await nextTick()
   if (cardFrame.value) {
@@ -1135,14 +1155,16 @@ function closeWindow(): void {
               @bot-info="infoBot = $event"
               @create="showToast('创建联系人待接入')"
           />
-          <ProjectPanel :active-entity-key="chat.state.activeEntityKey"/>
         </aside>
         <div class="main-column">
           <main class="content" :class="{ idle: !chatMode }">
             <section v-show="cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting))"
                      class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
             <div v-if="cardExpanded" class="card-conversation-tools" :class="{ 'card-welcome-header': !chatMode }">
-              <span v-if="!chatMode" class="card-welcome-label">新对话</span>
+              <button v-if="chat.activeEntity.kind === 'bot'" type="button" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
+                <component :is="backToAgentIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+              <span v-if="!chatMode" class="card-welcome-label">{{ activeBotCard?.name ?? '新对话' }}</span>
               <button type="button" aria-label="收起为消息卡" title="收起为消息卡" @click="toggleCardExpanded">
                 <component :is="closeIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
@@ -1152,9 +1174,15 @@ function closeWindow(): void {
                            :entity-key="chat.state.activeEntityKey" class="conversation conversation-filled"
                            @bot-info="infoBot = $event"/>
             </KeepAlive>
-            <CardWelcome v-if="cardExpanded && !chatMode"/>
+            <template v-if="cardExpanded && !chatMode">
+              <BotWelcome v-if="activeBotCard" :key="chat.state.activeEntityKey" :bot="activeBotCard"
+                          @fill="fillComposer" @send="sendWelcomeMessage">
+                <CardWelcome :bot="activeBotCard"/>
+              </BotWelcome>
+              <CardWelcome v-else/>
+            </template>
             <CompactMessage v-if="!cardExpanded && messageCardVisible && (compactView.message || compactView.waiting)" :key="compactKey"
-                            :message="compactView.message" :entity-key="chat.state.activeEntityKey"
+                            :message="compactView.message" :entity-key="chat.transient.message ? chat.transient.entityKey : chat.state.activeEntityKey"
                             :waiting="compactView.waiting" :streaming="compactView.streaming" :failed="compactView.failed"
                             class="conversation conversation-filled"/>
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
@@ -1174,13 +1202,24 @@ function closeWindow(): void {
               />
             </div>
             </section>
-            <BotWelcome v-if="!chatMode && activeBotCard" :bot="activeBotCard"
+            <BotWelcome v-if="!cardMode && !chatMode && activeBotCard" :bot="activeBotCard"
                         @fill="fillComposer" @send="sendWelcomeMessage">
               <WelcomeHero :bots="welcomeBots" @select="handleContactSelect"/>
             </BotWelcome>
             <WelcomeHero v-else-if="!chatMode" :bots="welcomeBots"
                          @select="handleContactSelect"/>
             <div ref="composerDock" class="composer-area">
+              <div v-if="personalityMenuOpen && chat.state.activeEntityKey === 'agent'"
+                   ref="personalityMenuRef" class="personality-menu card-personality-menu"
+                   role="group" aria-label="选择性格"
+                   @keydown.esc.stop.prevent="personalityMenuOpen = false">
+                <button v-for="key in (Object.keys(PERSONALITY_LABELS) as AgentPersonality[])" :key="key"
+                        type="button" :aria-pressed="personality === key"
+                        :class="{ selected: personality === key }" @click="selectPersonality(key)">
+                  <span class="personality-option-label">{{ PERSONALITY_LABELS[key] }}</span>
+                  <span class="personality-option-description">{{ PERSONALITY_PRESETS[key] }}</span>
+                </button>
+              </div>
               <Palette
                   v-if="commandPanel.state.visible"
                   class="composer-palette"
@@ -1190,6 +1229,7 @@ function closeWindow(): void {
                   :selected-index="commandPanel.state.selectedIndex"
                   @select="confirmCommand"
               />
+              <QuestionCard class="composer-question"/>
             <div class="composer-dock">
               <div v-if="todoQuickOpen" class="bot-target" role="status">
                 <component :is="todoComposerIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
@@ -1200,7 +1240,6 @@ function closeWindow(): void {
                   <component :is="closeIcon" :size="14" :stroke-width="1.8" aria-hidden="true"/>
                 </button>
               </div>
-              <QuestionCard/>
               <AttachmentStrip
                   :items="attachmentStore.state.items"
                   :error="attachmentStore.state.error"
@@ -1209,13 +1248,15 @@ function closeWindow(): void {
               />
               <form class="composer" @submit.prevent="submitFromInput">
               <div class="composer-input-wrap">
-                <div v-if="!message" class="composer-hint" aria-hidden="true">输入<span class="composer-hint-command">/</span>快速使用命令，<span class="composer-hint-bot">@</span>Bot调用机器人完成任务。</div>
+                <div v-if="!message && !composerComposing" class="composer-hint" aria-hidden="true">输入<span class="composer-hint-command">/</span>快速使用命令，<span class="composer-hint-bot">@</span>Bot调用机器人完成任务。</div>
               <textarea
                   ref="composerInput"
                   v-model="message"
                   rows="1"
                   :aria-label="todoQuickOpen ? '待办内容（Enter 保存，Ctrl+Enter 换行）' : '输入任务'"
                   spellcheck="false"
+                  @compositionstart="composerComposing = true"
+                  @compositionend="composerComposing = false"
                   @keydown="handleComposerKeydown"
                   @keydown.enter.exact.prevent="submitFromInput"
                   @keydown.esc.stop.prevent="handleComposerEsc"
@@ -1235,28 +1276,20 @@ function closeWindow(): void {
                             @click="clearCurrentContext">
                       <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
                     </button>
+                    <div v-if="chat.state.activeEntityKey === 'agent'" ref="personalityMenuWrap" class="personality-menu-wrap">
+                      <button type="button" class="personality-trigger" :aria-expanded="personalityMenuOpen"
+                              :aria-label="`选择性格，当前${PERSONALITY_LABELS[personality]}`"
+                              :title="`选择性格，当前${PERSONALITY_LABELS[personality]}`"
+                              @click="personalityMenuOpen = !personalityMenuOpen">
+                        <IconMoodSmile :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                      </button>
+                    </div>
                   </div>
                   <div class="agent-composer-tools">
                     <button type="button" title="添加待办" aria-label="添加待办"
                             @click="toggleTodoQuick">
                       <component :is="todoComposerIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
                     </button>
-                    <div v-if="chat.state.activeEntityKey === 'agent'" ref="personalityMenuWrap" class="personality-menu-wrap">
-                      <button type="button" class="personality-trigger" :aria-expanded="personalityMenuOpen"
-                              aria-label="选择性格" title="选择性格"
-                              @click="personalityMenuOpen = !personalityMenuOpen">
-                        <IconMoodSmile :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                      </button>
-                      <div v-if="personalityMenuOpen" class="personality-menu" role="group" aria-label="选择性格"
-                           @keydown.esc.stop.prevent="personalityMenuOpen = false">
-                        <button v-for="key in (Object.keys(PERSONALITY_LABELS) as AgentPersonality[])" :key="key"
-                                type="button" :aria-pressed="personality === key"
-                                :class="{ selected: personality === key }" @click="selectPersonality(key)">
-                          <span class="personality-option-label">{{ PERSONALITY_LABELS[key] }}</span>
-                          <span class="personality-option-description">{{ PERSONALITY_PRESETS[key] }}</span>
-                        </button>
-                      </div>
-                    </div>
                   </div>
                   <button class="send" :class="{ stop: chat.busy }" type="button"
                           :aria-label="chat.busy ? '停止' : '发送'"

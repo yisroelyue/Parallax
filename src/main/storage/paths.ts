@@ -22,6 +22,8 @@ export const PARALLAX_PATHS = {
   personalityFile: join(PARALLAX_HOME, 'setting', 'personality.json'),
   /** 唯一会话根：agent / bot-<id>，每个实体下都是时间戳会话目录 */
   sessionsDir: join(PARALLAX_HOME, 'sessions'),
+  tasksDir: join(PARALLAX_HOME, 'tasks'),
+  botRunsDir: join(PARALLAX_HOME, 'bot-runs'),
   /** 定时唤醒任务：跨重启保留，触发后立即标记已触发，避免重复执行 */
   scheduleFile: join(PARALLAX_HOME, 'schedule', 'schedule.json'),
   /** Bot 定义/规范/头像与持久 data 的根目录 */
@@ -39,12 +41,6 @@ export const PARALLAX_PATHS = {
   browserDir: join(PARALLAX_HOME, 'browser'),
   browserProfileDir: join(PARALLAX_HOME, 'browser', 'profile'),
   legacyTodoFile: join(PARALLAX_HOME, 'parallax_todos.json'),
-  /** 项目列表（名称/描述/地址），跨重启保留；Bot 的项目选择只存主进程内存 */
-  projectFile: join(PARALLAX_HOME, 'project', 'projects.json'),
-  /** 各项目的规范／记忆根目录：`projects/<projectId>/context.md` */
-  projectsDir: join(PARALLAX_HOME, 'projects'),
-  /** 命令创建的项目工作目录；测试时随数据根隔离。 */
-  projectWorkspacesDir: join(process.env.PARALLAX_TEST_HOME ? PARALLAX_HOME : homedir(), 'ParallaxProjects'),
   /** token 用量累计（days[日期][模型]），见 storage/token-usage.ts */
   tokenUsageFile: join(PARALLAX_HOME, 'token-usage', 'token_usage.json'),
   logFile: join(PARALLAX_HOME, 'log', 'parallax.log'),
@@ -74,16 +70,13 @@ export function botCustomRulesFile(botId: string): string {
   return join(PARALLAX_PATHS.botsDir, botId, 'rules.custom.md')
 }
 
-/** 项目规范／记忆文件：`~/.parallax/projects/<projectId>/context.md`。 */
-export function projectContextFile(projectId: string): string {
-  return join(PARALLAX_PATHS.projectsDir, projectId, 'context.md')
-}
-
 /*
  * 会话路径：一个实体目录下直接放时间戳会话目录，没有 current/history 包装。
  * 当前会话 id 由 session-store 保存在内存里。
  */
 export function sessionEntityDir(entity: SessionEntity): string {
+  if (entity.kind === 'bot' && entity.taskId) return join(PARALLAX_PATHS.tasksDir, entityDirName(entity))
+  if (entity.kind === 'bot' && entity.executionId) return join(PARALLAX_PATHS.botRunsDir, entityDirName(entity))
   return join(PARALLAX_PATHS.sessionsDir, entityDirName(entity))
 }
 

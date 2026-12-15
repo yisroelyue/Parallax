@@ -5,6 +5,8 @@ export const codeReviewerBotModule: BotModule = {
   definition: {
     id: 'code-reviewer',
     source: 'builtin',
+    taskType: 'persistent',
+    agentVisible: true,
     name: 'CodeReviewer',
     tag: '代码审核',
     description: '审核指定项目默认 changelist 中的代码，检查正确性、回归风险与必要验证，给出是否可提交的结论及具体问题位置。',

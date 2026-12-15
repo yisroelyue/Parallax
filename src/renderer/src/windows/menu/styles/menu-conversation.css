@@ -320,7 +320,7 @@
   box-shadow: var(--shadow-pop);
 }
 
-.agent-composer-tools .personality-menu button {
+.personality-menu button {
   display: grid;
   width: 100%;
   height: auto;
@@ -331,9 +331,10 @@
   text-align: left;
 }
 
-.agent-composer-tools .personality-menu button:hover,
-.agent-composer-tools .personality-menu button.selected {
-  background: var(--agent-surface);
+.personality-menu button:hover,
+.personality-menu button:focus-visible,
+.personality-menu button.selected {
+  background: var(--hover);
 }
 
 .personality-option-label {

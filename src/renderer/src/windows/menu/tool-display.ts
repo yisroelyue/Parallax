@@ -33,8 +33,6 @@ const TOOL_DISPLAY_NAMES: Record<string, string> = {
   read_bot_session: '查看 Bot 会话',
   read_bot_rules: '读取 Bot 规范',
   update_bot_rules: '更新 Bot 规范',
-  read_project_context: '读取项目规范',
-  update_project_context: '更新项目规范',
   load_tools: '加载工具',
   codex_ask: 'Codex 问答',
   codex_task: 'Codex 执行任务',
@@ -96,8 +94,8 @@ export function toolIconSrc(name: string): Component {
   if (name === 'edit' || name === 'write') return IconEdit
   if (name === 'read' || name === 'grep' || name === 'glob') return IconFileSearch
   if (name === 'delete') return IconTrash
-  if (name === 'read_bot_rules' || name === 'read_bot_session' || name === 'read_project_context') return IconFileSearch
-  if (name === 'update_bot_rules' || name === 'update_project_context') return IconEdit
+  if (name === 'read_bot_rules' || name === 'read_bot_session') return IconFileSearch
+  if (name === 'update_bot_rules') return IconEdit
   if (name === 'load_tools') return IconPuzzle
   if (name === 'execute_command' || name.startsWith('terminal_')) {
     return IconTerminal

@@ -20,6 +20,7 @@ import { focusHandle, foregroundHandle } from '../agent-runtime/tools/desktop/na
 import { lockVault } from '../services/vault'
 
 const windows = new Map<WindowName, BrowserWindow>()
+let notificationCount = 0
 const readyWindows = new WeakSet<BrowserWindow>()
 const pendingShow = new WeakSet<BrowserWindow>()
 let appQuitting = false
@@ -32,6 +33,7 @@ export function markAppQuitting(): void {
 const PAGE_BY_NAME: Record<WindowName, string> = {
   summon: 'summon',
   sidePanel: 'sidePanel',
+  notification: 'notification',
 }
 
 const isDevelopment = Boolean(process.env.ELECTRON_RENDERER_URL)
@@ -124,6 +126,60 @@ function boundsToRectangle(bounds: WindowBounds): Rectangle {
 
 export function getWindow(name: WindowName): BrowserWindow | null {
   return windows.get(name) ?? null
+}
+
+/** 通知窗口跟随鼠标所在显示器，卡片数量决定高度。 */
+export function setNotificationCount(count: number): void {
+  const previousCount = notificationCount
+  notificationCount = count
+  let window = windows.get('notification')
+  if (count <= 0) {
+    window?.hide()
+    return
+  }
+  const area = cursorWorkArea()
+  const width = Math.min(360, area.width)
+  const height = Math.min(area.height, count * 102 + 16)
+  const bounds = { x: area.x + area.width - width - 16, y: area.y + area.height - height - 16, width, height }
+  if (!window || window.isDestroyed()) {
+    window = new BrowserWindow({
+      ...bounds,
+      show: false,
+      title: 'Parallax · 通知',
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      resizable: false,
+      skipTaskbar: true,
+      focusable: true,
+      icon: windowIcon,
+      webPreferences: { ...baseWebPreferences(), backgroundThrottling: false },
+    })
+    window.setAlwaysOnTop(true, 'pop-up-menu')
+    windows.set('notification', window)
+    loadRenderer(window, 'notification')
+    const notificationWindow = window
+    window.once('ready-to-show', () => {
+      if (!notificationWindow.isDestroyed() && windows.get('notification') === notificationWindow && notificationCount > 0) notificationWindow.showInactive()
+    })
+    window.on('closed', () => windows.delete('notification'))
+  } else {
+    if (count !== previousCount) window.setBounds(bounds)
+    if (!window.isVisible()) window.showInactive()
+  }
+}
+
+/** 渲染层按实际卡片内容调整通知窗口，避免提问选项被裁切。 */
+export function resizeNotification(height: number): void {
+  if (!Number.isFinite(height)) return
+  const window = windows.get('notification')
+  if (!window || window.isDestroyed()) return
+  const area = screen.getDisplayMatching(window.getBounds()).workArea
+  const nextHeight = Math.min(area.height - 32, Math.max(110, Math.ceil(height)))
+  const bounds = window.getBounds()
+  if (bounds.height === nextHeight) return
+  window.setBounds({ ...bounds, y: area.y + area.height - nextHeight - 16, height: nextHeight })
 }
 
 const SIDE_PANEL_EDGE_TRIGGER = 4

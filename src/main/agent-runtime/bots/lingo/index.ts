@@ -14,6 +14,8 @@ export const lingoBotModule: BotModule = {
   definition: {
     id: 'lingo',
     source: 'builtin',
+    taskType: 'one-shot',
+    agentVisible: false,
     name: 'Lingo',
     tag: '翻译',
     description: '翻译文本并列出原文、译文、语言和定义；歧义最多给出三种主要解释。',

@@ -8,7 +8,6 @@ import { registerBotTools } from './tools/bot-tools.js';
 import { registerAskUserTool } from './tools/ask-user.js';
 import { registerMemoryTools } from './tools/memory-tools.js';
 import { registerBotRulesTools } from './tools/bot-rules-tools.js';
-import { registerProjectTools } from './tools/project-tools.js';
 import { registerLoadTools } from './tools/load-tools.js';
 import { registerTodoTools } from './tools/todo-tools.js';
 import { registerScheduleTools } from './tools/schedule-tools.js';
@@ -21,6 +20,7 @@ import type { SessionEntity, SessionLogEntry, SessionStatus } from '../../shared
 import type { StoredMessage } from '../../shared/chat.js';
 
 export interface AgentCoreOptions {
+  onBotResult?: (result: import('../../shared/task-protocol.js').BotResultNotice) => void;
   onBotStatus: (entity: SessionEntity, status: SessionStatus) => void;
   onBotMessage: (entity: SessionEntity, message: StoredMessage) => void;
   onBotQuestion: (entity: SessionEntity, questionId: string, questions: AgentQuestion[]) => void;
@@ -60,11 +60,11 @@ export class AgentCore {
       onQuestion: options.onBotQuestion,
       onProgress: options.onBotProgress,
       onLog: options.onBotLog,
+      onResult: options.onBotResult,
       onDelegationComplete: options.onDelegationComplete,
     });
     registerBotTools(registry, this.bots);
     registerBotRulesTools(registry);
-    registerProjectTools(registry);
     registerLoadTools(registry);
     this.agent = new AgentRuntime(registry, options.fileUndo);
     this.scheduler = new Scheduler({ onFire: (task) => this.fireScheduled(task) });

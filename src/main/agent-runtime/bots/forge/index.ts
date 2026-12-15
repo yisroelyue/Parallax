@@ -5,6 +5,8 @@ export const forgeBotModule: BotModule = {
   definition: {
     id: 'forge',
     source: 'builtin',
+    taskType: 'persistent',
+    agentVisible: true,
     name: 'Forge',
     tag: '创建 Bot',
     description: '根据任务需求创建用户 Bot，包括身份、规范、头像，以及必要时的自有工具。',

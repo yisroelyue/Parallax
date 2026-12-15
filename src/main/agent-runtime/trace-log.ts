@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, sep } from 'node:path'
 import { activeSessionId } from '../storage/session-store'
-import { sessionRequestsFile } from '../storage/paths'
+import { sessionRequestsFile, sessionEntityDir } from '../storage/paths'
 import { readSessionLogs } from './session-log'
 import { SESSION_CONFIG } from './sessions/config'
 import { entityKey, type SessionEntity } from '../../shared/session'
@@ -24,6 +24,12 @@ export const NO_TRACE: TraceScope = { kind: 'none' }
 const INLINE_PAYLOAD_MIN_CHARS = 1024
 
 const queues = new Map<string, Promise<unknown>>()
+
+/** 删除任务前等待已排队轨迹落盘。 */
+export async function flushSessionTrace(entity: SessionEntity): Promise<void> {
+  const root = `${sessionEntityDir(entity)}${sep}`
+  await Promise.all([...queues].filter(([file]) => file.startsWith(root)).map(([, pending]) => pending))
+}
 
 function serial<T>(file: string, work: () => Promise<T>): Promise<T> {
   const previous = queues.get(file) ?? Promise.resolve()

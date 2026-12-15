@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
 .bot-welcome-content { flex-shrink: 0; width: min(calc(100% - 64px), 1200px); margin: auto; padding: 16px 0; }
 .bot-welcome-content.is-loading { position: absolute; left: 0; right: 0; visibility: hidden; pointer-events: none; }
 .bot-welcome-content.is-outgoing { pointer-events: none; }
-iframe { display: block; width: 100%; border: 0; }
+iframe { display: block; width: 100%; border: 0; background: var(--summon-card-bg); }
 
 @media (max-width: 720px) {
   .bot-welcome-content { width: calc(100% - 32px); }

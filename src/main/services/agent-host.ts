@@ -127,6 +127,24 @@ export async function listSessions(): Promise<SessionSummary[]> {
   return service.listSessions()
 }
 
+export async function prepareBotExecution(botId: string, title: string) {
+  const current = await ensureAgentStarted()
+  if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
+  return service.prepareBot(botId, title)
+}
+
+export async function listTasks() {
+  const current = await ensureAgentStarted()
+  if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
+  return service.listTasks()
+}
+
+export async function deleteTask(taskId: string): Promise<void> {
+  const current = await ensureAgentStarted()
+  if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
+  await service.deleteTask(taskId)
+}
+
 export async function readSessionTrace(entityKey: string): Promise<TraceRecord[]> {
   const current = await ensureAgentStarted()
   if (!service) throw new Error(current.message ?? 'Agent 服务不可用')

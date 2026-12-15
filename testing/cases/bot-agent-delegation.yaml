@@ -1,7 +1,6 @@
-# 主 Agent 委托翻译 Bot：主回合只负责委托，结果写入 Bot 会话，
-# 完成后主 Agent 会话收到一条内部通知。
+# 一次性 Bot 委托结果通过消息卡事件展示，不写主 Agent 通知。
 name: bot-agent-delegation
-description: 主 Agent 通过工具委托翻译 Bot，结果写入 Bot 会话并通知主 Agent
+description: 主 Agent 委托翻译 Bot，结果仅通过消息卡展示
 timeoutMs: 180000
 steps:
   - send:
@@ -16,19 +15,6 @@ steps:
       noError: true
       tools: [delegate_to_bot]
       maxToolCalls: 6
-
-  # 轮询 Bot 会话到 idle，再断言最后一条 assistant（结构化译文）
-  - command:
-      cmd: session.get
-      entity: bot:lingo
-    expect:
-      sessionStatus: idle
-      lastAssistantMatches: '原文：'
-      lastAssistantNotMatches: '任务失败'
-
-  # 委托完成后，主 Agent 会话里应有一条「【Bot ...】委托完成」内部通知
-  - command:
-      cmd: session.get
-      entity: agent
-    expect:
-      mainNotice: true
+      botResult:
+        botId: lingo
+        contentMatches: '原文：'

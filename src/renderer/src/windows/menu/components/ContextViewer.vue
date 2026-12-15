@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { IconCheck, IconCopy, IconRefresh, IconX } from '@tabler/icons-vue'
 import type { ContextMessage, ContextSnapshot, TraceRecord } from '@shared/types'
-import type { SessionLogEntry, SessionLogKind } from '@shared/session'
+import { parseEntityKey, type SessionLogEntry, type SessionLogKind } from '@shared/session'
 import TraceList from './TraceList.vue'
 
 type DetailTab = 'context' | 'trace' | 'logs'
@@ -22,6 +22,10 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (event: 'close'): void }>()
 /** CLI 直连不生成模型请求轨迹，仅提供上下文与日志。 */
 const showTrace = computed(() => props.supportsTrace)
+const taskId = computed(() => {
+  const entity = parseEntityKey(props.entityKey)
+  return entity?.kind === 'bot' ? entity.taskId : undefined
+})
 const tab = ref<DetailTab>(props.initialTab === 'trace' && !showTrace.value ? 'context' : props.initialTab)
 watch(showTrace, available => {
   if (!available && tab.value === 'trace') selectTab('context')
@@ -284,7 +288,10 @@ onBeforeUnmount(() => {
     <div class="context-viewer-backdrop" :class="{ embedded: props.embedded }" @click.self="emit('close')">
       <section class="context-viewer" role="dialog" :aria-modal="!props.embedded" aria-label="对话详情">
         <header class="context-viewer-head">
-          <strong>对话详情</strong>
+          <div class="context-viewer-heading">
+            <strong>对话详情</strong>
+            <span v-if="taskId" class="context-viewer-task-id">任务 ID：{{ taskId }}</span>
+          </div>
           <div class="context-viewer-actions">
             <button type="button" class="context-viewer-close" aria-label="关闭" @click="emit('close')">
               <IconX :size="16"/>
@@ -462,6 +469,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .context-viewer-head strong { font-size: 13px; }
+.context-viewer-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.context-viewer-task-id { color: var(--ink3); font-size: var(--font-size-task-meta); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .context-viewer-tabs {
   display: flex;
   align-items: center;

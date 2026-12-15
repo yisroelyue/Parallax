@@ -14,6 +14,8 @@ import { entityKey, parseEntityKey, type SessionEntity } from '../../shared/sess
 import type { ChatAttachmentMeta, MessageParticipant } from '../../shared/chat.js'
 import type { BotNoticePolicy } from './bot/manager.js'
 import type { SessionCoordinator } from './sessions/session-coordinator.js'
+import { findBotModule } from './services/bot-service.js'
+import { createBotExecution, botTaskEntity } from '../storage/session-store.js'
 
 /** 挂起中的用户提问：cancel/断连时经 reject 唤醒卡在 await 上的工具 worker。 */
 type PendingQuestion = {
@@ -238,9 +240,9 @@ export function createAgentChannel(
   }
 
   async function handle(message: ClientMessage): Promise<void> {
-    const sessionId = 'sessionId' in message && typeof message.sessionId === 'string' ? message.sessionId : 'agent'
+    let sessionId = 'sessionId' in message && typeof message.sessionId === 'string' ? message.sessionId : 'agent'
     const payload = ('payload' in message ? message.payload : undefined) as Record<string, unknown> | undefined
-    const entity = entityOf(message)
+    let entity = entityOf(message)
     try {
       if (message.type === 'hello') {
         return emit(reply('hello.ok', message.requestId, undefined, { protocolVersion: 1 }))
@@ -248,6 +250,15 @@ export function createAgentChannel(
       if (!entity) throw new Error(`无效的会话实体：${sessionId}`)
 
       if (message.type === 'chat.start') {
+        if (entity.kind === 'bot') {
+          if (entity.taskId) await botTaskEntity(entity.taskId, entity.id)
+          if (!entity.taskId && !entity.executionId) {
+            const module = await findBotModule(entity.id)
+            if (!module) throw new Error(`找不到 Bot：${entity.id}`)
+            entity = await createBotExecution(module.definition, String(payload?.message ?? ''))
+            sessionId = entityKey(entity)
+          }
+        }
         const controller = new AbortController()
         active.set(message.requestId, { controller, entity })
         const cfg = (payload?.llm ?? {}) as Record<string, unknown>
@@ -298,6 +309,7 @@ export function createAgentChannel(
             String(payload?.message ?? ''),
             'user',
             {
+              entity,
               attachments,
               storedAttachments,
               clientMessageId,

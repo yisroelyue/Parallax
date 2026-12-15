@@ -1,38 +1,40 @@
 import { randomUUID } from 'node:crypto'
 import type { BotManager } from '../bot/manager.js'
 import { findBotModule } from '../services/bot-service.js'
-import { loadSessionMessages, getSessionStatus, activeSessionId } from '../../storage/session-store.js'
-import type { SessionEntity } from '../../../shared/session.js'
+import { loadSessionMessages, getSessionStatus, activeSessionId, botTaskEntity, listBotTasks } from '../../storage/session-store.js'
 import type { ToolRegistry } from './types.js'
 
 /** 主 Agent 的 Bot 委托入口；结果写进 Bot 自己的会话，主对话只收一条通知。 */
 export function registerBotTools(registry: ToolRegistry, bots: BotManager): void {
   registry.register({
     name: 'delegate_to_bot',
-    description: '委托专业 Bot 异步完成任务，立即返回 delegationId。botId 填当前 id、name 或 tag。结果写进 Bot 会话，并通知主 Agent。wakeAgent 控制结束后是否唤醒主 Agent：用户回合默认 true，自动回合默认 false。需要查看细节时用 read_bot_session。',
+    description: '委托专业 Bot 异步执行，立即返回 delegationId。持续性 Bot 创建或继续 taskId，完成后通知主 Agent，可用 read_task 查看；一次性 Bot 结果只在用户消息卡展示，不回传结果或唤醒主 Agent。wakeAgent 对持续任务生效：用户回合默认 true，自动回合默认 false。',
     parameters: {
       type: 'object',
       properties: {
         botId: { type: 'string' },
         task: { type: 'string' },
         context: { type: 'string' },
+        taskId: { type: 'string', description: '继续已有任务时填写；省略则创建新任务。一次性 Bot 不使用。' },
         wakeAgent: { type: 'boolean', description: '任务结束（成功、失败或取消）后是否唤醒 Agent；用户回合默认 true，自动回合默认 false。' },
       },
       required: ['botId', 'task'],
     },
     execute: async (args, context) => {
       if (args.wakeAgent !== undefined && typeof args.wakeAgent !== 'boolean') throw new Error('wakeAgent 必须是布尔值')
+      if (args.taskId !== undefined && (typeof args.taskId !== 'string' || !args.taskId.trim())) throw new Error('taskId 必须是非空字符串')
       const wakeAgent = args.wakeAgent as boolean | undefined ?? !context.automaticTurn
       const task = String(args.task ?? '').trim()
       const background = String(args.context ?? '').trim()
       const module = await findBotModule(String(args.botId ?? ''))
       if (!module) throw new Error(`找不到 Bot：${String(args.botId ?? '')}`)
       const delegationId = randomUUID()
-      await bots.send(
+      const result = await bots.send(
         module.definition.id,
         background ? `${task}\n\n背景：${background}` : task,
         'agent',
         {
+          taskId: typeof args.taskId === 'string' ? args.taskId : undefined,
           delegationId,
           wakeAgent,
           wakeSignal: context.wakeSignal ?? context.signal,
@@ -43,8 +45,10 @@ export function registerBotTools(registry: ToolRegistry, bots: BotManager): void
         botId: module.definition.id,
         botName: module.definition.name,
         delegationId,
+        taskId: result.entity.kind === 'bot' ? result.entity.taskId : undefined,
+        taskType: module.definition.taskType,
         status: 'queued',
-        wakeAgent,
+        wakeAgent: module.definition.taskType === 'persistent' && wakeAgent,
       }
     },
   })
@@ -69,28 +73,45 @@ export function registerBotTools(registry: ToolRegistry, bots: BotManager): void
   })
 
   registry.register({
-    name: 'read_bot_session',
+    name: 'list_tasks', lazy: true, summary: '列出可继续的持久任务',
+    description: '列出可见 Bot 的持久任务，使用 taskId 继续任务或读取详情。',
+    parameters: { type: 'object', properties: {} },
+    execute: async () => {
+      const tasks = await listBotTasks()
+      const result = []
+      for (const task of tasks) {
+        const module = await findBotModule(task.botId)
+        if (module?.definition.agentVisible) result.push(task)
+      }
+      return result
+    },
+  })
+
+  registry.register({
+    name: 'read_task',
     lazy: true,
-    summary: '读取某个 Bot 当前会话的最近消息与状态',
-    description: '读取指定 Bot 当前会话的最近消息完整正文、来源（用户 / 主 Agent 委托）与运行状态。可按 delegationId 识别委托结果。只读，不触发执行。',
+    summary: '读取持久任务的消息与执行状态',
+    description: '按 botId 与 taskId 读取持久任务的最近消息完整正文与执行状态，只读不触发执行。',
     parameters: {
       type: 'object',
       properties: {
         botId: { type: 'string' },
+        taskId: { type: 'string' },
         limit: { type: 'number', description: '返回最近条数，默认 20，最多 50' },
       },
-      required: ['botId'],
+      required: ['botId', 'taskId'],
     },
     execute: async (args) => {
       const module = await findBotModule(String(args.botId ?? ''))
       if (!module) throw new Error(`找不到 Bot：${String(args.botId ?? '')}`)
-      const entity: SessionEntity = { kind: 'bot', id: module.definition.id }
+      const entity = await botTaskEntity(String(args.taskId ?? ''), module.definition.id)
       const limit = Math.min(50, Math.max(1, Math.floor(Number(args.limit) || 20)))
       const messages = await loadSessionMessages(entity)
       return {
         botId: module.definition.id,
         botName: module.definition.name,
         status: getSessionStatus(entity),
+        taskId: entity.kind === 'bot' ? entity.taskId : undefined,
         messages: messages.slice(-limit).map((item) => ({
           role: item.role,
           from: item.from,

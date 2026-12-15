@@ -24,6 +24,7 @@ before(async () => {
     const dir = join(home, 'bots', id)
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'bot.json'), JSON.stringify({
+      taskType: 'persistent', agentVisible: true,
       name: id, tag: id, description: '唤醒测试', tools: ['notify_agent'], maxSteps: 4,
     }), 'utf8')
   }
@@ -84,7 +85,7 @@ async function fixture(respond: (kind: 'agent' | 'bot', index: number, body: Req
   return {
     service, events, counts, requests, start, done, messages,
     stop: async () => {
-      service.dispose()
+      await service.dispose()
       await until(() => ['wake-one', 'wake-two'].every(id => store.getSessionStatus({ kind: 'bot', id }) === 'idle'))
       // 等取消后的落盘、通知与 runtime 独占队列收尾，再让下一用例清目录。
       await store.withEntityLock({ kind: 'agent' }, async () => undefined)
@@ -102,6 +103,44 @@ async function fixture(respond: (kind: 'agent' | 'bot', index: number, body: Req
 function delegate(botId = 'wake-one', wakeAgent?: boolean): Call {
   return { name: 'delegate_to_bot', args: { botId, task: '检查页面', ...(wakeAgent === undefined ? {} : { wakeAgent }) } }
 }
+
+test('一次性委托：成功、失败与取消只推一次消息卡结果，不通知或唤醒 Agent', async () => {
+  const dir = join(home, 'bots', 'once-bot')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'bot.json'), JSON.stringify({
+    name: 'OnceBot', tag: '一次性测试', description: '只显示一次结果', taskType: 'one-shot', agentVisible: true,
+    tools: ['notify_agent'], maxSteps: 2,
+  }), 'utf8')
+  for (const outcome of ['completed', 'failed', 'cancelled'] as const) {
+    await store.clearAllSessionsForTest()
+    const held = gate()
+    const f = await fixture((kind, index) => {
+      if (kind === 'agent') return index === 0 ? { calls: [delegate('once-bot', true)] } : { content: '已交给 Bot' }
+      if (outcome === 'failed') return { calls: [{ name: 'notify_agent', args: { message: '不得注入的中间消息', wakeAgent: true } }] }
+      return { content: '只属于消息卡的结果', ...(outcome === 'cancelled' ? { hold: held.promise } : {}) }
+    })
+    try {
+      f.start(); await f.done()
+      await until(() => f.counts.bot > 0)
+      if (outcome === 'cancelled') f.service.send({ type: 'chat.cancel', requestId: 'cancel-once', sessionId: 'bot:once-bot' })
+      await until(() => f.events.some(event => event.type === 'bot.result'))
+      await delay()
+      const results = f.events.filter(event => event.type === 'bot.result')
+      assert.equal(results.length, 1)
+      assert.equal((results[0].payload?.result as { status: string }).status, outcome)
+      assert.equal(f.counts.agent, 2)
+      assert.ok(!(await f.messages()).some(message => message.internalEvent))
+      assert.ok(!JSON.stringify(await f.messages()).includes('只属于消息卡的结果'))
+      assert.ok(!JSON.stringify(await f.service.contextSnapshot('agent')).includes('不得注入的中间消息'))
+      assert.equal((await f.service.listTasks()).length, 0)
+      const result = results[0].payload?.result as { executionId: string }
+      const key = `run:once-bot:${result.executionId}`
+      assert.ok((await f.service.readLogs(key)).length > 0)
+      if (outcome !== 'cancelled') assert.ok((await f.service.readTrace(key)).length > 0)
+    } finally { held.release(); await f.stop() }
+  }
+  await rm(dir, { recursive: true, force: true })
+})
 
 test('委托默认唤醒：通知仅保存一次，后台答复推送给界面', async () => {
   const bot = gate()
@@ -133,7 +172,7 @@ test('wakeAgent=false 只存通知；用户直聊 Bot 不发送完成通知', as
     await delay()
     assert.equal(f.counts.agent, 2)
     f.start('bot:wake-two')
-    await until(() => f.events.some(event => event.type === 'agent.done' && event.sessionId === 'bot:wake-two'))
+    await until(() => f.events.some(event => event.type === 'agent.done' && event.sessionId?.startsWith('task:wake-two:')))
     assert.equal((await f.messages()).filter(item => item.internalEvent).length, 1)
   } finally { await f.stop() }
 })
@@ -183,7 +222,7 @@ for (const action of ['stop', 'clear'] as const) {
       if (action === 'clear') await f.service.clearSession('agent')
       else f.service.send({ type: 'chat.cancel', requestId: 'background-stop', sessionId: 'agent' })
       bot.release()
-      await until(() => f.events.some(event => event.type === 'session.changed' && event.sessionId === 'bot:wake-one' && event.payload?.status === 'idle'))
+      await until(() => f.events.some(event => event.type === 'session.changed' && event.sessionId?.startsWith('task:wake-one:') && event.payload?.status === 'idle'))
       await delay()
       assert.equal(f.counts.agent, 2)
       if (action === 'clear') assert.deepEqual(await f.messages(), [])
@@ -276,7 +315,7 @@ test('停止等待回答中的 Agent，同时丢弃已经排队的唤醒请求',
   try {
     f.start(); await until(() => f.events.some(event => event.type === 'session.question'))
     bot.release()
-    await until(() => f.events.some(event => event.type === 'session.changed' && event.sessionId === 'bot:wake-one' && event.payload?.status === 'idle'))
+    await until(() => f.events.some(event => event.type === 'session.changed' && event.sessionId?.startsWith('task:wake-one:') && event.payload?.status === 'idle'))
     f.service.send({ type: 'chat.cancel', requestId: 'user-turn', sessionId: 'agent' })
     await until(async () => (await f.messages()).some(item => item.internalEvent))
     await delay()

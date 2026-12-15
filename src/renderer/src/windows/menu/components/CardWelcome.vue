@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import AgentAvatar from './AgentAvatar.vue'
+import type { BotCard } from '@shared/bot-protocol'
+
+defineProps<{ bot?: BotCard }>()
 
 const selected = ref('')
 const features = [
@@ -33,7 +36,14 @@ function select(feature: typeof features[number]): void {
 
 <template>
   <div class="card-welcome-scroll">
-    <section class="card-welcome" aria-labelledby="card-welcome-title">
+    <section v-if="bot" class="card-welcome" aria-labelledby="card-bot-welcome-title">
+      <div class="identity"><img class="bot-identity-avatar" :src="bot.avatar" alt=""
+                                 :style="bot.avatarBg ? { background: bot.avatarBg } : undefined"/><span>{{ bot.name }}</span></div>
+      <h1 id="card-bot-welcome-title">{{ bot.name }}</h1>
+      <p class="intro">{{ bot.description }}</p>
+      <p class="hint">在下方输入内容，继续这个任务。</p>
+    </section>
+    <section v-else class="card-welcome" aria-labelledby="card-welcome-title">
       <div class="identity"><span class="identity-logo"><AgentAvatar /></span><span>Parallax</span></div>
       <h1 id="card-welcome-title">从一件小事开始</h1>
       <p class="intro">整理想法，记住要事，或把任务交给我。</p>
@@ -71,6 +81,7 @@ function select(feature: typeof features[number]): void {
 .card-welcome { width: 100%; max-width: 424px; margin: auto; padding: 24px 0; }
 .identity { display: flex; align-items: center; gap: 10px; color: var(--ink2); font-size: 14px; }
 .identity-logo { display: block; width: 30px; height: 30px; flex: none; }
+.bot-identity-avatar { width: 30px; height: 30px; flex: none; object-fit: cover; border-radius: var(--radius-control); }
 h1 { margin: 22px 0 10px; color: var(--ink); font-size: 28px; font-weight: 600; line-height: 1.45; letter-spacing: -.035em; }
 .intro { margin: 0; color: var(--ink2); font-size: 14px; line-height: 1.9; }
 .features { display: grid; gap: 2px; margin-top: 28px; }

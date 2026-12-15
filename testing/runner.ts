@@ -462,7 +462,9 @@ export async function runStep(
       incoming.requestId === undefined &&
       SESSION_BROADCAST_TYPES.has(incoming.type) &&
       (incoming.sessionId === to || incoming.sessionId === 'agent')
-    if (!isRequestEvent && !isSessionBroadcast) return
+    const isBotResult = incoming.type === 'bot.result' &&
+      (incoming.payload?.result as { botId?: string } | undefined)?.botId === step.expect?.botResult?.botId
+    if (!isRequestEvent && !isSessionBroadcast && !isBotResult) return
 
     if (isRequestEvent) collected.push(incoming)
     else broadcasts.push(incoming)
@@ -544,11 +546,19 @@ export async function runStep(
       }
     }
 
-    const failures: AssertionFailure[] = assertEvents(step.expect ?? {}, collected)
+    if (step.expect?.botResult) {
+      await waitForEvent(transport, msg => msg.type === 'bot.result' &&
+        (msg.payload?.result as { botId?: string } | undefined)?.botId === step.expect?.botResult?.botId,
+      timeoutMs, '一次性 Bot 展示结果', undefined, [...collected, ...broadcasts])
+    }
+    // Bot 模板入口只负责发起；后续读取与继续必须使用实际任务/执行实体。
+    const targetEntity = terminal.sessionId ?? to
+    if (to.startsWith('bot:')) context.to = targetEntity
+    const failures: AssertionFailure[] = assertEvents(step.expect ?? {}, [...collected, ...broadcasts])
     // 会话快照断言：Bot 直调等 Bot 回到 idle、读取最后一条 assistant 或主 Agent 通知
     if (!wantsQuestion && step.expect) {
       failures.push(
-        ...(await checkSessionExpectations(transport, to, step.expect, timeoutMs, '会话')),
+        ...(await checkSessionExpectations(transport, targetEntity, step.expect, timeoutMs, '会话')),
       )
     }
     if (step.expect?.files) {

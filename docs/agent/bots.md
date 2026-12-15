@@ -6,9 +6,16 @@
 
 ## 定义、身份与规范
 
+### 任务类型与 Agent 可见性
+
+- `BotDefinition`、`BotCard` 与用户 `bot.json` 均包含必填 `taskType: 'one-shot' | 'persistent'` 和 `agentVisible: boolean`，由 shared Bot 协议统一定义，加载时校验，不兼容缺失字段的旧定义。
+- `agentVisible` 控制主 Agent 的 Bot 清单注入，不作为权限系统；用户界面仍展示并允许使用不可见 Bot。清单同时展示任务类型，配置变化由前缀签名生效。
+- 内置 Lingo、Atlas 为一次性且对主 Agent 不可见，其余内置 Bot 为持续性且可见；失败条目投影为不可见。
+- Task 生命周期、目录、调用与结果通知以 [会话文档](./sessions.md#task-与一次性执行) 为准。
+
 - 同一概念只留一份实现：Agent 协议在 `src/shared/agent-protocol.ts`，Bot 定义、卡片与规范类型在 `src/shared/bot-protocol.ts`；Bot 分内置与用户两种——内置定义按目录组织在 `agent-runtime/bots/<id>/`（`index.ts` 导出 `BotModule` + 头像 + `rules.md`，注册表 `bots/index.ts`），用户 Bot 由 `agent-runtime/services/bot-loader.ts` 扫描 `~/.parallax/bots/<id>/`；两者统一归一化成 `BotModule`（定义 + 自有工具），`services/bot-service.ts` 只做汇总与查找；性格预设文案只在 `PERSONALITY_PRESETS`（shared）。
-- Bot 字段分工固定：`id` 是落盘（会话目录 `sessions/bot-<id>/`、协议实体 key `bot:<id>`、最近使用）用的 ASCII slug，改名只动 `name`；`source` 区分 `builtin` / `user`，决定规范、头像与数据目录的读取位置；`name` 为显示名，支持中文或英文，`tag` 为中文功能标签，`description` 为长描述，`avatarBg` 为头像底色（透明 SVG 垫底用）；`findBot()` 仅按当前 id/name/tag 匹配，不保留旧名称或旧 id 的兼容逻辑；更换 id 时同步修改定义目录和注册表，不迁移旧会话。
-- Bot 规范按来源分派：内置 Bot 是「定义目录默认 + 用户补充」——默认内容来自 `bots/<id>/rules.md`，用户补充写入 `~/.parallax/bots/<id>/rules.custom.md`，两者按顺序拼接生效（不是覆盖）；用户 Bot 同理，默认来自 `~/.parallax/bots/<id>/rules.md`，补充也写同目录 `rules.custom.md`。**两类 Bot 都没有 `.bak`、无审计、无头像副本**。头像同样按来源读取：内置读 `bots/<id>/`（打包后读 `resources/bots/`），用户读 `~/.parallax/bots/<id>/`；支持固定名称 `avatar.svg`、`avatar.png`、`avatar.jpg`，多文件并存时按此顺序优先读取，以对应 MIME 的 base64 data URL 传给渲染层，不创建头像副本。读写唯一实现是 `agent-runtime/services/bot-rules-store.ts`；入口有两个——Bot 信息弹窗的「查看与编辑规范」（经 IPC 走 `bots:rules-*` 通道），以及主 Agent 专属工具 `read_bot_rules` / `update_bot_rules`（`tools/bot-rules-tools.ts`，写工具只整体替换用户补充部分，标 `userTurnOnly` 并列入 `MAIN_ONLY_TOOLS`，Bot 不可见）；Bot 每个执行回合开始时读一次文件，改完下一次执行生效。删除用户 Bot（`services/bots.ts` 的 `deleteUserBot`）删除整个 `bots/<id>/`（规范补充随目录一起消失）与 `sessions/bot-<id>/`；Bot 正在执行或等待回复时拒绝删除。
+- Bot 字段分工固定：`id` 是落盘（任务归属、通信参与者 `bot:<id>`、最近使用）用的 ASCII slug，改名只动 `name`；`source` 区分 `builtin` / `user`，决定规范、头像与数据目录的读取位置；`name` 为显示名，支持中文或英文，`tag` 为中文功能标签，`description` 为长描述，`avatarBg` 为头像底色（透明 SVG 垫底用）；`findBot()` 仅按当前 id/name/tag 匹配，不保留旧名称或旧 id 的兼容逻辑；更换 id 时同步修改定义目录和注册表，不迁移旧会话。
+- Bot 规范按来源分派：内置 Bot 是「定义目录默认 + 用户补充」——默认内容来自 `bots/<id>/rules.md`，用户补充写入 `~/.parallax/bots/<id>/rules.custom.md`，两者按顺序拼接生效（不是覆盖）；用户 Bot 同理，默认来自 `~/.parallax/bots/<id>/rules.md`，补充也写同目录 `rules.custom.md`。**两类 Bot 都没有 `.bak`、无审计、无头像副本**。头像同样按来源读取：内置读 `bots/<id>/`（打包后读 `resources/bots/`），用户读 `~/.parallax/bots/<id>/`；支持固定名称 `avatar.svg`、`avatar.png`、`avatar.jpg`，多文件并存时按此顺序优先读取，以对应 MIME 的 base64 data URL 传给渲染层，不创建头像副本。读写唯一实现是 `agent-runtime/services/bot-rules-store.ts`；入口有两个——Bot 信息弹窗的「查看与编辑规范」（经 IPC 走 `bots:rules-*` 通道），以及主 Agent 专属工具 `read_bot_rules` / `update_bot_rules`（`tools/bot-rules-tools.ts`，写工具只整体替换用户补充部分，标 `userTurnOnly` 并列入 `MAIN_ONLY_TOOLS`，Bot 不可见）；Bot 每个执行回合开始时读一次文件，改完下一次执行生效。删除用户 Bot（`services/bots.ts` 的 `deleteUserBot`）删除整个 `bots/<id>/`（规范补充随目录一起消失）与其所属 Task；任一执行忙碌时拒绝删除。
 
 ## 用户 Bot 目录与加载
 
@@ -26,21 +33,21 @@
 
 ### CLI 代理分工与结果返回
 
-Codex、Claude 内置模块通过主进程 `BotModule.createCli` 为每个 `BotManager` 创建独立的常驻客户端，不经过工具注册、工具执行器或 Parallax 代理模型，不依赖 Parallax 的模型配置。每轮将输入正文直接作为 prompt 转发；有附件时追加已落盘附件的绝对路径。工作目录取目标 Bot 自己选中的项目地址；无项目时使用 Electron 的系统桌面路径（支持桌面重定向），测试桌面为 `PARALLAX_TEST_HOME/Desktop`。已选项目地址为空、不是绝对路径或不是现存目录时直接报错，不悄悄回退到桌面。
+Codex、Claude 内置模块通过主进程 `BotModule.createCli` 为每个 `BotManager` 创建独立的常驻客户端，不经过工具注册、工具执行器或 Parallax 代理模型，不依赖 Parallax 的模型配置。每轮将输入正文直接作为 prompt 转发；有附件时追加已落盘附件的绝对路径。工作目录固定使用 Electron 的系统桌面路径（支持桌面重定向），测试桌面为 `PARALLAX_TEST_HOME/Desktop`。
 
-每种客户端只保留当前目录的一条常驻连接，同一对话内后续消息使用相同进程及 CLI 会话。Codex 每条连接只初始化一次并调用 `thread/start` 创建新 thread，后续通过 `turn/start` 发送输入；Claude 每轮发送一条 JSON user 消息并等待 `result`，不关闭 stdin。不调用 `thread/resume`，不传 `--resume`，也不再读取或写入旧的 `data/sessions.json`；旧映射文件可留存但不生效。
+每个 Task 各自持有一条常驻连接，同一任务内后续消息使用相同进程及 CLI 会话。Codex 每条连接只初始化一次并调用 `thread/start` 创建新 thread，后续通过 `turn/start` 发送输入；Claude 每轮发送一条 JSON user 消息并等待 `result`，不关闭 stdin。不调用 `thread/resume`，不传 `--resume`，也不再读取或写入旧的 `data/sessions.json`；旧映射文件可留存但不生效。
 
-切换项目（含切回旧项目或「无项目」）、清空上下文、`/clear`、空闲清空都会通过同一会话生命周期取消旧任务、回收对应 Bot 的 CLI 客户端并清空界面，下一条消息从新 CLI 会话开始。应用重启也从新会话开始，不恢复 CLI 历史。常驻只作用于当前连续对话；路径、模型或权限配置变化及进程崩溃后重连同样新开 CLI 会话，不自动重跑可能已产生副作用的任务。CLI 自身保存的历史不主动删除。
+手动清空与 `/clear` 通过同一生命周期取消执行、回收连接并清空对应上下文。Task 不因空闲清空，应用重启会重读持久任务。CLI 原生会话不 resume：连接重建时把该 Task 已保存的对话原文前置到本轮真实 prompt，使用户可继续工作；同一连接内后续只转发新输入。快照记录包含历史前置内容的真实 prompt。不自动重跑中断回合，CLI 自身保存的历史不主动删除。
 
 停止与超时优先发送 Codex `turn/interrupt` 或 Claude `control_request/interrupt`，收到该轮终态后保留进程；握手阶段无法中断、发送中断失败或两秒内无终态时终止进程树，下次消息重新连接并新开会话。运行时关闭／重启及应用退出会等待常驻进程回收。`bot/cli-process.ts` 是 JSONL 解码、进程树清理与当前连接管理的共用实现；协议行上限 4MB，异常退出会拒绝所有在途等待器，不让回合永久挂起。
 
-直连保留 Bot 排队、取消、超时、委托完成通知及会话写入守卫。正文经 `CliRequest.onText` 增量推送到既有 `agent.token` 链路，完整最终答复作为普通助手消息落盘；不发送 `tool.start`／`tool.result`，不保存 `ToolEvent`，也不生成工具卡片或工具详情入口。停止、清空或换会话后的晚到增量被丢弃。CLI 原生执行过程以 `notice` 日志保存，`data.source` 为 `cli`，不使用 `data.toolProgress`。原 Bot 的系统规范、用户补充规范、项目资料／规范及 Parallax 聊天历史不自动拼入 CLI 输入；CLI 自己维护模型上下文并读取其支持的项目规则文件。「查看上下文」运行中展示本次对话的历史、本轮实际转发内容及正在输出的助手正文，空闲时展示保存的聊天记录；通过 `ContextSnapshot.notice` 明确说明可见范围，不代表 CLI 内部完整上下文，不展示已移除的代理提示词或工具定义。
+直连保留 Bot 排队、取消、超时、委托完成通知及会话写入守卫。正文经 `CliRequest.onText` 增量推送到既有 `agent.token` 链路，完整最终答复作为普通助手消息落盘；不发送 `tool.start`／`tool.result`，不保存 `ToolEvent`，也不生成工具卡片或工具详情入口。停止、清空或换会话后的晚到增量被丢弃。CLI 原生执行过程以 `notice` 日志保存，`data.source` 为 `cli`，不使用 `data.toolProgress`。Bot 系统规范与用户补充规范不自动拼入 CLI 输入；Task 历史仅在新连接首轮按上节重放；CLI 自己维护模型上下文并读取其支持的项目规则文件。「查看上下文」运行中展示本次对话的历史、本轮实际转发内容及正在输出的助手正文，空闲时展示保存的聊天记录；通过 `ContextSnapshot.notice` 明确说明可见范围，不代表 CLI 内部完整上下文，不展示已移除的代理提示词或工具定义。
 
-CLI 成功时仅返回答复正文，不附加会话 ID、新建／续接标记、轮数、耗时、费用或 token 用量统计。执行结果由 Bot 与主 Agent 原样返回，不总结改写或再次验证；用户另行要求检查或继续修改时才开展后续工作。主 Agent 收到的完成通知仍是摘要，需通过 `read_bot_session` 按 `delegationId` 找到完整结果；该工具保留消息完整正文，不再按 2000 字符截断。读取完整结果不属于再次验证。
+CLI 成功时仅返回答复正文，不附加会话 ID、新建／续接标记、轮数、耗时、费用或 token 用量统计。执行结果由 Bot 与主 Agent 原样返回，不总结改写或再次验证；用户另行要求检查或继续修改时才开展后续工作。持续任务的完成通知携带 `taskId`，用 `read_task` 按任务读取完整正文。读取完整结果不属于再次验证。
 
 ### 工具执行过程
 
-CLI 用户消息额外保存 `StoredMessage.cliRequest`（`cwd` 与 `prompt`），取值与进程调用一致，原始聊天正文不变。上下文弹窗按回合使用这份快照展示「工作目录（cwd）」与「实际输入正文」，执行中和结束后共用，不按当前项目或附件重新推算；复制全文也包含目录与真实正文。旧消息没有快照时只显示已有正文，不补造历史参数。主 Agent 与普通 Bot 不生成 CLI 快照，原来的提示词、历史与工具定义展示保持不变。
+CLI 用户消息额外保存 `StoredMessage.cliRequest`（`cwd` 与 `prompt`），取值与进程调用一致，原始聊天正文不变。上下文弹窗按回合使用这份快照展示「工作目录（cwd）」与「实际输入正文」，执行中和结束后共用，不按当前附件重新推算；复制全文也包含目录与真实正文。旧消息没有快照时只显示已有正文，不补造历史参数。主 Agent 与普通 Bot 不生成 CLI 快照，原来的提示词、历史与工具定义展示保持不变。
 
 Bot 自有工具可调用可选接口 `await ctx.reportProgress(text)` 上报可读过程。该接口由宿主绑定当前工具调用，主进程先将过程快照写入当前会话的 `logs.jsonl`，再通过既有 `session.log` IPC 推送；日志正文为过程文本，`data.toolProgress` 携带调用 ID、工具名、回合号及真实会话目录 ID。它不使用 `notify_agent`，不唤醒主 Agent，也不进入模型上下文。每次保留最近约 12000 字符，超出时标记截断；工具结束后将过程保存在原消息的 `ToolEvent.progress` 中，失败和取消也保留已产生的过程。旧会话及已结束调用的晚到上报被忽略。
 
@@ -61,14 +68,14 @@ Codex 的 `cli.ts` 接收 app-server 通知，通过 `onProgress` 保存阶段�
   data/             # 可选：Bot 跨会话持久化目录（ctx.bot.dataDir）
 ```
 
-Bot 的会话与定义分根：会话在 `~/.parallax/sessions/bot-<id>/<时间戳>/`，对话原文、请求报文与日志都按实体会话落盘；`sessions/` 与 `bots/` 是两棵树，删除 Bot 时两者一起删。
+Bot 定义与任务数据分根，具体布局及删除顺序见 [会话文档](./sessions.md#task-与一次性执行)。
 
 - `id` 是目录名，`^[a-z][a-z0-9-]{0,31}$`；与内置 Bot 的 id/name/tag 冲突、或与已加载用户 Bot 冲突时跳过并记入加载错误。
-- `bot.json`：`{ name, tag, description, tools, maxSteps?, timeoutMs?, avatarBg? }`；`tools` 同时列共享工具与自有工具，必须显式声明。旧 `notifyAgent` 字段忽略，不再进入 Bot 定义；唤醒由每次委托/上报的 `wakeAgent` 决定。
+- `bot.json`：`{ name, tag, description, taskType, agentVisible, tools, maxSteps?, timeoutMs?, avatarBg? }`；`tools` 同时列共享工具与自有工具，必须显式声明。`wakeAgent` 只控制持续任务每次委托／上报的唤醒策略。
 - `tools.js`：`module.exports = { tools: [{ name, description, parameters, execute(args, ctx) }] }`；`ctx = { bot: { id, dataDir }, signal, askUser, undo, callTool }`，`callTool` 只能调用该 Bot 白名单内的共享工具。模块类型（CJS/ESM）按 Node 原生规则，目录里有 `package.json` 时随之决定。
 - 会话回合启动时校验：白名单工具必须存在（共享或自有）；自有工具与共享工具重名、使用主 Agent 专属工具、工具定义不合法都会让该回合启动失败。
 - **用户代码在主进程内执行，没有沙箱**：可 `require('node:fs')`、访问网络与子进程；同步死循环会冻结整个应用。只运行可信代码，UI 提示不作为安全边界。
 - 热更新：`tools.js` 按内容 hash 复制成同目录隐藏副本 `.tools-<hash>.js/.mjs` 后 `import`；改文件后下一次发送生效，进行中的回合沿用启动时的版本。副本与源码同目录，`require('./helper.js')` 等相对路径仍有效；旧副本不自动清理。
-- 加载失败的用户 Bot 在联系人列表中显示「加载失败」标签；主 Agent 的 system 前缀常驻 Bot 清单（id / 名称 / 标签 / 职责），可直接用 `delegate_to_bot` 委托，需要查看 Bot 会话细节时用 `read_bot_session`。
+- 加载失败的用户 Bot 在联系人列表中显示「加载失败」标签；主 Agent 的 system 前缀只常驻可见 Bot 清单，可直接委托，持续任务的查找与读取见会话文档。
 
 欢迎页约定与示例见 [Bot 欢迎页与宿主桥接](./bot-welcome.md)；委托、上报与唤醒见 [会话文档](./sessions.md)。

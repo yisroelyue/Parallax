@@ -3,8 +3,10 @@ import { lstat, rm } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { getBotLoadErrors, loadBotModules } from '../agent-runtime/services/bot-service'
 import { readBotAvatar } from '../agent-runtime/services/bot-assets'
-import { getSessionStatus } from '../storage/session-store'
+import { getSessionStatus, botExecutionEntities, listBotTasks, deleteBotTask } from '../storage/session-store'
 import { PARALLAX_PATHS, sessionEntityDir } from '../storage/paths'
+import { flushSessionLogs } from '../agent-runtime/session-log'
+import { flushSessionTrace } from '../agent-runtime/trace-log'
 
 /** 规范读写与变更订阅：主进程 IPC 与 Agent 工具共用同一实现。 */
 export {
@@ -33,6 +35,8 @@ export async function listBotCards(): Promise<BotCard[]> {
     const avatar = await readBotAvatar(bot).catch(() => null)
     return {
       id: bot.id,
+      taskType: bot.taskType,
+      agentVisible: bot.agentVisible,
       source: bot.source,
       name: bot.name,
       tag: bot.tag,
@@ -47,6 +51,8 @@ export async function listBotCards(): Promise<BotCard[]> {
   const failed = (await getBotLoadErrors()).map(error => ({
     id: error.id,
     source: 'user' as const,
+    taskType: 'persistent' as const,
+    agentVisible: false,
     name: error.id,
     tag: '加载失败',
     description: error.message,
@@ -64,11 +70,17 @@ export async function deleteUserBot(botId: string): Promise<void> {
   if (!botId || botId === '.' || botId === '..' || dirname(target) !== root) throw new Error('Bot 标识无效')
   const card = (await listBotCards()).find(item => item.id === botId && item.source === 'user')
   if (!card) throw new Error('只能删除现有的自定义 Bot')
-  if (getSessionStatus({ kind: 'bot', id: botId }) !== 'idle') {
+  await listBotTasks()
+  const executions = botExecutionEntities(botId)
+  if (executions.some(entity => getSessionStatus(entity) !== 'idle')) {
     throw new Error('该 Bot 正在执行或等待回复，请等待结束或取消后再删除')
   }
   const stat = await lstat(target)
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Bot 目录无效')
+  for (const entity of executions) {
+    await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
+    if (entity.kind === 'bot' && entity.taskId) await deleteBotTask(entity)
+  }
   await rm(target, { recursive: true, force: false })
   // 会话在 sessions/bot-<id>/，与定义分根；删除 Bot 时一并清掉，避免孤儿会话
   await rm(sessionEntityDir({ kind: 'bot', id: botId }), { recursive: true, force: true })

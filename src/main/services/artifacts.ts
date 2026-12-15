@@ -14,6 +14,25 @@ export interface AddArtifactInput {
 
 let watcher: FSWatcher | null = null
 let changeTimer: ReturnType<typeof setTimeout> | null = null
+const newArtifactListeners = new Set<(item: ArtifactFile) => void>()
+const knownArtifacts = new Map<string, number>()
+let artifactsInitialized = false
+
+export function onNewArtifact(listener: (item: ArtifactFile) => void): () => void {
+  newArtifactListeners.add(listener)
+  return () => newArtifactListeners.delete(listener)
+}
+
+function reportNewArtifacts(items: ArtifactFile[], initial = false): void {
+  const current = new Set(items.map(item => item.name))
+  for (const item of items) {
+    if (!initial && !knownArtifacts.has(item.name)) {
+      for (const listener of newArtifactListeners) listener(item)
+    }
+    knownArtifacts.set(item.name, item.updatedAt)
+  }
+  for (const name of knownArtifacts.keys()) if (!current.has(name)) knownArtifacts.delete(name)
+}
 
 /** 只监听成品目录根层，合并连续的文件系统事件。 */
 function watchArtifacts(): void {
@@ -24,6 +43,7 @@ function watchArtifacts(): void {
       changeTimer = setTimeout(() => {
         changeTimer = null
         broadcast(IPC.artifactsChanged, undefined)
+        void listArtifacts().then(items => reportNewArtifacts(items)).catch(() => undefined)
       }, 200)
     })
     watcher = active
@@ -57,7 +77,12 @@ export async function listArtifacts(): Promise<ArtifactFile[]> {
         updatedAt: stat.mtimeMs, sizeBytes: entry.isFile() ? stat.size : 0,
       }
     }))
-  return files.sort((a, b) => b.updatedAt - a.updatedAt)
+  const sorted = files.sort((a, b) => b.updatedAt - a.updatedAt)
+  if (!artifactsInitialized) {
+    reportNewArtifacts(sorted, true)
+    artifactsInitialized = true
+  }
+  return sorted
 }
 
 /** 将 LLM 产物写入 ~/.parallax/artifacts/；同名文件会更新。 */
@@ -73,6 +98,10 @@ export async function addArtifact(input: AddArtifactInput): Promise<ArtifactFile
   await fs.writeFile(path, input.content, 'utf8')
   const stat = await fs.stat(path)
   const item: ArtifactFile = { name, path, kind: 'file', updatedAt: stat.mtimeMs, sizeBytes: stat.size }
+  if (!knownArtifacts.has(name)) {
+    for (const listener of newArtifactListeners) listener(item)
+  }
+  knownArtifacts.set(name, item.updatedAt)
   broadcast(IPC.artifactsChanged, item)
   return item
 }

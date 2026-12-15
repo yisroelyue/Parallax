@@ -6,12 +6,12 @@
 
 ## Bot 欢迎页
 
-- 按来源读取定义目录下固定的 `welcome.vue`；内置随资源打包，用户直接放在 `~/.parallax/bots/<id>/`。`bot.json` 不增加欢迎页字段。未提供或编译/渲染失败时显示原有默认欢迎页；错误记入 renderer.log。
+- 按来源读取定义目录下固定的 `welcome.vue`；内置随资源打包，用户直接放在 `~/.parallax/bots/<id>/`。`bot.json` 不增加欢迎页字段。未提供或编译/渲染失败时显示默认欢迎页；对话卡内的默认页展示该 Bot 的名称与描述。错误记入 renderer.log。
 - 仅空会话展示，开始对话后隐藏，清空后重新读取；欢迎页不进入模型上下文和会话历史。创建/切换回 Bot 后可加载修改后的文件。
 - Bot 空会话之间切换时保留旧欢迎页，目标页在隐藏的 iframe 中加载并测量高度，就绪后一次替换；旧页在切换期间禁用交互，快速连续切换只接纳最后一次加载。默认欢迎页仅在未提供自定义页或加载失败时展示，不作为加载中的过渡页。
 - 单文件 Vue SFC：支持 HTML `template`、JavaScript `script setup`（也可无脚本）和 CSS `style` / `style scoped`；可从 `vue` 导入响应式 API，不支持 TypeScript、外部依赖、外部文件、CSS modules 或 CSS `v-bind()`，动态样式用模板 `:style`。
 - 宿主传入 `bot` 属性（`BotCard` 展示信息），通过 `defineEmits(['fill', 'send'])` 向宿主发送文本：`fill` 填写输入框，`send` 复用输入坞发送链路。页面无权直接使用 `window.parallax`、Node、网络或本地文件；内联图片使用 data URL。
-- 页面在 `sandbox="allow-scripts"` 的 iframe 中运行，通过经过来源检查的消息接口通信。宿主同步主题 CSS tokens，颜色/字体/圆角/阴影继续使用变量；内容高度自动适配，短页面由宿主在输入坞上方的可用对话区垂直居中，长页面从顶部正常滚动。
+- 页面在 `sandbox="allow-scripts"` 的 iframe 中运行，通过经过来源检查的消息接口通信。iframe 与其文档背景都使用 `--summon-card-bg`，与宿主对话卡底色一致；宿主同步主题 CSS tokens，颜色/字体/圆角/阴影继续使用变量。内容高度自动适配，短页面由宿主在输入坞上方的可用对话区垂直居中，长页面从顶部正常滚动。
 - 主进程编译入口为 `main/services/bot-welcome.ts`，IPC 为 `bots:welcome`，渲染容器为 `BotWelcome.vue`；不把自定义组件直接挂入应用根。
 
 ```vue

@@ -1,7 +1,6 @@
-# 用户直接与翻译 Bot 对话：chat.start 的 sessionId 即实体 key（bot:lingo），
-# 不再走 bot.start；结果写入 Bot 自己的会话。
+# bot:lingo 发起独立执行，收尾返回 run 实体；诊断记录不进入主 Agent 对话。
 name: bot-direct-call
-description: 用户直接调用翻译 Bot，结果写入 Bot 会话
+description: 用户直接调用一次性翻译 Bot，结果独立展示
 timeoutMs: 240000
 steps:
   - send:

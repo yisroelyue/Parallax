@@ -3,6 +3,9 @@
 /** Bot 来源：内置随应用打包；用户 Bot 来自 `~/.parallax/bots/<id>/`，可携带自有工具代码。 */
 export type BotSource = 'builtin' | 'user'
 
+/** 一次性执行独立完成；持续性执行创建可继续的持久任务。 */
+export type BotTaskType = 'one-shot' | 'persistent'
+
 /** 固定 welcome.vue 编译后的展示资源；缺失时接口返回 null，不在 Bot 定义里配置路径。 */
 export interface BotWelcomePage {
   code: string
@@ -10,6 +13,9 @@ export interface BotWelcomePage {
 }
 
 export interface BotDefinition {
+  taskType: BotTaskType
+  /** 是否将此 Bot 提供给主 Agent 的 Bot 清单。 */
+  agentVisible: boolean
   /** 稳定标识：ASCII slug，落盘 botId / 最近使用记录都用它，不随显示名变化 */
   id: string
   /** 来源：决定规范/头像/数据目录从仓库还是用户目录读取 */
@@ -33,6 +39,8 @@ export interface BotDefinition {
 
 /** 渲染层 Bot 面板条目，不包含指令正文和本地资源路径。 */
 export interface BotCard {
+  taskType: BotTaskType
+  agentVisible: boolean
   id: string
   source: BotSource
   name: string

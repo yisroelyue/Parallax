@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { registerIpcHandlers } from './ipc'
 import { initLogging, updateLogConfig } from './services/logs'
 import { ensureAgentStarted, stopRuntime } from './services/agent-host'
+import { initializeNotifications } from './services/notifications'
 import { loadSettings } from './services/settings'
 import {
   registerGlobalShortcuts,
@@ -72,6 +73,7 @@ if (!gotSingleInstanceLock) {
     })
 
     registerIpcHandlers()
+    if (!isTestMode()) void initializeNotifications()
     for (const module of APP_REGISTRY) module.registerIpc()
 
     const launch = matchAppLaunch(process.argv)

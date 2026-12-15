@@ -11,6 +11,7 @@
 - 名称和标签尽量与常见词区分，避免直接用 `translate`、`helper` 这类容易撞车的写法。
 
 ## 文件格式
+- `bot.json` 还必须显式包含 `taskType`（`one-shot` 一次性 / `persistent` 持续性）和 `agentVisible`（布尔值，是否进入主 Agent 的 Bot 清单）。翻译等单次输入输出适合一次性；需要多轮继续的工作使用持续性。一次性结果只在消息卡展示，不进入主 Agent 上下文；持续性任务独立持久化，重启可继续，没有完成状态。
 - 必须创建 `bot.json`：`name`（中文或英文显示名，最多 8 字，例如 “小明” 或 “Lingo”）、`tag`（中文功能标签，最多 8 字）、`description`（最多 500 字）、`tools`（显式列出全部可调用工具名；无工具时写 `[]`）。可按需加入 `maxSteps`（1–100）、`timeoutMs`（5000–600000 毫秒）、`avatarBg`。唤醒主 Agent 由每次委托或上报的 `wakeAgent` 决定，不写入 Bot 定义。
 - 必须创建 `rules.md`：写清职责、执行规则、输出要求。不要在规范里假装 Bot 拥有未列入 `tools` 的能力。
 - 默认一起创建适合该 Bot 职责的 `welcome.vue`，展示用途、输入提示和可填写的开场示例；用户不需要自定义时可省略，系统会显示默认页。固定放在 Bot 定义目录，不能在 `bot.json` 配置欢迎页名称或路径。
@@ -20,5 +21,5 @@
 - 可声明的共享工具：`read`、`write`、`edit`、`delete`、`glob`、`grep`、`execute_command`、`ask_user_question`。按需勾选，不必去源码或系统里核实工具是否存在；不要声明 `delegate_to_bot`、`schedule_wake` 这类主 Agent 专属工具。
 
 ## 交付
-- 使用绝对路径写入文件。Bot 的用户补充规范由弹窗写到 `~/.parallax/bots/<id>/rules.custom.md`；Bot 的持久数据在 `~/.parallax/bots/<id>/data/`；会话历史由系统写到 `~/.parallax/sessions/bot-<id>/`，不要手工创建或修改。
+- 使用绝对路径写入文件。Bot 的用户补充规范由弹窗写到 `~/.parallax/bots/<id>/rules.custom.md`；Bot 的持久数据在 `~/.parallax/bots/<id>/data/`；持续任务历史在 `~/.parallax/tasks/<taskId>/`，一次性诊断在 `~/.parallax/bot-runs/<executionId>/`，不要手工创建或修改。
 - 写完后直接汇报 Bot 的名称、id、目录和主要能力。只在写入失败或用户要求修改现有 Bot 时，才说明具体文件和原因。

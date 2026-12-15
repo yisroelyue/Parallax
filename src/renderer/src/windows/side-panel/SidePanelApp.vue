@@ -17,7 +17,7 @@ import parallaxIcon from '@assets/logo.svg'
 import { IconSubtask, IconWaveSawTool, IconFilter2, IconArchive, IconKey, IconSettings, IconDeviceAnalytics, IconColorSwatchOff, IconColorSwatch } from '@tabler/icons-vue'
 
 type Page = 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings' | 'usage'
-const page = ref<Page>('todos')
+const page = ref<Page>('task')
 const visible = ref(true)
 const themeDark = ref(document.documentElement.dataset.theme === 'dark')
 const themeSwitching = ref(false)
@@ -38,7 +38,7 @@ async function toggleTheme(): Promise<void> {
 const side = ref<'left' | 'right'>('left')
 const validPages: readonly Page[] = ['task', 'todos', 'memory', 'artifacts', 'vault', 'settings']
 const navigation: { id: Page; label: string; icon: typeof IconSubtask }[] = [
-  { id: 'task', label: '任务详情', icon: IconSubtask },
+  { id: 'task', label: '任务', icon: IconSubtask },
   { id: 'todos', label: '待办', icon: IconWaveSawTool },
   { id: 'memory', label: '记忆', icon: IconFilter2 },
   { id: 'artifacts', label: '成品', icon: IconArchive },

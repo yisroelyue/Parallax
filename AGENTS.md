@@ -33,8 +33,7 @@ Electron 38 + Vue 3.5（Composition API，无 Pinia / 无 router，渲染层状�
 | 修改 Bot 身份、规范、头像、自有工具或加载删除逻辑 | [Bot 定义、规范与加载](./docs/agent/bots.md) |
 | 编写 welcome.vue 或修改欢迎页编译、隔离、主题和输入框通信 | [Bot 欢迎页与宿主桥接](./docs/agent/bot-welcome.md) |
 | 修改桌面操作工具、桌面坐标与截图、动作回执、CDP 或受控浏览器 | [桌面与浏览器自动化](./docs/agent/automation.md) |
-| 修改会话协议、清空、落盘、上下文、Bot 唤醒、定时任务或记忆 | [会话、上下文与数据存储](./docs/agent/sessions.md) |
-| 修改项目资料、Bot 的项目选择、项目规范／记忆、目录浏览或项目区界面 | [项目模型](./docs/agent/projects.md) |
+| 修改会话协议、Task 创建／继续／删除、清空、落盘、上下文、Bot 唤醒、定时任务或记忆 | [会话、上下文与数据存储](./docs/agent/sessions.md) |
 | 修改 apps 子应用、独立窗口、IPC 命名空间或文件关联 | [子应用开发规范](./docs/agent/apps.md) |
 | 运行或修改测试桥、即席测试、端到端用例、断言、报告与隔离机制 | [自动化测试契约](./docs/agent/testing.md) |
 | 新增 IPC、窗口或工具，运行开发／构建／打包命令，或排查环境问题 | [开发链路、命令与常见问题](./docs/agent/development.md) |

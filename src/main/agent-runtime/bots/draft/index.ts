@@ -5,6 +5,8 @@ export const draftBotModule: BotModule = {
   definition: {
     id: 'draft',
     source: 'builtin',
+    taskType: 'persistent',
+    agentVisible: true,
     name: 'Draft',
     tag: '设计稿',
     description: '生成可直接在浏览器预览的单文件 HTML 设计稿，涵盖 UI 原型、架构图、产品概念图等。',
