@@ -394,6 +394,11 @@ watch(() => [chat.state.activeEntityKey, chat.conversation(chat.state.activeEnti
   void nextTick(resizeComposer)
 })
 
+/** 通过 @ 切入 Bot 后直接显示对应欢迎页或对话，不必再手动展开。 */
+watch(() => chat.state.conversationOpenRequest, () => {
+  if (chat.activeEntity.kind === 'bot' && !cardExpanded.value) void toggleCardExpanded()
+})
+
 /** 历史回填后光标置尾（对齐 Flutter _setInputText）。 */
 function setInputText(text: string): void {
   message.value = text

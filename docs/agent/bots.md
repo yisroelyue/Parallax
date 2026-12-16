@@ -8,9 +8,9 @@
 
 ### 任务类型与 Agent 可见性
 
-- `BotDefinition`、`BotCard` 与用户 `bot.json` 均包含必填 `taskType: 'one-shot' | 'persistent'` 和 `agentVisible: boolean`，由 shared Bot 协议统一定义，加载时校验，不兼容缺失字段的旧定义。
+- `BotDefinition`、`BotCard` 与用户 `bot.json` 均包含必填 `interactionType: 'stateless' | 'task' | 'conversation'` 和 `agentVisible: boolean`，由 shared Bot 协议统一定义，加载时校验，旧用户定义的 taskType 为 one-shot 或 persistent 时分别映射到 stateless 或 task。
 - `agentVisible` 控制主 Agent 的 Bot 清单注入，不作为权限系统；用户界面仍展示并允许使用不可见 Bot。清单同时展示任务类型，配置变化由前缀签名生效。
-- 内置 Lingo、Atlas 为一次性且对主 Agent 不可见，其余内置 Bot 为持续性且可见；失败条目投影为不可见。
+- 内置 Lingo 为一次性且对主 Agent 不可见，News 与「你问我猜」为会话型且可见，其余内置 Bot 为任务型且可见；失败条目投影为不可见。
 - Task 生命周期、目录、调用与结果通知以 [会话文档](./sessions.md#task-与一次性执行) 为准。
 
 - 同一概念只留一份实现：Agent 协议在 `src/shared/agent-protocol.ts`，Bot 定义、卡片与规范类型在 `src/shared/bot-protocol.ts`；Bot 分内置与用户两种——内置定义按目录组织在 `agent-runtime/bots/<id>/`（`index.ts` 导出 `BotModule` + 头像 + `rules.md`，注册表 `bots/index.ts`），用户 Bot 由 `agent-runtime/services/bot-loader.ts` 扫描 `~/.parallax/bots/<id>/`；两者统一归一化成 `BotModule`（定义 + 自有工具），`services/bot-service.ts` 只做汇总与查找；性格预设文案只在 `PERSONALITY_PRESETS`（shared）。
@@ -26,10 +26,6 @@
 配置 `formatResult` 的 Bot 不向聊天流推送模型原始文本 token，避免执行中显示 JSON、结束后又替换的闪动；完成后将已校验、格式化并落盘的完整正文一次推送到聊天流，并发送正式会话消息。普通 Bot 继续逐段推送正文。
 
 内置 `draft`（Draft，设计稿）通过共享工具 `grep` 定位已有设计稿内容，用 `edit` 做局部修改。一次调用支持一组精确替换，同一文件的多组替换依次执行。
-
-内置 `atlas`（Atlas，百科）专注科学、历史、人文与日常知识问答，默认不配置工具。规范要求区分事实、争议与推断，说明时效性信息的核验限制；后续可通过工具白名单接入检索能力，并按实际查阅结果引用来源。
-
-内置 `code-reviewer`（CodeReviewer，代码审核）专门检查指定项目默认 changelist 是否可提交。依据 IDE 元数据确认分组，无法确定范围时先询问，不将默认列表等同于 Git 暂存区或整个工作区；默认只审核与验证，不改代码、不暂存、不提交。报告给出「可提交 / 暂不可提交 / 需补充验证」、具体问题位置和实际验证结果；头像使用定义目录的 `avatar.svg`。
 
 内置 `codex`、`claude` Bot 通过本机 CLI 常驻进程通信，不配置自有工具或共享工具。需预先安装并登录对应 CLI，沿用本机模型配置与登录态。Codex 的 `data/config.json` 支持 `{ codexPath, model, sandbox }`，`sandbox` 仅支持 `read-only` / `workspace-write`，默认后者，非交互调用显式禁止审批升级；Claude 支持 `{ claudePath, permissionMode, model }`。Codex 使用 `app-server` 的 JSONL RPC，Claude 使用 `-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages`；stdin 跨回合保持打开。单次默认 300 秒超时，停止与回收策略见下文。
 
@@ -76,7 +72,7 @@ Codex 的 `cli.ts` 接收 app-server 通知，通过 `onProgress` 保存阶段�
 Bot 定义与任务数据分根，具体布局及删除顺序见 [会话文档](./sessions.md#task-与一次性执行)。
 
 - `id` 是目录名，`^[a-z][a-z0-9-]{0,31}$`；与内置 Bot 的 id/name/tag 冲突、或与已加载用户 Bot 冲突时跳过并记入加载错误。
-- `bot.json`：`{ name, tag, description, taskType, agentVisible, tools, maxSteps?, timeoutMs?, avatarBg? }`；`tools` 同时列共享工具与自有工具，必须显式声明。`wakeAgent` 只控制持续任务每次委托／上报的唤醒策略。
+- `bot.json`：`{ name, tag, description, interactionType, agentVisible, tools, maxSteps?, timeoutMs?, avatarBg? }`；`tools` 同时列共享工具与自有工具，必须显式声明。`wakeAgent` 只控制持续任务每次委托／上报的唤醒策略。
 - `tools.js`：`module.exports = { tools: [{ name, description, parameters, execute(args, ctx) }] }`；`ctx = { bot: { id, dataDir }, signal, askUser, undo, callTool }`，`callTool` 只能调用该 Bot 白名单内的共享工具。模块类型（CJS/ESM）按 Node 原生规则，目录里有 `package.json` 时随之决定。
 - 会话回合启动时校验：白名单工具必须存在（共享或自有）；自有工具与共享工具重名、使用主 Agent 专属工具、工具定义不合法都会让该回合启动失败。
 - **用户代码在主进程内执行，没有沙箱**：可 `require('node:fs')`、访问网络与子进程；同步死循环会冻结整个应用。只运行可信代码，UI 提示不作为安全边界。
@@ -85,16 +81,21 @@ Bot 定义与任务数据分根，具体布局及删除顺序见 [会话文档](
 
 欢迎页约定与示例见 [Bot 欢迎页与宿主桥接](./bot-welcome.md)；委托、上报与唤醒见 [会话文档](./sessions.md)。
 
+## 你问我猜
+
+内置 `name-game`（你问我猜）为会话型纯对话 Bot，没有共享或自有工具，不提供专属欢迎页、表单或游戏 IPC。通过 `@你问我猜` 续接该 Bot 的固定对话，不创建 Task。用户通过普通聊天约定谁出题、谁提问和猜姓名，不限制次数；同一对话可交换角色、揭晓或再来一局。沿用宿主聊天记录，不预先保存答案、不创建额外游戏状态文件。
+
 ## 后台脚本与热重载
 
-- 普通持续性 Bot 可以提供固定文件 `background.js` / `background.mjs`，导出 `setup(ctx)`，返回可选 `{ dispose() }`。不在 `bot.json` 配置脚本路径；内置模块也可直接提供 `BotModule.setup`，磁盘脚本优先。一次性与 CLI Bot 不支持后台入口。
+- 普通任务型与会话型 Bot 可以提供固定文件 `background.js` / `background.mjs`，导出 `setup(ctx)`，返回可选 `{ dispose() }`。不在 `bot.json` 配置脚本路径；内置模块也可直接提供 `BotModule.setup`，磁盘脚本优先。一次性与 CLI Bot 不支持后台入口。
 - 后台协议唯一来源为 `agent-runtime/bot/types.ts` 的 `BotBackgroundContext`、`BotBackgroundSetup`，属于主进程代码契约，不增加聊天消息类型。后台脚本在主进程执行，与用户自有工具一样没有沙箱，不应在模块顶层创建副作用。
-- 宿主在 Task 恢复完成后为每个 Bot 启动一个后台实例，每秒检查定义和脚本内容。修改入口文件后，先中止旧实例、停止轮询、调用 `dispose()` 并等待宿主托管的在途工作，再加载新版本；不需要重启应用。语法或 setup 错误写应用运行日志，不重复启动同一失败版本，不影响其他 Bot。相对依赖仍按 Node 缓存处理，仅入口文件内容参与热重载。
-- 内置 Bot 的默认 `background.js` 随资产打包，首次启动复制到 `PARALLAX_PATHS.botsDir/<id>/background.js`，之后修改这份用户文件；后续启动不覆盖。删除该文件会重新使用默认脚本；需要停用业务时修改业务配置。哈希副本 `.background-<hash>.js/.mjs` 与入口同目录，用于绕过模块缓存。
-- `ctx.bot` 提供 `id / dataDir`；`ctx.signal` 在重载、删除和退出时中止；`ctx.listTasks()` 只列当前 Bot 的持久任务；`ctx.log(text)` 写应用运行日志。
-- `await ctx.send({ taskId, message, signal? })` 绑定当前 Bot，继续一个已有 Task，返回该轮最终 `{ status, content }`。不自动创建 Task，不允许唤醒其他 Bot 的 Task，不唤醒主 Agent。沿用原有 Task 串行与全局并发队列。旧实例及可选 signal 的取消只撤销本次唤醒，不影响同 Task 的其他用户消息。
+- 宿主在 Task 恢复完成后扫描并为每个 Bot 启动一个后台实例，通过目录文件监听和 100 毫秒防抖检测新增、删除、定义与脚本变化；忽略 data、规范和哈希副本等无关变动，不再每秒全量读盘。刷新串行执行并合并待处理请求，避免积压。修改入口文件后，先中止旧实例、停止轮询、调用 `dispose()` 并等待宿主托管的在途工作，再加载新版本；不需要重启应用。语法或 setup 错误写应用运行日志，不重复启动同一失败版本，不影响其他 Bot。相对依赖仍按 Node 缓存处理，仅入口文件内容参与热重载。
+- 内置 Bot 的默认 `background.js` 随资产打包，首次启动复制到 `PARALLAX_PATHS.botsDir/<id>/background.js`，之后修改这份用户文件；后续启动不覆盖。升级默认脚本不会自动替换已有用户脚本，需要手动同步以启用新的业务调度方式。删除该文件会重新使用默认脚本；需要停用业务时修改业务配置。哈希副本 `.background-<hash>.js/.mjs` 与入口同目录，用于绕过模块缓存。
+- `ctx.bot` 提供 `id / dataDir`；`ctx.signal` 在重载、删除和退出时中止；`ctx.listTasks()` 从主进程内存索引列出当前 Bot 的持久任务；`ctx.log(text)` 写应用运行日志。
+- `await ctx.send({ taskId, message, signal? })` 绑定当前 Bot，任务型继续已有 Task，会话型必须省略 taskId 并续接该 Bot 的对话，返回该轮最终 `{ status, content }`。不自动创建 Task，不允许唤醒其他 Bot 的 Task，不唤醒主 Agent。沿用原有 Task 串行与全局并发队列。旧实例及可选 signal 的取消只撤销本次唤醒，不影响同 Task 的其他用户消息。
 - `ctx.setInterval(async () => { ... }, milliseconds)` 是宿主管理的轮询，返回停止函数；同一回调不重入，异常由宿主捕获。复杂任务不要在 setup 中等待长时间业务完成。自建的定时器、监听器、子进程必须在 `dispose()` 清理，异步工作遵守中止信号；使用托管接口才能让宿主等待在途工作。同步死循环仍会阻塞主进程。
-- 删除用户 Bot 时，删除定义及数据目录之前先停止后台。Task 删除不会停止整个 Bot，脚本通过 `listTasks()` 自行清理对应业务配置。主程序只管理生命周期和发送接口，不解释每日重复、文件监听或其他业务规则。
+- `ctx.setTimeout(callback, milliseconds)` 注册宿主管理的一次性定时器；`ctx.onTasksChanged(callback)` 监听本 Bot 的 Task 创建与删除，`ctx.onResume(callback)` 在电脑恢复运行时重新对齐时间。三个接口都返回取消函数，重载与退出自动清理；回调中的异步工作由宿主等待。
+- 删除用户 Bot 时，删除定义及数据目录之前先停止后台。Task 删除不会停止整个 Bot，脚本通过 `onTasksChanged()` 和 `listTasks()` 自行清理对应业务配置。主程序只管理生命周期和发送接口，不解释每日重复、文件监听或其他业务规则。
 
 ```js
 exports.setup = ctx => {
@@ -111,8 +112,8 @@ exports.setup = ctx => {
 
 ### 资讯 Bot
 
-内置 `news`（资讯）是持续性 Bot。每个 Task 对应一份订阅，`get_news_subscription / set_news_subscription` 只读写当前 Task 的 `data/subscriptions/<taskId>.json`；支持每日本地时间、主题、暂停与恢复，配置更新最长约一秒生效，无需修改脚本或重启应用。
+内置 `news`（资讯）为会话型。订阅存于 `data/subscriptions/<subscriptionId>.json`，旧配置沿用原任务编号作为订阅编号。查询可列出全部，新增传 create=true，更新指定 subscriptionId，删除另传 remove=true。清空对话保留订阅。检测到含 ctx.listTasks( 的旧版内置资讯后台 JS 时保留文件并运行新版默认脚本，以免误删配置。支持每日本地时间、主题、暂停与恢复，配置通过文件监听与 100 毫秒防抖生效，无需修改脚本或重启应用。
 
 推送条数未指定时默认一条；用户指定多条时按要求执行，默认每条资讯分别调用一次 `send_notification`，仅在用户要求汇总时合并。订阅的条数和发送方式一并保存在 `topic` 中，不增加专用协议字段；定时唤醒文案的默认条数不能覆盖用户偏好。
 
-每日规则、错过策略和触发去重全部在 `bots/news/background.js`，不扩展统一 Scheduler。脚本每秒检查电脑本地时间，到点通过 `ctx.send` 继续原 Task，由模型调用 `web_search / web_fetch / send_notification`。配置变化会中止旧版本在途唤醒，Task 删除后清理对应订阅。应用关闭期间无法推送，错过超过一分钟跳过；先写 `data/deliveries/<taskId>.json` 再派发，优先防止重复，崩溃可能漏一次，不自动重跑。脚本或配置变化不会撤回已经发送的通知。
+每日规则、错过策略和触发去重全部在 `bots/news/background.js`，不扩展统一 Scheduler。脚本按下次每日时间设置一次性定时器，最长一小时重新对齐电脑本地时间；无启用订阅时不设业务定时器。配置变更由文件监听触发重算，电脑恢复运行由宿主事件触发，到点通过 `ctx.send` 继续资讯会话，由模型调用 `web_search / web_fetch / send_notification`。配置变化会中止旧版本在途唤醒，删除订阅会中止其在途自动唤醒；被中止回合不再晚写投递状态。应用关闭期间无法推送，错过超过一分钟跳过；先写 `data/deliveries/<subscriptionId>.json` 再派发，优先防止重复，崩溃可能漏一次，不自动重跑。脚本或配置变化不会撤回已经发送的通知。

@@ -5,7 +5,7 @@ export const draftBotModule: BotModule = {
   definition: {
     id: 'draft',
     source: 'builtin',
-    taskType: 'persistent',
+    interactionType: 'task',
     agentVisible: true,
     name: 'Draft',
     tag: '设计稿',

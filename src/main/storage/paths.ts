@@ -26,6 +26,7 @@ export const PARALLAX_PATHS = {
   /** 唯一会话根：主对话、持续任务、一次性任务统一分类存放。 */
   sessionsDir: SESSIONS_DIR,
   chatDir: join(SESSIONS_DIR, 'chat'),
+  conversationsDir: join(SESSIONS_DIR, 'bot'),
   tasksDir: join(SESSIONS_DIR, 'task'),
   onceDir: join(SESSIONS_DIR, 'once'),
   /** 定时唤醒任务：跨重启保留，触发后立即标记已触发，避免重复执行 */
@@ -79,6 +80,7 @@ export function botCustomRulesFile(botId: string): string {
  */
 export function sessionEntityDir(entity: SessionEntity): string {
   if (entity.kind === 'agent') return PARALLAX_PATHS.chatDir
+  if (entity.conversation) return join(PARALLAX_PATHS.conversationsDir, entity.id)
   if (entity.executionId) return join(PARALLAX_PATHS.onceDir, entityDirName(entity))
   return join(PARALLAX_PATHS.tasksDir, entityDirName(entity))
 }

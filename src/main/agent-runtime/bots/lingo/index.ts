@@ -14,7 +14,7 @@ export const lingoBotModule: BotModule = {
   definition: {
     id: 'lingo',
     source: 'builtin',
-    taskType: 'one-shot',
+    interactionType: 'stateless',
     agentVisible: false,
     name: 'Lingo',
     tag: '翻译',

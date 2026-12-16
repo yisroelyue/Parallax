@@ -36,7 +36,7 @@ export async function listBotCards(): Promise<BotCard[]> {
     const avatar = await readBotAvatar(bot).catch(() => null)
     return {
       id: bot.id,
-      taskType: bot.taskType,
+      interactionType: bot.interactionType,
       agentVisible: bot.agentVisible,
       source: bot.source,
       name: bot.name,
@@ -52,7 +52,7 @@ export async function listBotCards(): Promise<BotCard[]> {
   const failed = (await getBotLoadErrors()).map(error => ({
     id: error.id,
     source: 'user' as const,
-    taskType: 'persistent' as const,
+    interactionType: 'task' as const,
     agentVisible: false,
     name: error.id,
     tag: '加载失败',
@@ -82,7 +82,7 @@ export async function deleteUserBot(botId: string): Promise<void> {
   try {
     for (const entity of executions) {
       await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
-      if (entity.kind === 'bot' && entity.taskId) await deleteBotTask(entity)
+      if (entity.kind === 'bot' && (entity.taskId || entity.conversation)) await deleteBotTask(entity)
     }
     await rm(target, { recursive: true, force: false })
     // 会话与定义分根；删除 Bot 时一并清掉，避免孤儿会话。

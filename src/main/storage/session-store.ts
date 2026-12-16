@@ -54,6 +54,7 @@ const previews = new Map<string, Preview>()
 const pendingQuestions = new Map<string, { questionId: string; questions: AgentQuestion[] }>()
 const locks = new Map<string, Promise<unknown>>()
 const tasks = new Map<string, BotTaskRecord>()
+let tasksLoaded = false
 const taskListeners = new Set<(entity: SessionEntity, deleted: boolean) => void>()
 
 /** 持久任务落盘后统一通知，覆盖直聊、委托与定时创建入口。 */
@@ -71,26 +72,42 @@ interface TaskFile {
 /** 任务索引与会话指针一起持久化；执行状态与进程连接不恢复。 */
 export async function listBotTasks(): Promise<BotTaskSummary[]> {
   return enqueue('task-catalog', async () => {
+    if (tasksLoaded) return taskSummaries()
+    await mkdir(PARALLAX_PATHS.conversationsDir, { recursive: true })
+    for (const entry of await readdir(PARALLAX_PATHS.conversationsDir, { withFileTypes: true })) {
+      const key = 'conversation:' + entry.name
+      if (!entry.isDirectory() || !parseEntityKey(key) || active.has(key)) continue
+      const pointer = await readJson<{ sessionId: string }>(join(PARALLAX_PATHS.conversationsDir, entry.name, 'current.json'))
+      if (pointer && /^\d{8}-\d{6}-\d{3}(?:-\d+)?$/.test(pointer.sessionId)) active.set(key, pointer.sessionId)
+    }
     let entries
     try { entries = await readdir(PARALLAX_PATHS.tasksDir, { withFileTypes: true }) }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') { tasksLoaded = true; return taskSummaries() }
       throw error
     }
-    const result: BotTaskSummary[] = []
     for (const entry of entries) {
       if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/.test(entry.name)) continue
       const stored = await readJson<TaskFile>(join(PARALLAX_PATHS.tasksDir, entry.name, 'task.json'))
       if (!stored || stored.version !== 1 || stored.task?.id !== entry.name
         || !parseEntityKey(`task:${stored.task.botId}:${stored.task.id}`)
         || !/^\d{8}-\d{6}-\d{3}(?:-\d+)?$/.test(stored.sessionId)) continue
+      if (stored.task.botId === 'news') continue // 旧资讯任务保留在磁盘，订阅由资讯独立管理。
       const entity: SessionEntity = { kind: 'bot', id: stored.task.botId, taskId: stored.task.id }
       tasks.set(stored.task.id, stored.task)
       if (!active.has(entityKey(entity))) active.set(entityKey(entity), stored.sessionId)
-      result.push({ ...stored.task, status: getSessionStatus(entity) })
     }
-    return result.sort((a, b) => b.createdAt - a.createdAt)
+    tasksLoaded = true
+    return taskSummaries()
   })
+}
+
+/** 冷启动只读盘一次；后续由主进程创建、删除和状态事件维护索引。 */
+function taskSummaries(): BotTaskSummary[] {
+  // 新建任务在会话落盘完成前没有活动指针，不提前暴露给列表。
+  return [...tasks.values()].filter(task => active.has(entityKey({ kind: 'bot', id: task.botId, taskId: task.id }))).map(task => ({
+    ...task, status: getSessionStatus({ kind: 'bot', id: task.botId, taskId: task.id }),
+  })).sort((a, b) => b.createdAt - a.createdAt)
 }
 
 export async function botTaskEntity(taskId: string, botId?: string): Promise<SessionEntity> {
@@ -102,13 +119,19 @@ export async function botTaskEntity(taskId: string, botId?: string): Promise<Ses
 
 /** 一次性执行与持久任务使用各自目录，共用会话原文、附件及诊断存储。 */
 export async function createBotExecution(bot: BotDefinition, title: string): Promise<SessionEntity> {
+  await listBotTasks()
+  if (bot.interactionType === 'conversation') {
+    const entity: SessionEntity = { kind: 'bot', id: bot.id, conversation: true }
+    await ensureSession(entity)
+    return entity
+  }
   const id = randomUUID()
-  const entity: SessionEntity = { kind: 'bot', id: bot.id, ...(bot.taskType === 'persistent' ? { taskId: id } : { executionId: id }) }
+  const entity: SessionEntity = { kind: 'bot', id: bot.id, ...(bot.interactionType === 'task' ? { taskId: id } : { executionId: id }) }
   const task: BotTaskRecord = { id, botId: bot.id, title: title.trim().slice(0, 120) || bot.name, createdAt: Date.now() }
-  if (bot.taskType === 'persistent') tasks.set(id, task)
+  if (bot.interactionType === 'task') tasks.set(id, task)
   try {
     await ensureSession(entity)
-    if (bot.taskType === 'persistent') {
+    if (bot.interactionType === 'task') {
       for (const listener of taskListeners) listener(entity, false)
     }
     return entity
@@ -120,19 +143,23 @@ export async function createBotExecution(bot: BotDefinition, title: string): Pro
 
 /** 调用方先取消并等待在途执行，再删除；与会话写入使用同一把锁。 */
 export function deleteBotTask(entity: SessionEntity): Promise<void> {
-  if (entity.kind !== 'bot' || !entity.taskId) throw new Error('只能删除持久任务')
+  if (entity.kind !== 'bot' || (!entity.taskId && !entity.conversation)) throw new Error('只能删除持久任务或会话')
   return enqueue('task-catalog', () => enqueue(entityKey(entity), async () => {
     active.delete(entityKey(entity))
-    tasks.delete(entity.taskId!)
+    if (entity.taskId) tasks.delete(entity.taskId)
     statuses.delete(entityKey(entity))
     previews.delete(entityKey(entity))
     pendingQuestions.delete(entityKey(entity))
     await rm(sessionEntityDir(entity), { recursive: true, force: true })
-    for (const listener of taskListeners) listener(entity, true)
+    if (entity.taskId) for (const listener of taskListeners) listener(entity, true)
   }))
 }
 
 /** 删除 Bot 前核对其所有任务与执行，而非只看 Bot 模板入口。 */
+export function botConversations(): SessionEntity[] {
+  return [...active.keys()].map(parseEntityKey).filter((e): e is SessionEntity => e?.kind === 'bot' && !!e.conversation)
+}
+
 export function botExecutionEntities(botId: string): SessionEntity[] {
   return [...active.keys()].map(parseEntityKey)
     .filter((entity): entity is SessionEntity => entity?.kind === 'bot' && entity.id === botId)
@@ -261,6 +288,9 @@ async function createSessionLocked(
     const task = tasks.get(entity.taskId)
     if (!task) throw new Error('任务不存在')
     await writeJson(join(root, 'task.json'), { version: 1, task, sessionId: id } satisfies TaskFile)
+  }
+  if (entity.kind === 'bot' && entity.conversation) {
+    await writeJson(join(root, 'current.json'), { sessionId: id })
   }
   active.set(key, id)
   statuses.set(key, 'idle')
@@ -399,6 +429,7 @@ export async function clearAllSessionsForTest(): Promise<void> {
 
 /** 模拟冷启动：保留磁盘任务，仅清空运行时指针和执行状态。 */
 export function resetSessionMemoryForTest(): void {
+  tasksLoaded = false
   tasks.clear()
   active.clear()
   statuses.clear()

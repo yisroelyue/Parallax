@@ -61,11 +61,17 @@ export interface BotBackgroundContext {
   signal: AbortSignal
   /** 只返回当前 Bot 的现有 Task，供脚本清理已删除任务的业务配置。 */
   listTasks(): Promise<BotTaskRecord[]>
-  send(input: { taskId: string; message: string; signal?: AbortSignal }): Promise<{
+  send(input: { taskId?: string; message: string; signal?: AbortSignal }): Promise<{
     status: 'completed' | 'failed' | 'cancelled'; content: string
   }>
   /** 宿主管理的轮询：同一回调不重入，重载或退出时自动清理，异常写运行日志。 */
   setInterval(callback: () => void | Promise<void>, milliseconds: number): () => void
+  /** 宿主管理的一次性定时器，重载与退出自动取消。 */
+  setTimeout(callback: () => void | Promise<void>, milliseconds: number): () => void
+  /** 当前 Bot 的 Task 创建或删除后通知，退出时自动解除。 */
+  onTasksChanged(callback: () => void | Promise<void>): () => void
+  /** 电脑恢复运行时重新对齐业务定时器。 */
+  onResume(callback: () => void | Promise<void>): () => void
   log(message: string): void
 }
 

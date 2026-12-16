@@ -5,7 +5,7 @@ import type { AgentQuestion } from './agent-protocol'
 /** 主会话、Bot 模板入口、具体持久任务或一次性执行。 */
 export type SessionEntity =
   | { kind: 'agent' }
-  | { kind: 'bot'; id: string; taskId?: string; executionId?: string }
+  | { kind: 'bot'; id: string; conversation?: true; taskId?: string; executionId?: string }
 
 export type SessionStatus = 'idle' | 'running' | 'waiting_user'
 
@@ -58,6 +58,7 @@ export interface SessionClearedEvent {
 
 /** 实体 key：协议 sessionId 与内存 Map 的键。 */
 export function entityKey(entity: SessionEntity): string {
+  if (entity.kind === 'bot' && entity.conversation) return `conversation:${entity.id}`
   if (entity.kind === 'bot' && entity.taskId) return `task:${entity.id}:${entity.taskId}`
   if (entity.kind === 'bot' && entity.executionId) return `run:${entity.id}:${entity.executionId}`
   return entity.kind === 'agent' ? 'agent' : `${entity.kind}:${entity.id}`
@@ -85,6 +86,7 @@ export function parseEntityKey(key: string): SessionEntity | null {
   const kind = key.slice(0, index)
   const id = key.slice(index + 1)
   if (!isValidEntityId(id)) return null
+  if (kind === 'conversation') return { kind: 'bot', id, conversation: true }
   if (kind === 'bot') return { kind, id }
   return null
 }

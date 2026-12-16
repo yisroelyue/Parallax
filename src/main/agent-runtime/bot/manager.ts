@@ -192,7 +192,7 @@ export class BotManager {
     const instructions = tempDir ? rules.replaceAll('{{PARALLAX_TEMP_DIR}}', tempDir) : rules
     return [
       BOT_SYSTEM_RULES,
-      `你是专业 Bot「${bot.name}」（${bot.tag}）。${bot.taskType === 'one-shot' ? '这是一次独立执行，完成本次输入即可。' : '这是独立持久任务，按用户或主 Agent 的最新消息工作。'}`,
+      `你是专业 Bot「${bot.name}」（${bot.tag}）。${bot.interactionType === 'stateless' ? '这是一次独立执行，完成本次输入即可。' : bot.interactionType === 'conversation' ? '这是可持续的独立对话，请结合本会话上下文回复。' : '这是独立持久任务，按用户或主 Agent 的最新消息工作。'}`,
       instructions,
     ].filter(Boolean).join('\n\n')
   }
@@ -214,9 +214,9 @@ export class BotManager {
     const entity = options.entity ?? (options.taskId
       ? await botTaskEntity(options.taskId, bot.id)
       : await createBotExecution(bot, text))
-    if (entity.kind !== 'bot' || entity.id !== bot.id || (!entity.taskId && !entity.executionId)) throw new Error('Bot 执行需要有效任务或执行标识')
+    if (entity.kind !== 'bot' || entity.id !== bot.id || (!entity.conversation && !entity.taskId && !entity.executionId)) throw new Error('Bot 执行需要有效任务或执行标识')
     if (entity.taskId) await botTaskEntity(entity.taskId, bot.id)
-    if ((bot.taskType === 'one-shot') !== Boolean(entity.executionId)) throw new Error('Bot 类型与任务不匹配')
+    if (bot.interactionType !== (entity.conversation ? 'conversation' : entity.executionId ? 'stateless' : 'task')) throw new Error('Bot 类型与任务不匹配')
     if (entity.executionId) {
       if (this.usedExecutions.has(entity.executionId)) throw new Error('一次性执行不可续聊，请重新调用 Bot')
       this.usedExecutions.add(entity.executionId)
@@ -251,7 +251,7 @@ export class BotManager {
       storedAttachments: options.storedAttachments ?? [],
       clientMessageId: options.clientMessageId,
       delegationId: options.delegationId,
-      wakeAgent: bot.taskType === 'persistent' && (options.wakeAgent ?? (origin === 'agent' && Boolean(options.delegationId))),
+      wakeAgent: bot.interactionType !== 'stateless' && (options.wakeAgent ?? (origin === 'agent' && Boolean(options.delegationId))),
       wakeSignal: options.wakeSignal,
       agentSessionId: options.agentSessionId,
       onEvent: options.onEvent,
@@ -737,7 +737,7 @@ export class BotManager {
       taskId: task.entity.kind === 'bot' ? task.entity.taskId : undefined,
       delegationId: task.delegationId,
       status,
-      ...(status === 'completed' ? { summary: content.slice(0, 1000) } : { error: content.slice(0, 1000) }),
+      ...(status === 'completed' ? { summary: task.entity.kind === 'bot' && task.entity.conversation ? content : content.slice(0, 1000) } : { error: content.slice(0, 1000) }),
       wakeAgent: task.wakeAgent,
       wakeSignal: task.wakeSignal,
       agentSessionId: task.agentSessionId,
@@ -811,7 +811,7 @@ export class BotManager {
 
   async cancelEntity(entity: SessionEntity): Promise<void> {
     if (entity.kind !== 'bot') return
-    if (!entity.taskId && !entity.executionId) {
+    if (!entity.conversation && !entity.taskId && !entity.executionId) {
       const entities = new Map([...this.activeTasks.values(), ...this.waiting]
         .filter(task => task.botId === entity.id).map(task => [entityKey(task.entity), task.entity]))
       await Promise.all([...entities.values()].map(scope => this.cancelEntity(scope)))
@@ -849,7 +849,7 @@ export class BotManager {
   /** 新会话只回收当前 Bot 的 CLI 连接，不再从目录映射恢复旧上下文。 */
   async resetCli(entity: SessionEntity): Promise<void> {
     if (entity.kind !== 'bot') return
-    if (!entity.taskId && !entity.executionId) {
+    if (!entity.conversation && !entity.taskId && !entity.executionId) {
       await Promise.all([...this.cliClients.keys()].map(key => parseEntityKey(key))
         .filter((scope): scope is SessionEntity => scope?.kind === 'bot' && scope.id === entity.id)
         .map(scope => this.resetCli(scope)))

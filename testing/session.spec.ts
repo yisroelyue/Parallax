@@ -109,10 +109,10 @@ test('ensureSession 创建会话目录、meta 与空对话，重复调用复用�
 test('主对话、持续任务与一次性任务统一落盘到 sessions 分类目录，重置覆盖全部分类', async () => {
   const bot: BotDefinition = {
     id: 'probe', name: '测试', source: 'builtin', tag: '测试', description: '目录隔离测试',
-    taskType: 'persistent', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
+    interactionType: 'task', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
   }
   const task = await store.createBotExecution(bot, '持续任务')
-  const once = await store.createBotExecution({ ...bot, taskType: 'one-shot' }, '一次性任务')
+  const once = await store.createBotExecution({ ...bot, interactionType: 'stateless' }, '一次性任务')
   assert.ok(task.kind === 'bot' && task.taskId)
   assert.ok(once.kind === 'bot' && once.executionId)
   const cases: [SessionEntity, string][] = [
@@ -136,7 +136,7 @@ test('主对话、持续任务与一次性任务统一落盘到 sessions 分类�
 test('任务变更在持久化后通知，一次性执行不通知，取消订阅后不再通知', async () => {
   const bot: BotDefinition = {
     id: 'probe', name: '测试', source: 'builtin', tag: '测试', description: '任务通知测试',
-    taskType: 'persistent', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
+    interactionType: 'task', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
   }
   const events: { entity: SessionEntity; deleted: boolean; persisted: boolean }[] = []
   const stop = store.onBotTasksChanged((entity, deleted) => {
@@ -146,7 +146,7 @@ test('任务变更在持久化后通知，一次性执行不通知，取消订�
     const task = await store.createBotExecution(bot, '新任务')
     assert.deepEqual(events, [{ entity: task, deleted: false, persisted: true }])
     assert.equal((await store.listBotTasks()).length, 1)
-    await store.createBotExecution({ ...bot, taskType: 'one-shot' }, '一次性')
+    await store.createBotExecution({ ...bot, interactionType: 'stateless' }, '一次性')
     assert.equal(events.length, 1)
     await store.deleteBotTask(task)
     assert.deepEqual(events[1], { entity: task, deleted: true, persisted: false })
@@ -310,4 +310,48 @@ test('没有会话时读取为空，不创建任何目录', async () => {
   // 空会话（刚创建、还没写消息）同样返回 []
   await store.ensureSession(agent)
   assert.deepEqual(await store.loadSessionMessages(agent), [])
+})
+
+
+test('Task 索引只在冷启动读盘，列表返回副本并保留实时状态', async () => {
+  const bot: BotDefinition = {
+    id: 'probe', name: '测试', source: 'builtin', tag: '测试', description: '索引测试',
+    interactionType: 'task', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
+  }
+  const task = await store.createBotExecution(bot, '原始标题')
+  const file = join(paths.sessionEntityDir(task), 'task.json')
+  const original = await readFile(file, 'utf8')
+  // 临时破坏隔离数据：热查询仍应使用索引，而非再次解析磁盘文件。
+  await writeFile(file, '{}', 'utf8')
+  const first = await store.listBotTasks()
+  assert.equal(first.length, 1)
+  first[0].title = '外部修改'
+  assert.equal((await store.listBotTasks())[0].title, '原始标题')
+  store.setSessionStatus(task, 'running')
+  assert.equal((await store.listBotTasks())[0].status, 'running')
+  await writeFile(file, original, 'utf8')
+  store.resetSessionMemoryForTest()
+  assert.equal((await store.listBotTasks())[0].title, '原始标题')
+  assert.equal((await store.listBotTasks())[0].status, 'idle')
+  await store.deleteBotTask(task)
+  assert.deepEqual(await store.listBotTasks(), [])
+})
+
+test('会话型按 Bot 续聊，重启恢复当前指针，清空后不恢复旧会话', async () => {
+  const bot = {
+    id: 'quiz', name: '猜人名', tag: '游戏', description: '猜人名', source: 'user',
+    interactionType: 'conversation', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
+  } as const
+  const open = () => store.createBotExecution({ ...bot, tools: [] }, '开始')
+  const entity = await open()
+  assert.equal(entityKey(entity), 'conversation:quiz')
+  assert.deepEqual(parseEntityKey(entityKey(entity)), entity)
+  const first = await store.ensureSession(entity)
+  store.resetSessionMemoryForTest()
+  assert.equal(await store.ensureSession(await open()), first)
+  const second = await store.clearSession(entity, 'manual')
+  assert.notEqual(first, second)
+  store.resetSessionMemoryForTest()
+  assert.equal(await store.ensureSession(await open()), second)
+  assert.deepEqual(await store.listBotTasks(), [])
 })

@@ -6,6 +6,8 @@
 
 ## agent-runtime 内部结构
 
+Bot 委托按 interactionType 分流。任务型续办指定 taskId，会话型按 Bot 续聊，无状态每次独立执行。见[会话文档](./sessions.md)。
+
 `src/main/agent-runtime/`，主进程内嵌、函数调用驱动。宿主入口是 `service.ts`（由 `main/services/agent-host.ts` 消费）：
 
 - `core.ts` — `createAgentCore`：组装 ToolRegistry、注册全部工具、创建 Bot 会话执行器与调度器
@@ -49,7 +51,7 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 
 按需加载工具 deliver_artifact 接收源文件绝对路径 path 和可选成品名 name（默认源文件名），支持普通文件（含二进制）。制作阶段使用临时目录，完成后每个成品调用一次。保留源文件，复制到成品目录暂存文件，成功后原子替换目标并通知。同名覆盖接入撤销钩子，失败或提交前取消不通知。同名可见或排队通知原地刷新。后续修改源文件后再次交付。用户指定其他位置时按要求存。
 
-主 Agent 通过 load_tools 按需激活；内置 Draft、Forge、Programmer、CodeReviewer 白名单包含该工具，用户 Bot 需显式声明，Bot 白名单内仍全量注入。CLI Bot 暂不接入。目录监听仅刷新列表，直接写盘及 artifacts.add 不发通知。
+主 Agent 通过 load_tools 按需激活；内置 Draft、Forge、Programmer 白名单包含该工具，用户 Bot 需显式声明，Bot 白名单内仍全量注入。CLI Bot 暂不接入。目录监听仅刷新列表，直接写盘及 artifacts.add 不发通知。
 
 ## 主动通知工具
 

@@ -11,7 +11,7 @@
 - 名称和标签尽量与常见词区分，避免直接用 `translate`、`helper` 这类容易撞车的写法。
 
 ## 文件格式
-- `bot.json` 还必须显式包含 `taskType`（`one-shot` 一次性 / `persistent` 持续性）和 `agentVisible`（布尔值，是否进入主 Agent 的 Bot 清单）。翻译等单次输入输出适合一次性；需要多轮继续的工作使用持续性。一次性结果只在消息卡展示，不进入主 Agent 上下文；持续性任务独立持久化，重启可继续，没有完成状态。
+- `bot.json` 还必须显式包含 `interactionType`（`stateless` 无状态 / `task` 任务型 / `conversation` 会话型）和 `agentVisible`（布尔值，是否进入主 Agent 的 Bot 清单）。翻译等单次输入输出适合一次性；围绕独立目标的工作使用任务型，游戏、资讯等按 Bot 续聊使用会话型，会话型后台调用 ctx.send 时省略 taskId。一次性结果只在消息卡展示，不进入主 Agent 上下文；持续性任务独立持久化，重启可继续，没有完成状态。
 - 必须创建 `bot.json`：`name`（中文或英文显示名，最多 8 字，例如 “小明” 或 “Lingo”）、`tag`（中文功能标签，最多 8 字）、`description`（最多 500 字）、`tools`（显式列出全部可调用工具名；无工具时写 `[]`）。可按需加入 `maxSteps`（1–100）、`timeoutMs`（5000–600000 毫秒）、`avatarBg`。唤醒主 Agent 由每次委托或上报的 `wakeAgent` 决定，不写入 Bot 定义。
 - 必须创建 `rules.md`：写清职责、执行规则、输出要求。不要在规范里假装 Bot 拥有未列入 `tools` 的能力。
 - 默认一起创建适合该 Bot 职责的 `welcome.vue`，展示用途、输入提示和可填写的开场示例；用户不需要自定义时可省略，系统会显示默认页。固定放在 Bot 定义目录，不能在 `bot.json` 配置欢迎页名称或路径。

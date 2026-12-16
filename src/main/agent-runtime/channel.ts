@@ -252,7 +252,7 @@ export function createAgentChannel(
       if (message.type === 'chat.start') {
         if (entity.kind === 'bot') {
           if (entity.taskId) await botTaskEntity(entity.taskId, entity.id)
-          if (!entity.taskId && !entity.executionId) {
+          if (!entity.conversation && !entity.taskId && !entity.executionId) {
             const module = await findBotModule(entity.id)
             if (!module) throw new Error(`找不到 Bot：${entity.id}`)
             entity = await createBotExecution(module.definition, String(payload?.message ?? ''))

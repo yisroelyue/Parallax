@@ -34,9 +34,10 @@ button { color: var(--ink); background: var(--agent-raised); }
 
 ## 点击填入输入框的桥接链路
 
+
 欢迎页是独立 Vue SFC，编译后在 iframe 内运行。宿主提供以下事件接口，欢迎页不直接访问主界面的输入框：
 
-1. 欢迎页调用 `emit('fill', text)` 或 `emit('send', text)`。例如 `src/main/agent-runtime/bots/draft/welcome.vue` 参考 Atlas 的线条插图与文字选项风格，采用居中的上下布局：上方根据所选方向展示层叠的界面稿、带中文节点的分支流程图或台灯产品草图，三幅插图保持相同尺寸与蓝灰配色；下方依次为以 `|` 分隔的三个设计方向与独立的中性反差「开始设计」按钮，不展示标题。默认选中「界面原型」，切换方向同步更新选中态和插图，按钮位置固定。点击「开始设计」传入所选方向的 `prompt`，只填写输入框。
+1. 欢迎页调用 `emit('fill', text)` 或 `emit('send', text)`。例如 `src/main/agent-runtime/bots/draft/welcome.vue` 使用线条插图与文字选项风格，采用居中的上下布局：上方根据所选方向展示层叠的界面稿、带中文节点的分支流程图或台灯产品草图，三幅插图保持相同尺寸与蓝灰配色；下方依次为以 `|` 分隔的三个设计方向与独立的中性反差「开始设计」按钮，不展示标题。默认选中「界面原型」，切换方向同步更新选中态和插图，按钮位置固定。点击「开始设计」传入所选方向的 `prompt`，只填写输入框。
 2. 主进程 `src/main/services/bot-welcome.ts` 编译 SFC，经 `bots:welcome` 返回编译结果；结果类型 `BotWelcomePage` 定义在 `src/shared/bot-protocol.ts`。
 3. 渲染层 `src/renderer/src/services/bot-welcome.ts` 的 `welcomeDocument()` 生成 iframe 文档；`createApp()` 注入 `onFill`／`onSend`，把 Vue 事件转成 `parent.postMessage({ channel: 'parallax-welcome', type, value }, '*')`。
 4. `src/renderer/src/windows/menu/components/BotWelcome.vue` 的 `receive()` 校验消息来源为当前 iframe、通道正确、页面已就绪且文本是字符串；文本去除首尾空白、最多保留 20000 字符，非空才向外触发 `fill`／`send`。
@@ -46,8 +47,6 @@ button { color: var(--ink); background: var(--agent-raised); }
 
 Forge 欢迎页采用紧凑的左对齐介绍，标题下方展示写邮件、查快递、找资料的使用场景，不提供输入框；点击「开始构思」，通过 `fill` 将包含「Bot 名称」「核心功能」「所需工具」的创建模板填入聊天框，工具字段附带读取文件、修改文件、桌面操作、联网搜索的选项，由用户补充后发送。
 
-Atlas 欢迎页保留问号轨道图，以「给我讲个有趣的」搭配物理、历史、数学、文学四个可选学科及「知识。」作为开场提示，默认选择物理；保留下方「聊聊这个问题」按钮，点击通过 `fill` 将「给我讲个有趣的{所选学科}知识。」填入聊天框，不直接发送。
-
-CodeReviewer 欢迎页以紧凑审查单说明范围、关注重点与交付结果，「开始审核」位于三条说明的右侧并垂直居中，点击填入默认 changelist 审核模板。Programmer 欢迎页提供「实现功能」「修复问题」「代码审查」三个直接入口，点击即填入对应任务模板，不再先选类型再点击开始。两页均不提供输入框，通过 `fill` 交由用户补充项目路径和需求后发送。
+Programmer 欢迎页提供「实现功能」「修复问题」「代码审查」三个直接入口，点击即填入对应任务模板，不再先选类型再点击开始。该页不提供输入框，通过 `fill` 交由用户补充项目路径和需求后发送。
 
 Codex 与 Claude 欢迎页沿用 Draft 的蓝灰线稿风格，背景跟随宿主主题，居中展示放大的静态插图。Codex 使用代码编辑器插图，Claude 使用任务文稿插图；宿主传入的 Bot 头像和「Codex 代理」「Claude 代理」文字分别嵌入图内标题栏。两页均不提供任务选项和按钮，也不触发 `fill` 或 `send`。

@@ -17,7 +17,7 @@ import {
   type SessionSummary,
 } from '../../shared/session.js'
 import { parseEntityKey } from '../../shared/session.js'
-import { sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask, onBotTasksChanged } from '../storage/session-store.js'
+import { botConversations, sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask, onBotTasksChanged } from '../storage/session-store.js'
 import { findBotModule } from './services/bot-service.js'
 import type { BotTaskSummary } from '../../shared/task-protocol.js'
 import type { ContextMessage, ContextSnapshot, TraceRecord } from '../../shared/types.js'
@@ -124,7 +124,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       const body = payload.status === 'completed' ? (payload.summary ?? '无结果') : (payload.error ?? '无结果')
       channel?.notifyAgent({
         ...payload,
-        content: `${head}（委托 ${payload.delegationId}，任务 ${payload.taskId}）：\n${body}`,
+        content: `${head}（委托 ${payload.delegationId}${payload.taskId ? '，任务 ' + payload.taskId : ''}）：\n${body}`,
         from: `bot:${payload.botId}`,
       })
     },
@@ -170,6 +170,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       const tasks = await listBotTasks()
       return [
         sessionSummary({ kind: 'agent' }),
+        ...botConversations().map(sessionSummary),
         ...tasks.map((task) => sessionSummary({ kind: 'bot', id: task.botId, taskId: task.id })),
       ]
     },
@@ -240,7 +241,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       }
       return { messages, tools, notice, truncated: false }
     },
-    recheckSchedule: () => core.scheduler.recheck(),
+    recheckSchedule: () => { core.scheduler.recheck(); core.backgrounds.recheck() },
     dispose: () => {
       if (disposed) return core.dispose()
       disposed = true

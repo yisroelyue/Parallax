@@ -219,7 +219,7 @@ function bindTaskFixture(manager: InstanceType<typeof managerModule.BotManager>)
     const bot = await service.findBot(botId)
     if (!bot || !text.trim()) return send(botId, text, origin, options)
     const entity = entityOf(botId)
-    if (bot.taskType === 'one-shot' || (entity.kind === 'bot' && !entity.taskId)) {
+    if (bot.interactionType === 'stateless' || (entity.kind === 'bot' && !entity.taskId)) {
       const created = await store.createBotExecution(bot, text)
       Object.assign(entity, created)
     }
@@ -300,7 +300,7 @@ async function writeUserBot(
     tag: spec.tag ?? `测试${id.slice(0, 8)}`,
     description: spec.description ?? '自动化测试 Bot',
     tools: spec.tools ?? [],
-    taskType: 'persistent',
+    interactionType: 'task',
     agentVisible: true,
     ...(spec.notifyAgent === undefined ? {} : { notifyAgent: spec.notifyAgent }),
     ...(spec.maxSteps === undefined ? {} : { maxSteps: spec.maxSteps }),
@@ -1273,7 +1273,7 @@ test('用户 Bot：非法定义与内置 id 重名被隔离', async () => {
   await mkdir(join(home, 'bots', 'missing-tools'), { recursive: true })
   await writeFile(join(home, 'bots', 'missing-tools', 'bot.json'), JSON.stringify({
     name: 'MissingTools',
-    taskType: 'persistent',
+    interactionType: 'task',
     agentVisible: true, tag: '测试', description: '缺少 tools',
   }), 'utf8')
   await writeUserBot('lingo', { name: 'FakeLingo', tag: '翻译' })
@@ -1424,10 +1424,10 @@ test('任务协议：字段必填，不可见 Bot 不注入 Agent 清单，用�
   assert.ok(!block.includes('lingo'))
   assert.ok(block.includes('forge'))
   assert.equal((await botCards.listBotCards()).find(card => card.id === bot.id)?.agentVisible, false)
-  delete definition.taskType
+  delete definition.interactionType
   await writeFile(file, JSON.stringify(definition), 'utf8')
-  assert.ok((await loader.loadBotCatalog()).errors.some(error => error.id === bot.id && error.message.includes('taskType')))
-  definition.taskType = 'persistent'
+  assert.ok((await loader.loadBotCatalog()).errors.some(error => error.id === bot.id && error.message.includes('interactionType')))
+  definition.interactionType = 'task'
   delete definition.agentVisible
   await writeFile(file, JSON.stringify(definition), 'utf8')
   assert.ok((await loader.loadBotCatalog()).errors.some(error => error.id === bot.id && error.message.includes('agentVisible')))
@@ -1523,4 +1523,27 @@ test('CLI 持久任务：清空仍生效，重启重读任务并转发已存历�
       assert.equal(existsSync(paths.sessionEntityDir(entity)), false, '晚到写入不得重建已删除任务')
     }
   } finally { await runtime.dispose() }
+})
+
+test('资讯直聊和后台共用会话，停止与清空不创建任务', async () => {
+  const llm = await startLlm(() => ({ content: '收到' }))
+  const registry = new toolTypes.ToolRegistry()
+  for (const name of ['web_search', 'web_fetch', 'send_notification', 'ask_user_question']) {
+    registry.register({ name, description: '测试替身', parameters: {}, execute: async () => assert.fail(name) })
+  }
+  const manager = makeManager(llm.url, {}, registry)
+  try {
+    const first = await manager.send('news', '订阅科技资讯', 'user')
+    const result = await first.completion
+    assert.equal(result.status, 'completed', result.content)
+    const next = await manager.send('news', '检查订阅', 'agent', { wakeAgent: false })
+    assert.equal((await next.completion).status, 'completed')
+    assert.equal(next.turn, 2)
+    assert.ok(JSON.stringify(llm.requests[1]).includes('订阅科技资讯'))
+    await manager.cancelEntity(next.entity)
+    await manager.resetCli(next.entity)
+    await store.clearSession(next.entity, 'manual')
+    assert.deepEqual(await store.loadSessionMessages(next.entity), [])
+    assert.deepEqual(await store.listBotTasks(), [])
+  } finally { await manager.dispose(); await llm.stop() }
 })

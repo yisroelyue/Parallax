@@ -25,6 +25,7 @@
     "test:e2e:nobuild": "tsx testing/cli.ts",
     "t": "tsx testing/quick.ts",
     "test:chat": "tsx testing/quick.ts",
+    "test:bot-mention": "node --test testing/bot-mention.spec.cjs",
     "mem": "node scripts/query-memory.mjs",
     "dist:win": "npm run build && electron-builder --win"
   },

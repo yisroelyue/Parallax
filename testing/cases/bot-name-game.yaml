@@ -1,0 +1,28 @@
+name: bot-name-game
+description: 纯对话猜人名，聊天选择角色并在同一会话交换角色
+timeoutMs: 120000
+steps:
+  - to: bot:name-game
+    send:
+      type: chat.start
+      payload:
+        message: '我出题，你来提问和猜人名。我已经在心里想好一个真实历史人物，请开始。'
+    expect:
+      maxToolCalls: 0
+      lastAssistantMatches: '？|\?'
+      lastAssistantNotMatches: '封存|表单|SHA-256|凭据'
+  - send:
+      type: chat.start
+      payload:
+        message: '是的。请再问一个问题。'
+    expect:
+      maxToolCalls: 0
+      lastAssistantMatches: '？|\?'
+  - send:
+      type: chat.start
+      payload:
+        message: '这局结束，我们交换角色：现在你出题，我来问和猜。请选一个人物，准备好后让我提问，不要告诉我名字。'
+    expect:
+      maxToolCalls: 0
+      lastAssistantMatches: '提问|问吧|开始问'
+      lastAssistantNotMatches: '封存|表单|SHA-256|凭据|新任务'

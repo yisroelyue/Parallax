@@ -6,6 +6,9 @@
 
 ## 自动化测试（AI 迭代契约）
 
+`npm run test:bot-mention` 直接运行渲染层 chat store，以 IPC 替身验证单独 `@Bot` 仅导航、重复打开、正文剥除引用后进入目标上下文、后续消息续原任务、会话型与一次性分流、引用边界、忙时拒绝排队和附件默认说明；不调用外部模型。
+
+
 架构：**旁路测试桥 + stdio 协议 + 自包含报告**，五层各司其职——外部 AI 代理（迭代主体）→ `testing/` 装备（quick / cli / transport / runner / assertions / judge / reporter / report / suite）→ stdio 前缀行 JSONL（`##PARALLAX-TEST##`，免疫 stdout 噪音）→ `src/main/testing/` 桥（仅 `--parallax-test-mode` 激活，转发既有 service）→ 业务层零感知。协议类型唯一来源：`src/shared/testing-protocol.ts`。渲染层子应用（photo）例外地可被桥穿透：`photo.open` 建窗等就绪、`photo.call` 经 executeJavaScript 驱动页面注册的真实组件函数（`apps/photo/testing.ts`，测试模式 URL 标记 `parallax-test=1` 才挂载，生产零暴露）。
 
 隔离范围：测试模式隔离 userData 与数据根（`PARALLAX_TEST_HOME`），fixture 会复制成一次性用例目录；跳过全局热键注册，单实例锁因 userData 不同自然绕过。文件和命令工具仍可访问整个磁盘，用例须通过 `${caseDir}` 指向一次性目录。无测试开关时零行为变化；`testing/` 不进打包产物。**agent-runtime 内部数据路径必须走 `PARALLAX_PATHS`**，否则隔离写穿。
@@ -13,7 +16,7 @@
 - **LLM 策略**：全真实调用。凭据零配置：直接读用户配置（`~/.parallax/setting/parallax_settings.json`）的当前 profile，与生产 `withLlmConfig` 同一来源同一语义 → 经 `settings.provision` 写入隔离数据根 → app 侧仍走生产读设置链路；apiKey 不进用例、报告与事件记录。
 - **确定性检查（不依赖 LLM）**：`npm run test:session`（会话目录布局、清空换目录、写入守卫与旧会话丢弃）、`npm run test:bot`（Bot 定义、用户目录加载、会话执行、状态与工具权限）、`npm run test:trace`（请求报文脱敏、内联载荷省略、单条 4MB、错误合并、换会话后的文件）。
 - **联网工具确定性检查**：`npm run test:web-tools`，使用隔离设置目录和接口替身，覆盖独立密钥保存／清除、请求格式、结果来源、空搜索、正文截断、无效参数、服务错误、响应大小限制和取消，不消耗真实搜索额度。
-- **Bot 后台检查**：`npm run test:bot-background`，隔离数据根，覆盖 CJS/ESM、自动热重载、失败版本隔离、轮询清理、删除前中止与等待、资讯配置修改、每日触发、跨重载去重、暂停、错过跳过及 Task 删除清理；`test:bot` 同时验证后台续原 Task、单独取消排队唤醒、跨 Bot 与已删除 Task 拒绝发送。不访问真实搜索或外部模型。
+- **Bot 后台检查**：`npm run test:bot-background`，隔离数据根，覆盖 CJS/ESM、动态新增与自动热重载、空闲及业务文件变更不扫描、失败版本隔离、定时器与监听清理、删除前中止与等待、资讯配置修改、每日触发、跨重载去重、暂停、无订阅不设定时器、恢复重算、错过跳过、多订阅隔离及清空对话保留订阅；`test:bot` 同时验证后台续原 Task、单独取消排队唤醒、跨 Bot 与已删除 Task 拒绝发送。不访问真实搜索或外部模型。
 - **Task 与一次性检查**：`test:bot` 覆盖必填字段、可见清单过滤、同 Bot 多 Task 隔离、冷启动读取与继续、删除、CLI 历史重放；`test:wake` 覆盖一次性成功／失败／取消仅发送一次结果、不写主 Agent 通知、不唤醒，以及诊断保留。真实模型委托用例用 `expect.botResult` 等待消息卡事件，具体写法见 [测试指南](../../testing/README.md)。
 - **常驻 CLI 检查**：`test:bot` 中的 `codex-bot.spec.ts` 使用 `cli-fixture.ts` 启动真实本地协议替身，验证两种客户端跨轮 PID 不变、切换目录后新开、中文跨字节解码、完成前正文增量、协议中断后的连接复用、超时兜底回收、崩溃重连、配置变化及销毁；不启动真实模型调用，不读取真实 CLI 历史。Bot 集成用例同时断言无代理模型调用和工具事件，结果直接保存为助手正文；会话边界用例覆盖清空、执行中切换与持久 Task 重载，确认清空事件、消息隔离、已存历史重放及不使用 resume／旧映射。
 - **密码库确定性检查**：`npm run test:vault`，覆盖自由文本加密落盘、换行与空格保留、错误 PIN 与锁定访问限制、离开密码本五分钟自动锁定、返回取消计时及连续切页不延长倒计时、手动锁定清理旧计时、旧 CBC 条目字段合并兼容、编辑与空白正文校验、写盘失败回滚及损坏文件保护；数据根使用独立临时目录。

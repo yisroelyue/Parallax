@@ -5,7 +5,7 @@ export const programmerBotModule: BotModule = {
   definition: {
     id: 'programmer',
     source: 'builtin',
-    taskType: 'persistent',
+    interactionType: 'task',
     agentVisible: true,
     name: 'Programmer',
     tag: '编程开发',

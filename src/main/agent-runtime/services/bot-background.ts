@@ -1,3 +1,4 @@
+import { watch, type FSWatcher } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -5,10 +6,10 @@ import { pathToFileURL } from 'node:url'
 import type { BotModule, BotBackgroundHandle, BotBackgroundSetup } from '../bot/types.js'
 import { loadBotModules } from './bot-loader.js'
 import { botAssetsRoot } from './bot-assets.js'
-import { userBotDir, userBotDataDir } from '../../storage/paths.js'
+import { PARALLAX_PATHS, userBotDir, userBotDataDir } from '../../storage/paths.js'
 import { readTextStrict } from '../../storage/json-store.js'
 import { logError, logInfo } from '../../services/logs.js'
-import { listBotTasks } from '../../storage/session-store.js'
+import { listBotTasks, onBotTasksChanged } from '../../storage/session-store.js'
 
 interface BackgroundSource {
   revision: string | BotBackgroundSetup
@@ -21,6 +22,10 @@ async function sourceFor(module: BotModule): Promise<BackgroundSource | null> {
   const directory = userBotDir(bot.id)
   let js = await readTextStrict(join(directory, 'background.js'))
   const mjs = await readTextStrict(join(directory, 'background.mjs'))
+  // 老版资讯脚本会清理没有 Task 的订阅。保留用户文件，运行新版默认脚本。
+  if (bot.id === 'news' && bot.source === 'builtin' && js?.includes('ctx.listTasks(') && !mjs) {
+    js = await readFile(join(botAssetsRoot(), bot.id, 'background.js'), 'utf8')
+  }
   if (js === null && mjs === null && bot.source === 'builtin') {
     const seed = await readTextStrict(join(botAssetsRoot(), bot.id, 'background.js'))
     if (seed !== null) {
@@ -33,10 +38,10 @@ async function sourceFor(module: BotModule): Promise<BackgroundSource | null> {
   }
   if (js !== null && mjs !== null) throw new Error('background.js 与 background.mjs 不能同时存在')
   if (js === null && mjs === null) {
-    if (module.setup && (bot.taskType !== 'persistent' || module.createCli)) throw new Error('后台入口仅支持普通持续性 Bot')
+    if (module.setup && (bot.interactionType === 'stateless' || module.createCli)) throw new Error('后台入口仅支持普通任务型或会话型 Bot')
     return module.setup ? { revision: module.setup, load: async () => module.setup! } : null
   }
-  if (bot.taskType !== 'persistent' || module.createCli) throw new Error('后台脚本仅支持普通持续性 Bot')
+  if (bot.interactionType === 'stateless' || module.createCli) throw new Error('后台脚本仅支持普通任务型或会话型 Bot')
   const extension = mjs !== null ? 'mjs' : 'js'
   const source = mjs ?? js!
   const hash = createHash('sha256').update(extension).update(source).digest('hex').slice(0, 16)
@@ -60,6 +65,8 @@ interface Instance {
   controller: AbortController
   timers: Set<ReturnType<typeof setInterval>>
   pending: Set<Promise<unknown>>
+  cleanups: Set<() => void>
+  resumes: Set<() => void>
   handle?: BotBackgroundHandle
 }
 
@@ -78,12 +85,15 @@ export class BotBackgroundHost {
   private readonly instances = new Map<string, Instance>()
   private readonly suppressed = new Set<string>()
   private readonly failures = new Map<string, string>()
-  private timer?: ReturnType<typeof setInterval>
+  private watcher?: FSWatcher
+  private watchReady?: Promise<void>
+  private debounce?: ReturnType<typeof setTimeout>
+  private refreshQueued = false
   private disposed = false
   private chain: Promise<void> = Promise.resolve()
 
   constructor(private readonly options: {
-    send: (botId: string, input: { taskId: string; message: string; signal: AbortSignal }) => Promise<{
+    send: (botId: string, input: { taskId?: string; message: string; signal: AbortSignal }) => Promise<{
       status: 'completed' | 'failed' | 'cancelled'; content: string
     }>
     catalog?: () => Promise<BotModule[]>
@@ -91,16 +101,51 @@ export class BotBackgroundHost {
   }) {}
 
   start(): void {
-    if (this.timer || this.disposed) return
+    if (this.watchReady || this.disposed) return
     hosts.add(this)
-    void this.refresh()
-    this.timer = setInterval(() => { void this.refresh() }, 1000)
-    this.timer.unref()
+    this.watchReady = this.startWatching()
+  }
+
+  private async startWatching(): Promise<void> {
+    try {
+      await mkdir(PARALLAX_PATHS.botsDir, { recursive: true })
+      if (this.disposed) return
+      this.watcher = watch(PARALLAX_PATHS.botsDir, { recursive: true, persistent: false }, (event, filename) => {
+        const parts = filename?.toString().replaceAll('\\', '/').split('/')
+        // 数据、哈希副本和规范变化不影响后台入口，避免业务写盘反复触发全量扫描。
+        if (!parts || (parts.length === 1 && event === 'rename') || (parts.length === 2 && /^(bot\.json|background\.(js|mjs))$/.test(parts[1]))) {
+          this.scheduleRefresh()
+        }
+      })
+      this.watcher.on('error', error => this.error('文件监听', error))
+      await this.refresh()
+    } catch (error) { this.error('文件监听', error) }
+  }
+
+  private scheduleRefresh(): void {
+    if (this.disposed) return
+    if (this.debounce) clearTimeout(this.debounce)
+    this.debounce = setTimeout(() => {
+      this.debounce = undefined
+      void this.refresh()
+    }, 100)
+    this.debounce.unref()
+  }
+
+  /** 电源恢复后重新扫描，并让业务脚本重新计算本地时间。 */
+  recheck(): void {
+    this.scheduleRefresh()
+    for (const instance of this.instances.values()) {
+      for (const resume of instance.resumes) resume()
+    }
   }
 
   /** 串行重载：旧实例退出后才允许新实例启动。 */
   refresh(): Promise<void> {
+    if (this.refreshQueued || this.disposed) return this.chain
+    this.refreshQueued = true
     this.chain = this.chain.then(async () => {
+      this.refreshQueued = false
       if (this.disposed) return
       const modules = await (this.options.catalog ?? loadBotModules)()
       const present = new Set(modules.map(module => module.definition.id))
@@ -116,14 +161,24 @@ export class BotBackgroundHost {
           if (source && current?.revision === source.revision) continue
           await this.stop(id)
           if (!source || this.disposed) continue
-          const instance: Instance = { revision: source.revision, controller: new AbortController(), timers: new Set(), pending: new Set() }
-          // 失败版本也占位，避免语法错误或 setup 失败每秒重复执行。
+          const instance: Instance = { revision: source.revision, controller: new AbortController(), timers: new Set(), pending: new Set(), cleanups: new Set(), resumes: new Set() }
+          // 失败版本也占位，避免重复文件事件反复执行损坏脚本。
           this.instances.set(id, instance)
           try {
             const setup = await source.load()
             instance.controller.signal.throwIfAborted()
             const dataDir = userBotDataDir(id)
             await mkdir(dataDir, { recursive: true })
+            const invoke = (callback: () => void | Promise<void>): void => {
+              if (instance.controller.signal.aborted) return
+              const promise = Promise.resolve().then(() => {
+                if (!instance.controller.signal.aborted) return callback()
+              }).catch(error => {
+                if (!instance.controller.signal.aborted) this.error(id, error)
+              })
+              instance.pending.add(promise)
+              void promise.finally(() => instance.pending.delete(promise))
+            }
             instance.handle = (await setup({
               bot: { id, dataDir },
               signal: instance.controller.signal,
@@ -132,6 +187,9 @@ export class BotBackgroundHost {
                 return (await listBotTasks()).filter(task => task.botId === id)
               },
               send: async input => {
+                if (module.definition.interactionType === 'task' ? !input.taskId?.trim() : input.taskId !== undefined) {
+                  throw new Error('任务型后台必须指定任务，会话型后台不得指定任务')
+                }
                 instance.controller.signal.throwIfAborted()
                 const signal = input.signal
                   ? AbortSignal.any([instance.controller.signal, input.signal])
@@ -161,6 +219,33 @@ export class BotBackgroundHost {
                 timer.unref()
                 instance.timers.add(timer)
                 return () => { clearInterval(timer); instance.timers.delete(timer) }
+              },
+              setTimeout: (callback, milliseconds) => {
+                instance.controller.signal.throwIfAborted()
+                if (!Number.isFinite(milliseconds) || milliseconds < 0 || milliseconds > 2_147_483_647) {
+                  throw new Error('后台定时延迟必须为 0 到 2147483647 毫秒')
+                }
+                const timer = setTimeout(() => {
+                  instance.timers.delete(timer)
+                  invoke(callback)
+                }, milliseconds)
+                timer.unref()
+                instance.timers.add(timer)
+                return () => { clearTimeout(timer); instance.timers.delete(timer) }
+              },
+              onTasksChanged: callback => {
+                instance.controller.signal.throwIfAborted()
+                const stop = onBotTasksChanged(entity => {
+                  if (entity.kind === 'bot' && entity.id === id) invoke(callback)
+                })
+                instance.cleanups.add(stop)
+                return () => { stop(); instance.cleanups.delete(stop) }
+              },
+              onResume: callback => {
+                instance.controller.signal.throwIfAborted()
+                const resume = () => invoke(callback)
+                instance.resumes.add(resume)
+                return () => { instance.resumes.delete(resume) }
               },
               log: message => logInfo(`Bot ${id} 后台：${message}`),
             })) || undefined
@@ -196,6 +281,9 @@ export class BotBackgroundHost {
     instance.controller.abort()
     for (const timer of instance.timers) clearInterval(timer)
     instance.timers.clear()
+    for (const cleanup of instance.cleanups) cleanup()
+    instance.cleanups.clear()
+    instance.resumes.clear()
     const handle = instance.handle
     instance.handle = undefined
     try { await handle?.dispose() } catch (error) { this.error(id, error) }
@@ -215,10 +303,12 @@ export class BotBackgroundHost {
 
   async dispose(): Promise<void> {
     this.disposed = true
-    if (this.timer) clearInterval(this.timer)
+    this.watcher?.close()
+    if (this.debounce) clearTimeout(this.debounce)
     hosts.delete(this)
     // 先中止信号，setup 若正在等待宿主调用也能及时退出。
     for (const instance of this.instances.values()) instance.controller.abort()
+    await this.watchReady
     await this.chain
     for (const id of this.instances.keys()) await this.stop(id)
   }

@@ -7,7 +7,7 @@ export const claudeBotModule: BotModule = {
   definition: {
     id: 'claude',
     source: 'builtin',
-    taskType: 'persistent',
+    interactionType: 'task',
     agentVisible: true,
     name: 'Claude',
     tag: 'Claude代理',

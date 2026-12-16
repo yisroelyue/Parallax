@@ -6,14 +6,15 @@
 
 ## 会话存储与清空
 
-主 Agent 保留一条当前会话；Bot 的执行按具体 Task 或一次性执行隔离，原文、请求报文与日志同生命周期。Bot 模板不再拥有唯一当前会话。
+主 Agent 保留一条当前会话；Bot 的执行按 Bot 对话、具体 Task 或一次性执行隔离，原文、请求报文与日志同生命周期。会话型 Bot 各自拥有一条当前会话。
 
 ## Task 与一次性执行
 
-- Bot 协议的 `taskType` / `agentVisible` 定义见 [Bot 文档](./bots.md#任务类型与-agent-可见性)。Task 类型唯一来源为 `src/shared/task-protocol.ts`；`BotTaskRecord` 只有 `id / botId / title / createdAt`，没有完成、归档或重新打开状态；用户可以随时继续或删除。
+- Bot 协议的 `interactionType` / `agentVisible` 定义见 [Bot 文档](./bots.md#任务类型与-agent-可见性)。Task 类型唯一来源为 `src/shared/task-protocol.ts`；`BotTaskRecord` 只有 `id / botId / title / createdAt`，没有完成、归档或重新打开状态；用户可以随时继续或删除。
 - 实体 key 为 `agent`、`task:<botId>:<taskId>`、`run:<botId>:<executionId>`。shared `SessionEntity` 的 Bot 实体保留 `kind: 'bot' / id: botId`，再携带 `taskId` 或 `executionId`，通信参与者仍用 `bot:<id>`。裸 `bot:<id>` 只表示发起 Bot 调用的模板入口，不表示一条可继续的会话。
-- 持续性 Bot 首次调用创建 UUID Task；继续时必须带原 `taskId`，不按 Bot 自动选择最近任务。同一 Bot 的不同 Task 分别保存消息、上下文、附件、日志、轨迹与 CLI 连接；执行器按具体实体串行，全局并发上限仍为 4。
-- Task 数据在 `sessions/task/<taskId>/`（`PARALLAX_PATHS.tasksDir`）。根 `task.json` 保存 `{ version: 1, task, sessionId }`，`sessionId` 指向其下的当前时间戳会话目录；手动清空会更新指针，旧目录原地保留。主进程启动读取任务及指针，执行状态统一从空闲开始，不恢复正在执行的回合、提问或内存队列，不自动重跑。
+- 会话型实体为 `conversation:<botId>`，使用 `sessions/bot/<botId>/current.json` 恢复当前会话，清空切换指针。直聊、委托和后台共用这条对话，不接受 taskId，不进入任务页。委托通知携带本轮完整答复。旧资讯 Task 目录保留，列表不再载入。
+- 任务型 Bot 首次调用创建 UUID Task；继续时必须带原 `taskId`，不按 Bot 自动选择最近任务。同一 Bot 的不同 Task 分别保存消息、上下文、附件、日志、轨迹与 CLI 连接；执行器按具体实体串行，全局并发上限仍为 4。
+- Task 数据在 `sessions/task/<taskId>/`（`PARALLAX_PATHS.tasksDir`）。根 `task.json` 保存 `{ version: 1, task, sessionId }`，`sessionId` 指向其下的当前时间戳会话目录；手动清空会更新指针，旧目录原地保留。主进程启动读取任务及指针，之后列表查询使用内存索引，由创建和删除链路维护，不反复扫描任务目录；执行状态统一从空闲开始，不恢复正在执行的回合、提问或内存队列，不自动重跑。
 - Task 不参与一小时空闲清空；主 Agent 沿用原规则。
 - 一次性 Bot 每次生成独立 UUID 执行，不创建 Task、不复用历史；诊断数据在 `sessions/once/<executionId>/<时间戳>/`（`PARALLAX_PATHS.onceDir`），包含原文、轨迹、日志及附件。完成、失败与取消都通过 `bot.result` 推送一条 `BotResultNotice`，不写主 Agent 内部通知、不唤醒主 Agent；`notify_agent` 在一次性执行内不送达。
 - 一次性结果由渲染层独立展示态消费，按执行 ID 去重；只在消息卡展示，隐藏后丢弃，不写主对话记录、不从磁盘恢复展示。`agentVisible` 不改变这一规则。
@@ -46,9 +47,9 @@
 - 应用事件用 **user 角色 + `internalEvent` 标记**（不是 system，否则必须提到前缀之后、打断历史缓存）：主 Agent 收到的是持续性 Bot 委托完成、有效的 `notify_agent` 上报与定时任务等通知；Task 结果只写自己的会话，主 Agent 上下文只多一条应用通知。一次性执行不走这条链路。Bot 模型请求由自己的 system 规范 + 该 Task 历史组成，不出现 `@Bot` 前缀或主对话历史。
 - Bot 提示词由「系统规范 + Bot 身份行 + 规范文件」组成（`BotManager.buildPrompt`）。
 - Codex、Claude 直连绕过上述 Bot 模型请求，通过常驻连接由 CLI 独立维护上下文；Parallax 保存用户原文与 CLI 最终答复，正文增量直接进入对话草稿。停止优先中断当前轮而保留进程，清空后晚到增量仍受会话守卫限制；具体连接、目录与上下文边界见 [CLI 代理分工与结果返回](./bots.md#cli-代理分工与结果返回)。
-- 持续性 Bot 唤醒：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 立即返回 `{ botId, botName, delegationId, status, wakeAgent }`；用户回合 `wakeAgent` 默认 true，自动回合默认 false。成功、失败和取消（含排队取消）都保存结果通知，再按策略唤醒。`notify_agent({ message, wakeAgent? })` 默认只保存进度，显式 true 才请求唤醒。`channel.ts` 合并短时间内的通知，主 Agent 空闲时用 `resumeInternal` 消费已有上下文，不重复追加输入；忙碌/等待回答时排队，停止/取消提问/清空使待唤醒与旧委托的唤醒资格失效。旧会话结果不进入新会话。后台答复经 `session.message` 推送，输入坞按实体状态显示停止按钮。`npm run test:wake` 验证此链路和消息兼容。
+- 任务型与会话型 Bot 唤醒：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 立即返回 `{ botId, botName, delegationId, status, wakeAgent }`；用户回合 `wakeAgent` 默认 true，自动回合默认 false。成功、失败和取消（含排队取消）都保存结果通知，再按策略唤醒。`notify_agent({ message, wakeAgent? })` 默认只保存进度，显式 true 才请求唤醒。`channel.ts` 合并短时间内的通知，主 Agent 空闲时用 `resumeInternal` 消费已有上下文，不重复追加输入；忙碌/等待回答时排队，停止/取消提问/清空使待唤醒与旧委托的唤醒资格失效。旧会话结果不进入新会话。后台答复经 `session.message` 推送，输入坞按实体状态显示停止按钮。`npm run test:wake` 验证此链路和消息兼容。
 - 定时任务：`schedule_wake` 写 `~/.parallax/schedule/schedule.json`，`scheduler.ts` 到点回调 `target`——`bot` 直接调 `BotManager.send` 起一个 Bot 会话回合，`agent` / `user` 走内部事件回合（`target: 'user'` 只允许直接转达，不给工具）；到点后 Agent 的答复作为普通助手消息落盘显示；先落盘 `firedAt` 再执行（宁可漏一次不重复），应用没运行时不触发，下次启动按 `missedPolicy` 补发或跳过，电源恢复时重新对齐。
-- Bot 自有后台脚本不走上述单次调度器，通过 `ctx.send` 继续明确指定的已有 Task；不自动新建 Task，不跨 Bot，也不唤醒主 Agent。业务规则与恢复策略由 Bot 自己维护，详见 [Bot 后台脚本](./bots.md#后台脚本与热重载)。
+- Bot 自有后台脚本不走上述单次调度器，通过 `ctx.send` 继续指定 Task 或该 Bot 的固定对话；不自动新建 Task，不跨 Bot，也不唤醒主 Agent。业务规则与恢复策略由 Bot 自己维护，详见 [Bot 后台脚本](./bots.md#后台脚本与热重载)。
 - 记忆注入不做按轮检索：偏好全量注入；长期资料（reference）不注入，由 Agent 调用 `list_memories` 主动查。记忆库 `~/.parallax/memory/memory.sqlite`（`node:sqlite` 动态 import，失败降级不影响对话）；近重复合并、`supersedes` 标记取代。
 - 记忆只有两类：`preference`（偏好，仅当用户明确要求记住时才写）、`reference`（密码/账户/路径/项目结构等长期资料，允许明文）。旧分类 `activity` / `constraint` / `fact` / `decision` 在打开记忆库时清除，不做迁移。工具、用户与主 Agent 写入走同一实现；没有归档抽取，记忆使用规则直接写在 `AGENT_SYSTEM_PROMPT`。
 

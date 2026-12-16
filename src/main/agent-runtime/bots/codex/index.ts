@@ -7,7 +7,7 @@ export const codexBotModule: BotModule = {
   definition: {
     id: 'codex',
     source: 'builtin',
-    taskType: 'persistent',
+    interactionType: 'task',
     agentVisible: true,
     name: 'Codex',
     tag: 'Codex 代理',

@@ -80,13 +80,17 @@ function toolWhitelist(value: unknown): string[] {
 function toUserDefinition(id: string, raw: unknown): BotDefinition {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('bot.json 必须是对象')
   const value = raw as Record<string, unknown>
-  if (value.taskType !== 'one-shot' && value.taskType !== 'persistent') fail('taskType 必须为 one-shot 或 persistent')
+  // 旧用户定义在加载时归一化。
+  const interactionType = value.interactionType === undefined
+    ? value.taskType === 'persistent' ? 'task' : value.taskType === 'one-shot' ? 'stateless' : undefined
+    : value.interactionType
+  if (interactionType !== 'stateless' && interactionType !== 'task' && interactionType !== 'conversation') fail('interactionType 必须为 stateless、task 或 conversation')
   if (typeof value.agentVisible !== 'boolean') fail('agentVisible 必须是布尔值')
   const avatarBg = optionalText(value.avatarBg, 'avatarBg', 32)
   return {
     id,
     source: 'user',
-    taskType: value.taskType,
+    interactionType,
     agentVisible: value.agentVisible,
     name: text(value.name, 'name', 40),
     tag: text(value.tag, 'tag', 20),

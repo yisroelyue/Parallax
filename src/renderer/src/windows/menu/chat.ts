@@ -69,6 +69,8 @@ interface ConversationState {
 
 interface ChatStoreState extends Omit<ConversationState, 'epoch' | 'revision' | 'loadVersion'> {
   activeEntityKey: string
+  /** 导航后展开对话卡；重复打开同一目标也发出请求。 */
+  conversationOpenRequest: number
   bots: BotCard[]
   sessions: SessionSummary[]
 }
@@ -103,6 +105,7 @@ const questionConversation = computed(() => {
 /** 保持输入坞等调用方的当前会话接口，实际数据只存于各实体自己的状态中。 */
 const state = reactive<ChatStoreState>({
   activeEntityKey: 'agent',
+  conversationOpenRequest: 0,
   bots: [] as BotCard[],
   sessions: [] as SessionSummary[],
   get sessionId() { return activeConversation.value.sessionId },
@@ -211,14 +214,24 @@ async function refreshConversation(key: string): Promise<void> {
 let switchVersion = 0
 
 async function switchEntity(entity: SessionEntity): Promise<void> {
+  if (entity.kind === 'bot' && !entity.taskId && !entity.executionId) {
+    const id = entity.id
+    if (state.bots.some(bot => bot.id === id && bot.interactionType === 'conversation')) {
+      entity = { kind: 'bot', id, conversation: true }
+    }
+  }
   const version = ++switchVersion
   const key = entityKey(entity)
-  if (key === state.activeEntityKey) return
+  if (key === state.activeEntityKey) {
+    if (entity.kind === 'bot') state.conversationOpenRequest++
+    return
+  }
   try {
     // 目标会话仍由后台回合实时维护时无需重读，切回即可原样恢复。
     if (!conversation(key).streaming) await refreshConversation(key)
     if (version !== switchVersion) return
     state.activeEntityKey = key
+    if (entity.kind === 'bot') state.conversationOpenRequest++
   } catch (error) {
     if (version === switchVersion) showToast(`切换会话失败：${error instanceof Error ? error.message : String(error)}`)
   }
@@ -474,8 +487,13 @@ async function enqueueText(value: string): Promise<void> {
 async function send(text: string, attachments: ReadyAttachment[] = []): Promise<void> {
   const value = text.trim()
   if (!value && !attachments.length) return
+  const mention = value.startsWith('@') ? state.bots
+    .filter(bot => bot.tag !== '加载失败')
+    .flatMap(bot => [bot.id, bot.name, bot.tag].map(name => ({ bot, prefix: `@${name}` })))
+    .sort((a, b) => b.prefix.length - a.prefix.length)
+    .find(item => value.startsWith(item.prefix) && (value === item.prefix || /\s/.test(value[item.prefix.length] ?? ''))) : undefined
   if (isBusy()) {
-    if (transient.runningKey || transient.questionKey || /^@\S+\s/.test(value)) {
+    if (transient.runningKey || transient.questionKey || mention || /^@\S+\s/.test(value)) {
       showToast('请等待当前回复完成，或先停止执行')
       return
     }
@@ -483,17 +501,17 @@ async function send(text: string, attachments: ReadyAttachment[] = []): Promise<
     return
   }
   transient.message = null
-  const mention = value.startsWith('@') ? state.bots
-    .flatMap(bot => [bot.id, bot.name, bot.tag].map(name => ({ bot, prefix: `@${name}` })))
-    .sort((a, b) => b.prefix.length - a.prefix.length)
-    .find(item => value.startsWith(item.prefix) && /\s/.test(value[item.prefix.length] ?? '')) : undefined
   const mentionedBot = mention?.bot
   const selected = activeEntity.value
-  const bot = mentionedBot || (selected.kind === 'bot' && !selected.taskId && !selected.executionId
+  const bot = mentionedBot || (selected.kind === 'bot' && !selected.conversation && !selected.taskId && !selected.executionId
     ? state.bots.find(bot => bot.id === selected.id) : undefined)
   if (bot) {
-    const prompt = mention ? value.slice(mention.prefix.length).trim() : value
-    if (!prompt && !attachments.length) return
+    const prompt = (mention ? value.slice(mention.prefix.length).trim() : value)
+      || (attachments.length ? defaultPromptFor(attachments.map(item => item.meta.mimeType)) : '')
+    if (!prompt && !attachments.length) {
+      await switchEntity({ kind: 'bot', id: bot.id })
+      return
+    }
     try {
       const entity = await window.parallax.bots.prepare(bot.id, prompt)
       if (entity.kind !== 'bot') return

@@ -24,7 +24,7 @@ before(async () => {
     const dir = join(home, 'bots', id)
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'bot.json'), JSON.stringify({
-      taskType: 'persistent', agentVisible: true,
+      interactionType: 'task', agentVisible: true,
       name: id, tag: id, description: '唤醒测试', tools: ['notify_agent'], maxSteps: 4,
     }), 'utf8')
   }
@@ -108,7 +108,7 @@ test('一次性委托：成功、失败与取消只推一次消息卡结果，�
   const dir = join(home, 'bots', 'once-bot')
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, 'bot.json'), JSON.stringify({
-    name: 'OnceBot', tag: '一次性测试', description: '只显示一次结果', taskType: 'one-shot', agentVisible: true,
+    name: 'OnceBot', tag: '一次性测试', description: '只显示一次结果', interactionType: 'stateless', agentVisible: true,
     tools: ['notify_agent'], maxSteps: 2,
   }), 'utf8')
   for (const outcome of ['completed', 'failed', 'cancelled'] as const) {

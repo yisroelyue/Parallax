@@ -30,7 +30,7 @@ export function registerBotTools(registry: ToolRegistry, bots: BotManager): void
         botId: { type: 'string' },
         task: { type: 'string' },
         context: { type: 'string' },
-        taskId: { type: 'string', description: '继续已有任务时填写；省略则创建新任务。一次性 Bot 不使用。' },
+        taskId: { type: 'string', description: '继续已有任务时填写；省略则创建新任务。无状态、会话型 Bot 禁填。' },
         wakeAgent: { type: 'boolean', description: '任务结束（成功、失败或取消）后是否唤醒 Agent；默认 true。' },
       },
       required: ['botId', 'task'],
@@ -66,9 +66,9 @@ export function registerBotTools(registry: ToolRegistry, bots: BotManager): void
         botName: module.definition.name,
         delegationId,
         taskId: result.entity.kind === 'bot' ? result.entity.taskId : undefined,
-        taskType: module.definition.taskType,
+        interactionType: module.definition.interactionType,
         status: 'queued',
-        wakeAgent: module.definition.taskType === 'persistent' && wakeAgent,
+        wakeAgent: module.definition.interactionType !== 'stateless' && wakeAgent,
       }
     },
   })
