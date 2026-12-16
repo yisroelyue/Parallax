@@ -8,7 +8,7 @@ import { toPlainText, toUserContent } from '../llm/content-adapter.js'
 import { extractAttachments } from '../llm/attachment-extractor.js'
 import { AGENT_SYSTEM_PROMPT, buildToolIndexBlock } from './system-prompt.js'
 import { buildBotCatalogBlock, buildPreferenceBlock } from './system-blocks.js'
-import { storedMessagesToSessionMessages, userStoredMessage, assistantStoredMessage } from './transcript.js'
+import { serializeToolResult, storedMessagesToSessionMessages, userStoredMessage, assistantStoredMessage } from './transcript.js'
 import { AgentQuestion, WsAttachment } from '../protocol.js'
 import { PERSONALITY_PRESETS } from '../../../shared/agent-protocol.js'
 import { listMemories } from '../services/memory/memory-store.js'
@@ -501,15 +501,5 @@ export class AgentRuntime {
 
   tools() {
     return this.registry.definitions(false, true, this.session(AGENT_SESSION_ID).activatedTools)
-  }
-}
-
-function serializeToolResult(value: unknown): string {
-  if (isImageToolOutput(value)) return value.text
-  if (typeof value === 'string') return value
-  try {
-    return JSON.stringify(value)
-  } catch {
-    return String(value)
   }
 }

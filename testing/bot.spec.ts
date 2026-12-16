@@ -243,6 +243,50 @@ function entityOf(botId: string): SessionEntity {
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+test('猜人名：设定谜底沿用普通工具事件、落盘与聊天展示', async () => {
+  const { decodeStoredMessage } = await import('../src/shared/chat')
+  const llm = await startLlm(index => index === 0
+    ? { toolCall: { id: 'secret-answer', name: 'set_answer', args: { answer: '李白' } } }
+    : { content: '准备好了，请提问。' })
+  const manager = createManager(llm)
+  const events: Array<{ type: string; payload: Record<string, unknown> }> = []
+  try {
+    const first = await (await manager.send('name-game', '你出题，我猜。', 'user', { onEvent: (type, payload) => events.push({ type, payload }) })).completion
+    assert.equal(first.status, 'completed')
+    assert.deepEqual(events.find(event => event.type === 'tool.start')?.payload.details, { answer: '李白' })
+    assert.ok(events.some(event => event.type === 'tool.result'))
+    const stored = await store.loadSessionMessages(entityOf('name-game'))
+    const step = stored.find(message => message.toolEvents?.some(event => event.name === 'set_answer'))
+    assert.ok(step)
+    assert.deepEqual(decodeStoredMessage(step).toolEvents[0].parameters, { answer: '李白' })
+    assert.ok(!stored.some(message => message.content.includes('李白')))
+    const messages = llm.requests[1].messages as Array<Record<string, unknown>>
+    const callIndex = messages.findIndex(message => Array.isArray(message.tool_calls) && JSON.stringify(message.tool_calls).includes('李白'))
+    assert.ok(callIndex >= 0, '当前轮后续请求沿用普通工具调用参数')
+    assert.equal(messages[callIndex + 1].role, 'tool')
+    assert.equal(messages[callIndex + 1].tool_call_id, 'secret-answer')
+    const next = await manager.send('name-game', '是诗人吗？', 'user')
+    assert.equal((await next.completion).status, 'completed')
+    const warm = llm.requests[2].messages as typeof messages
+    assert.deepEqual(warm.slice(0, messages.length), messages)
+    assert.deepEqual(warm.slice(messages.length).map(item => item.content), ['准备好了，请提问。', '是诗人吗？'])
+    await manager.dispose()
+    const restarted = createManager(llm)
+    try {
+      const preview = await restarted.previewContext('name-game')
+      assert.deepEqual(preview.messages[callIndex].tool_calls, messages[callIndex].tool_calls)
+      const resumed = await restarted.send('name-game', '继续', 'user')
+      assert.equal((await resumed.completion).status, 'completed')
+      assert.deepEqual((llm.requests[3].messages as typeof messages).slice(0, warm.length), warm)
+    } finally {
+      await restarted.dispose()
+    }
+  } finally {
+    await manager.dispose()
+    await llm.stop()
+  }
+})
+
 function createGate(): { promise: Promise<void>; release: () => void } {
   let release: () => void = () => undefined
   const promise = new Promise<void>((resolve) => {

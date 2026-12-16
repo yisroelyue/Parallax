@@ -1,5 +1,5 @@
 name: bot-name-game
-description: 纯对话猜人名，聊天选择角色并在同一会话交换角色
+description: 聊天选择角色并在交换为 Bot 出题时调用普通谜底工具
 timeoutMs: 120000
 steps:
   - to: bot:name-game
@@ -21,8 +21,16 @@ steps:
   - send:
       type: chat.start
       payload:
-        message: '这局结束，我们交换角色：现在你出题，我来问和猜。请选一个人物，准备好后让我提问，不要告诉我名字。'
+        message: '这局结束，我们交换角色：现在你出题，我来问和猜。范围限定为唐代诗人李白，请设定好后让我提问，不要在回复中说出名字。'
+    expect:
+      tools: [set_answer]
+      maxToolCalls: 1
+      lastAssistantMatches: '提问|问吧|开始问'
+      lastAssistantNotMatches: '李白|封存|表单|SHA-256|凭据|新任务'
+  - send:
+      type: chat.start
+      payload:
+        message: '李白？'
     expect:
       maxToolCalls: 0
-      lastAssistantMatches: '提问|问吧|开始问'
-      lastAssistantNotMatches: '封存|表单|SHA-256|凭据|新任务'
+      lastAssistantMatches: '猜中|猜对|答对|正确|就是李白'

@@ -33,7 +33,7 @@ import type { ToolProgressLogData } from '../../../shared/agent-protocol.js'
 import type { WsAttachment } from '../protocol.js'
 import type { BotDefinition } from '../../../shared/bot-protocol.js'
 import type { ChatAttachmentMeta, FileChangePreview, StoredMessage, ToolEvent } from '../../../shared/chat.js'
-import { storedMessagesToSessionMessages, userStoredMessage, assistantStoredMessage } from '../agent/transcript.js'
+import { serializeToolResult, storedMessagesToSessionMessages, userStoredMessage, assistantStoredMessage } from '../agent/transcript.js'
 import { entityKey, parseEntityKey, type SessionEntity, type SessionStatus } from '../../../shared/session.js'
 import { DESKTOP_ACTION_TOOLS, clearDesktopSession } from '../tools/desktop-tools.js'
 import { BROWSER_ACTION_TOOLS, clearBrowserSession } from '../tools/browser-tools.js'
@@ -141,7 +141,7 @@ export class BotManager {
   private readonly notifyCount = new Map<string, number>()
   private readonly activeEntities = new Set<string>()
   private readonly activeTasks = new Map<string, BotExecution>()
-  private readonly contexts = new Map<string, { sessionId: string; messages: LlmMessage[]; tools: { name: string; description: string }[]; notice?: string; cliRequests?: ReturnType<typeof cliRequestSnapshots> }>()
+  private readonly contexts = new Map<string, { sessionId: string; turn?: number; messages: LlmMessage[]; tools: { name: string; description: string }[]; notice?: string; cliRequests?: ReturnType<typeof cliRequestSnapshots> }>()
   private readonly maxConcurrent: number
   private readonly cliClients = new Map<string, CliClient>()
   private readonly usedExecutions = new Set<string>()
@@ -221,11 +221,13 @@ export class BotManager {
       if (this.usedExecutions.has(entity.executionId)) throw new Error('一次性执行不可续聊，请重新调用 Bot')
       this.usedExecutions.add(entity.executionId)
     }
-    await ensureSession(entity)
-    const history = await loadSessionMessages(entity)
+    const sessionId = await ensureSession(entity)
+    const cached = this.contexts.get(entityKey(entity))
+    const lastTurn = cached?.sessionId === sessionId ? cached.turn : undefined
+    const history = lastTurn === undefined ? await loadSessionMessages(entity) : []
     const queued = this.waiting.filter((item) => entityKey(item.entity) === entityKey(entity))
     const turn = Math.max(
-      0,
+      lastTurn ?? 0,
       ...history.map((item) => item.turn ?? 0),
       ...queued.map((item) => item.turn),
       this.activeTasks.get(entityKey(entity))?.turn ?? 0,
@@ -323,7 +325,7 @@ export class BotManager {
         ...(task.delegationId ? { delegationId: task.delegationId } : {}),
       })
       task.userMessage = stored
-      await appendSessionMessages(task.entity, [stored])
+      await appendSessionMessages(task.entity, [stored], sessionId)
       this.options.onMessage(task.entity, stored)
     }
     const customTools = task.module.createCli ? [] : await loadBotTools(task.module.definition).catch((error) => {
@@ -433,16 +435,21 @@ export class BotManager {
       }
       const config = await this.options.getConfig()
       if (!config) throw new Error('模型配置不可用')
-      const history = await loadSessionMessages(task.entity)
-      const llmHistory = storedMessagesToSessionMessages(history).filter((item) => item.role !== 'system')
+      const cached = this.contexts.get(entityKey(task.entity))
       const taskTempDir = sessionTmpDir(task.entity, sessionId)
       await mkdir(taskTempDir, { recursive: true })
       const prompt = await this.buildPrompt(bot, taskTempDir)
       await extractAttachments(task.attachments, controller.signal)
-      const messages: LlmMessage[] = [
-        { role: 'system', content: prompt },
-        ...llmHistory,
-      ]
+      // 首次加载时本轮用户消息已经落盘，只有复用内存时才追加。
+      const messages: LlmMessage[] = cached?.sessionId === sessionId && cached.turn === task.turn - 1
+        ? cached.messages
+        : [{ role: 'system', content: prompt }, ...storedMessagesToSessionMessages(await loadSessionMessages(task.entity))]
+      controller.signal.throwIfAborted()
+      if (activeSessionId(task.entity) !== sessionId) throw new Error('会话已切换')
+      if (messages === cached?.messages && task.userMessage) {
+        messages[0] = { role: 'system', content: prompt }
+        messages.push(...storedMessagesToSessionMessages([task.userMessage]))
+      }
       const last = messages[messages.length - 1]
       if (last?.role === 'user') last.content = toUserContent(task.text, task.attachments)
 
@@ -450,6 +457,7 @@ export class BotManager {
       const tools = scoped.definitionsForBot().map((tool) => ({ type: 'function', function: tool }))
       this.contexts.set(entityKey(task.entity), {
         sessionId,
+        turn: task.turn,
         messages,
         tools: tools.map(({ function: { name, description } }) => ({ name, description })),
       })
@@ -499,6 +507,7 @@ export class BotManager {
         if (!response.toolCalls.length) {
           // 最终回复按 Bot 定义的展示格式落盘（例如 Lingo 把 JSON 格式化成「原文/译文/语言/定义」）
           const finalText = task.module.formatResult ? task.module.formatResult(response.content) : response.content
+          messages[messages.length - 1].content = finalText
           result = finalText
           turnMessages.push(assistantStoredMessage({
             from: `bot:${task.botId}`,
@@ -592,7 +601,7 @@ export class BotManager {
               changes.push(change)
             }
           }
-          const output = outcome.error ? `Error: ${outcome.error.message}` : BotManager.stringifyResult(outcome.output)
+          const output = outcome.error ? `Error: ${outcome.error.message}` : serializeToolResult(outcome.output)
           task.onEvent?.('tool.result', {
             id: outcome.id,
             name: outcome.name,
@@ -683,7 +692,11 @@ export class BotManager {
             data: { turn: task.turn, ...(timedOut ? { timedOut: true } : {}) },
           })
     } finally {
-      this.contexts.delete(entityKey(task.entity))
+      // 失败或取消可能留下未配对的调用，下轮从落盘记录恢复。
+      if (status !== 'completed' || task.module.createCli || task.module.definition.interactionType === 'stateless' ||
+          activeSessionId(task.entity) !== sessionId || this.disposed) {
+        this.contexts.delete(entityKey(task.entity))
+      }
       clearTimeout(timer)
       task.signal?.removeEventListener('abort', abort)
       this.controllers.delete(entityKey(task.entity))
@@ -846,11 +859,11 @@ export class BotManager {
     this.options.onStatus(entity, 'idle')
   }
 
-  /** 新会话只回收当前 Bot 的 CLI 连接，不再从目录映射恢复旧上下文。 */
+  /** 释放指定会话的上下文和 CLI 连接。 */
   async resetCli(entity: SessionEntity): Promise<void> {
     if (entity.kind !== 'bot') return
     if (!entity.conversation && !entity.taskId && !entity.executionId) {
-      await Promise.all([...this.cliClients.keys()].map(key => parseEntityKey(key))
+      await Promise.all([...new Set([...this.cliClients.keys(), ...this.contexts.keys()])].map(key => parseEntityKey(key))
         .filter((scope): scope is SessionEntity => scope?.kind === 'bot' && scope.id === entity.id)
         .map(scope => this.resetCli(scope)))
       return
@@ -911,6 +924,7 @@ export class BotManager {
     this.waiting.length = 0
     const clients = [...this.cliClients.values()]
     this.cliClients.clear()
+    this.contexts.clear()
     await Promise.all(clients.map(client => client.dispose()))
   }
 
@@ -949,14 +963,4 @@ export class BotManager {
     return scoped
   }
 
-  private static stringifyResult(value: unknown): string {
-    if (isImageToolOutput(value)) return value.text
-    if (typeof value === 'string') return value
-    if (value === undefined) return ''
-    try {
-      return JSON.stringify(value) ?? ''
-    } catch {
-      return String(value)
-    }
-  }
 }
