@@ -165,6 +165,7 @@ function createTestingBridge(): TestingBridge {
             },
           ],
           activeProfileId: 'test-profile',
+          webSearchApiKey: '',
           agentSystemPrompt: '',
           agentUsageRules: '',
           panelAppIds: [],

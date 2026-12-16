@@ -20,7 +20,7 @@ export const SUMMON_COMPACT_MAX_RATIO = 0.55
 /** 对话卡窗口顶部与工作区顶部的距离。 */
 export const SUMMON_EXPANDED_TOP_OFFSET = 12
 /** 卡片底边与工作区底部的距离。 */
-export const SUMMON_BOTTOM_OFFSET = 28
+export const SUMMON_BOTTOM_OFFSET = 0
 
 /** 主进程下发给渲染层的尺寸信息。 */
 export interface SummonMetrics {

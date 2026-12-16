@@ -12,9 +12,11 @@
 
 - **LLM 策略**：全真实调用。凭据零配置：直接读用户配置（`~/.parallax/setting/parallax_settings.json`）的当前 profile，与生产 `withLlmConfig` 同一来源同一语义 → 经 `settings.provision` 写入隔离数据根 → app 侧仍走生产读设置链路；apiKey 不进用例、报告与事件记录。
 - **确定性检查（不依赖 LLM）**：`npm run test:session`（会话目录布局、清空换目录、写入守卫与旧会话丢弃）、`npm run test:bot`（Bot 定义、用户目录加载、会话执行、状态与工具权限）、`npm run test:trace`（请求报文脱敏、内联载荷省略、单条 4MB、错误合并、换会话后的文件）。
+- **联网工具确定性检查**：`npm run test:web-tools`，使用隔离设置目录和接口替身，覆盖独立密钥保存／清除、请求格式、结果来源、空搜索、正文截断、无效参数、服务错误、响应大小限制和取消，不消耗真实搜索额度。
+- **Bot 后台检查**：`npm run test:bot-background`，隔离数据根，覆盖 CJS/ESM、自动热重载、失败版本隔离、轮询清理、删除前中止与等待、资讯配置修改、每日触发、跨重载去重、暂停、错过跳过及 Task 删除清理；`test:bot` 同时验证后台续原 Task、单独取消排队唤醒、跨 Bot 与已删除 Task 拒绝发送。不访问真实搜索或外部模型。
 - **Task 与一次性检查**：`test:bot` 覆盖必填字段、可见清单过滤、同 Bot 多 Task 隔离、冷启动读取与继续、删除、CLI 历史重放；`test:wake` 覆盖一次性成功／失败／取消仅发送一次结果、不写主 Agent 通知、不唤醒，以及诊断保留。真实模型委托用例用 `expect.botResult` 等待消息卡事件，具体写法见 [测试指南](../../testing/README.md)。
 - **常驻 CLI 检查**：`test:bot` 中的 `codex-bot.spec.ts` 使用 `cli-fixture.ts` 启动真实本地协议替身，验证两种客户端跨轮 PID 不变、切换目录后新开、中文跨字节解码、完成前正文增量、协议中断后的连接复用、超时兜底回收、崩溃重连、配置变化及销毁；不启动真实模型调用，不读取真实 CLI 历史。Bot 集成用例同时断言无代理模型调用和工具事件，结果直接保存为助手正文；会话边界用例覆盖清空、执行中切换与持久 Task 重载，确认清空事件、消息隔离、已存历史重放及不使用 resume／旧映射。
-- **密码库确定性检查**：`npm run test:vault`，覆盖自由文本加密落盘、换行与空格保留、错误 PIN 与锁定访问限制、旧 CBC 条目字段合并兼容、编辑与空白正文校验、写盘失败回滚及损坏文件保护；数据根使用独立临时目录。
+- **密码库确定性检查**：`npm run test:vault`，覆盖自由文本加密落盘、换行与空格保留、错误 PIN 与锁定访问限制、离开密码本五分钟自动锁定、返回取消计时及连续切页不延长倒计时、手动锁定清理旧计时、旧 CBC 条目字段合并兼容、编辑与空白正文校验、写盘失败回滚及损坏文件保护；数据根使用独立临时目录。
 - **选区分析确定性检查**：`npm run test:selection`，通过本地 HTTP 服务检查单次无工具请求、原样追加解释问题、携带当前历史、分析前后会话／上下文／日志／轨迹及事件不变，以及取消和空白选区不发起模型请求；数据根使用独立临时目录。
 - **断言两层**：硬断言（确定性：agent.done / 工具调用子序列 / 文件终态 equals·contains·matches / frozen 冻结哨兵 / maxToolCalls / 命令应答 resultPaths·resultEquals·resultNear）+ 软断言（`judge:` 自然语言标准，复用生产 `llm/client.ts` 判定，输出 pass/reason/evidence）。
 - **判定分流**：断言失败 = 产品问题（exit 1）；LLM 网络/凭据/judge 故障 = 环境失败（YAML 用例自动重试 1 次，quick 默认不重试，可 `--retry`；仍失败则 exit 2）。重试通过标记 `[重试后]` 不算产品失败。
@@ -23,3 +25,7 @@
 - **用例**：`testing/cases/*.yaml`（声明式，进 git），目录模板在 `testing/fixtures/`；`tags: [smoke]` 标最小集。多步用例支持 `${caseDir}` 绝对路径及 `${questionId}` 占位符（ask_user 应答链路）。对话数据落在隔离数据根的 `sessions/`、`tasks/` 与 `bot-runs/`，runner 在每个用例开始前发 `conversation.reset`（删除所有实体会话目录、清空记忆库并复位 runtime），case 之间互相隔离。测试桥另提供 `session.get` / `session.clear`（按实体读快照 / 清空并新开会话）；`logs.read` 的 `conversation` 目标读当前 Agent 会话 `logs.jsonl`。字段、断言与 judge 写法见 [testing/README.md](../../testing/README.md)。
 - **报告**：运行目录跑完后语义化重命名，格式 `<本地YYYYMMDD-HHmmss>__<all|smoke|filter-<子串>|quick[-<名字>]>__p<通过>-f<失败>-e<环境失败>`（例：`20261109-162256__all__p3-f0-e0`、`20261109-162313__filter-write__p1-f0-e0`），目录名即可判断哪次运行、跑了什么、结果如何。目录内 `result.jsonl`（机器读）+ `report.md`（失败节自包含：事件时间线、工具表、断言详情、日志切片、judge 理由——**AI 代理只需读 report.md 即可定位，不必访问数据目录**）。保留最近 10 次 run（按修改时间）。
 - **迭代循环（AI 代理照此执行）**：`npm run t -- "<一句话>"` 探针 → 改代码 → `npm run typecheck && npm run typecheck:testing` → `npm run t -- ...` 复测（或 `npm run test:e2e:nobuild -- --failed`）→ 确认后 `--save` 固化 → 提交前 `npm run test:e2e` 全量。`npm run build` 之后才有 out/，`t` 与 `test:e2e:nobuild` 都不自动构建。
+
+成品交付确定性检查使用 node --test testing/artifacts.spec.cjs，隔离 Electron 窗口依赖与临时数据目录，验证二进制交付、覆盖、撤销钩子、失败和取消不通知，以及直接写盘不通知。
+
+桌面通知确定性检查使用 `node --test testing/notifications.spec.cjs`，隔离窗口依赖，验证参数校验、默认对话跳转、正文模式不切换对话、完整 Markdown 快照、窗口加载失败保留通知及成功后补入排队通知。

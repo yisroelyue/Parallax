@@ -29,7 +29,7 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 
 ## 工具按需加载
 
-不常用工具（remember/forget、todo 两个、schedule 三个、Bot 规范读写两个、read_task / list_tasks）标 `ToolDefinition.lazy`：
+不常用工具（remember/forget、todo 两个、schedule 三个、Bot 规范读写两个、read_task / list_tasks、deliver_artifact、send_notification）标 `ToolDefinition.lazy`：
 
 - 默认不进请求的 `tools` 数组，只在 system 前缀「工具索引」块里出现（`buildToolIndexBlock`，只放 name + 一句话 `summary`）；
 - 模型调用 `load_tools`（一次最多 5 个）激活，写入会话级 `AgentSession.activatedTools`，此后本会话每步请求自动带上完整定义；
@@ -37,3 +37,25 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 - `activatedTools` 不落盘；`/clear`、`/retry`、重启后重新按需加载；
 - Bot 作用域不启用 lazy：`definitionsForBot()` 全量注入；主 Agent 的自动/内部回合（Bot 委托唤醒、定时任务）与用户回合使用同一套工具，lazy 工具同样经 `load_tools` 按需加载，仅按可见性过滤 `internalOnly` 与 `userTurnOnly`（后者只在用户回合暴露）；
 - 常驻工具：文件读写/搜索/命令、`ask_user_question`、`delegate_to_bot`、`list_memories`（查询资料类记忆高频，直接注入）、`load_tools`。
+
+## 联网搜索与网页读取
+
+主 Agent 常驻提供 `web_search({ query, count? })` 和 `web_fetch({ url })`，在 `tools/web-tools.ts` 注册。两者是普通函数工具，与聊天模型平台无关；用户 Bot 需要在共享工具白名单中显式声明。搜索目前通过 DeepSeek 独立 Search API 返回标题、网址、摘要、发布时间，默认 5 条、最多 10 条；读取通过 Fetch API 返回 Markdown，最多 30000 字符，超出标记 `truncated`。网页资料只作为外部信息，答复应引用实际返回的网址。
+
+设置 → 工具 → 联网搜索中的 DeepSeek 官方 Key 对应 `AppSettings.webSearchApiKey`，与聊天模型配置独立；默认空字符串，每次调用从设置服务读取，保存或清除后无需重启。请求仅由主进程发往官方 `https://api.deepseek.com/v1/tools/search`、`fetch`，密钥不进入工具参数、结果或模型上下文。请求支持取消，60 秒超时，响应最多 2MiB；错误响应只输出本地提示和状态码，不透传服务端正文。接口规范见 [DeepSeek Search & Fetch](https://api-docs.deepseek.com/guides/search/)。
+
+## 成品交付
+
+按需加载工具 deliver_artifact 接收源文件绝对路径 path 和可选成品名 name（默认源文件名），支持普通文件（含二进制）。制作阶段使用临时目录，完成后每个成品调用一次。保留源文件，复制到成品目录暂存文件，成功后原子替换目标并通知。同名覆盖接入撤销钩子，失败或提交前取消不通知。同名可见或排队通知原地刷新。后续修改源文件后再次交付。用户指定其他位置时按要求存。
+
+主 Agent 通过 load_tools 按需激活；内置 Draft、Forge、Programer、CodeReviewer 白名单包含该工具，用户 Bot 需显式声明，Bot 白名单内仍全量注入。CLI Bot 暂不接入。目录监听仅刷新列表，直接写盘及 artifacts.add 不发通知。
+
+## 主动通知工具
+
+`tools/notification-tools.ts` 提供 `registerNotificationTools`，定义 `send_notification({ title, body, openMode? })`，发送桌面通知并返回通知 ID。标题最多 100 字符，正文最多 2000 字符，均不可为空；`openMode` 默认 `conversation`，打开调用方对话；资讯、公告等阅读内容使用 `content`，点击后在独立窗口查看 Markdown 正文和来源链接。复用桌面通知的可见队列和关闭交互，窗口行为见[桌面消息通知](./ui.md#桌面消息通知)。
+
+已在 core 注册，主 Agent 通过 load_tools 按需激活，Bot 通过白名单声明且白名单内仍全量注入；内置资讯 Bot 使用它主动推送资讯。成品交付仍通过原有交付事件自动通知，与该工具独立。
+
+## Bot 后台入口
+
+`services/bot-background.ts` 管理每个 Bot 的后台启动、热重载、中止和退出，不解释定时业务。脚本通过宿主 `ctx.send` 进入原有 BotManager 的 Task 队列，取消信号支持单独移除排队唤醒。生命周期、脚本协议与资讯 Bot 示例统一见 [Bot 后台脚本](./bots.md#后台脚本与热重载)。现有 Scheduler 的单次提醒语义保持不变。

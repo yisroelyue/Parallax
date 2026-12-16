@@ -34,6 +34,53 @@ test('主密码校验与防止重复初始化覆盖密码库', async () => {
   assert.equal(await readFile(file, 'utf8'), previous)
 })
 
+test('离开密码本五分钟锁定，返回取消计时，再次离开重新计时', async (context) => {
+  await vault.setupVault('1234')
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  let lockedCount = 0
+  const stopLocked = vault.onVaultLocked(() => { lockedCount += 1 })
+  context.after(stopLocked)
+  vault.scheduleVaultAutoLock()
+  context.mock.timers.tick(5 * 60 * 1000 - 1)
+  assert.equal(vault.isVaultUnlocked(), true)
+  assert.equal(lockedCount, 0)
+  vault.cancelVaultAutoLock()
+  context.mock.timers.tick(5 * 60 * 1000)
+  assert.equal(vault.isVaultUnlocked(), true)
+  vault.scheduleVaultAutoLock()
+  context.mock.timers.tick(5 * 60 * 1000 - 1)
+  assert.equal(vault.isVaultUnlocked(), true)
+  assert.equal(lockedCount, 0)
+  context.mock.timers.tick(1)
+  assert.equal(vault.isVaultUnlocked(), false)
+  assert.equal(lockedCount, 1)
+  assert.throws(() => vault.listEntries(), /已锁定/)
+})
+
+test('离开后连续切页和隐藏不立即锁定，也不延长五分钟倒计时', async (context) => {
+  await vault.setupVault('1234')
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  vault.scheduleVaultAutoLock()
+  context.mock.timers.tick(2 * 60 * 1000)
+  vault.scheduleVaultAutoLock()
+  assert.equal(vault.isVaultUnlocked(), true)
+  context.mock.timers.tick(3 * 60 * 1000 - 1)
+  assert.equal(vault.isVaultUnlocked(), true)
+  context.mock.timers.tick(1)
+  assert.equal(vault.isVaultUnlocked(), false)
+})
+
+test('手动锁定立即生效，旧倒计时不会锁定之后的新解锁', async (context) => {
+  await vault.setupVault('1234')
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  vault.scheduleVaultAutoLock()
+  vault.lockVault()
+  assert.equal(vault.isVaultUnlocked(), false)
+  assert.equal(await vault.unlockVault('1234'), true)
+  context.mock.timers.tick(5 * 60 * 1000)
+  assert.equal(vault.isVaultUnlocked(), true)
+})
+
 test('自由文本加密落盘，读写与复制保留全文、空格和换行', async () => {
   await vault.setupVault('123456')
   const content = '  私密账号\n秘密口令🔑\r\n私密备注\n  '

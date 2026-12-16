@@ -149,6 +149,12 @@
   -webkit-user-select: text;
 }
 
+/* 用户消息与 Agent 转发的任务原文都保留换行与缩进，长串（路径/URL）允许折行。 */
+.msg-bubble-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @keyframes msg-enter {
   from {
     opacity: 0;

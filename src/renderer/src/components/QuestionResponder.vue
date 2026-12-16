@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 提问回答控件：输入框和桌面通知复用同一份逐题选择逻辑。
+ * 提问回答控件：输入框内逐题选择与作答逻辑。
  * choice 单选：点选项直接提交本题（零操作路径）；multiSelect：勾选后
  * 「确认本题并继续」；每题支持自定义答案（可与选项合并）。
  * 多题逐题确认，全部确认后一次性 user.answer；Esc = 取消提问（终止提问方本轮）。
@@ -122,7 +122,7 @@ function cancelQuestion(): void {
 .qc-tag { padding: 1px 8px; border-radius: var(--radius-tag); background: var(--accent-soft); color: var(--accent-deep); font-size: var(--font-size-question-meta); font-weight: 600; }
 .qc-count { color: var(--ink3); font-size: var(--font-size-question-meta); font-family: var(--font-code); }
 .qc-scroll { max-height: 360px; overflow-y: auto; padding: 12px 14px; }
-.qc-question { margin: 0 0 10px; overflow: hidden; color: var(--ink); font-size: var(--font-size-chat-list); white-space: nowrap; text-overflow: ellipsis; }
+.qc-question { margin: 0 0 10px; color: var(--ink); font-size: var(--font-size-chat-list); white-space: pre-wrap; overflow-wrap: anywhere; }
 .qc-options { display: grid; gap: 6px; }
 .qc-option { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border: 1px solid var(--line-soft); border-radius: var(--radius-control); background: var(--surface); color: var(--ink2); font-size: var(--font-size-task-meta); text-align: left; transition: border-color var(--duration-fast), background var(--duration-fast); }
 .qc-option:hover { border-color: var(--accent-deep); background: var(--hover); color: var(--ink); }

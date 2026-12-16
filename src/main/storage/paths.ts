@@ -20,6 +20,7 @@ export const PARALLAX_PATHS = {
   uiSettingsFile: join(PARALLAX_HOME, 'setting', 'ui_settings.json'),
   panelRecentItemsFile: join(PARALLAX_HOME, 'setting', 'panel_recent_items.json'),
   personalityFile: join(PARALLAX_HOME, 'setting', 'personality.json'),
+  vaultFile: join(PARALLAX_HOME, 'setting', 'parallax_vault.json'),
   /** 唯一会话根：agent / bot-<id>，每个实体下都是时间戳会话目录 */
   sessionsDir: join(PARALLAX_HOME, 'sessions'),
   tasksDir: join(PARALLAX_HOME, 'tasks'),
@@ -31,7 +32,6 @@ export const PARALLAX_PATHS = {
   artifactsDir: join(PARALLAX_HOME, 'artifacts'),
   tmpDir: join(PARALLAX_HOME, 'tmp'),
   undoDir: join(PARALLAX_HOME, 'undo'),
-  vaultFile: join(PARALLAX_HOME, 'parallax_vault.json'),
   todoDir: join(PARALLAX_HOME, 'todo'),
   todoFile: join(PARALLAX_HOME, 'todo', 'todos.json'),
   /** 长期记忆库（node:sqlite） */

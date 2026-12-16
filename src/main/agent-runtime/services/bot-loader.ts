@@ -139,7 +139,7 @@ async function scanUserBots(): Promise<BotCatalog> {
       // 其它目录只有在出现定义文件迹象时才报错，避免把纯运行目录当成写坏的 Bot。
       if (builtin.has(id)) continue
       const root = userBotDir(id)
-      const looksLikeDefinition = ['tools.js', 'tools.mjs', 'rules.md', ...BOT_AVATAR_FILES, 'welcome.vue']
+      const looksLikeDefinition = ['tools.js', 'tools.mjs', 'background.js', 'background.mjs', 'rules.md', ...BOT_AVATAR_FILES, 'welcome.vue']
         .some((name) => existsSync(join(root, name)))
       if (looksLikeDefinition) errors.push({ id, path, message: '缺少 bot.json' })
       continue

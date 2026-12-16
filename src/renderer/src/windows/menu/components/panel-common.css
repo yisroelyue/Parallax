@@ -1,5 +1,36 @@
 /* 右侧面板与抽屉共用样式：区块标题、标题操作按钮、空态文案、演示行基础布局。 */
 
+/* 资料页面标题与侧栏小标签分开，记忆与成品共用同一层级。 */
+.panel-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px 0 14px;
+  border-bottom: 1px solid var(--agent-rule);
+}
+
+.panel-page-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--agent-ink);
+  font-size: var(--font-size-panel-title);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: normal;
+}
+
+.panel-page-title button {
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.panel-page-title button:hover { color: var(--accent-deep); }
+
 .agent-side-label-title {
   display: block;
   width: 100%;

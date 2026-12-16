@@ -1,9 +1,11 @@
 import { ToolRegistry, type FileUndoHooks } from './tools/types.js';
 import { AgentRuntime } from './agent/runtime.js';
 import { registerFilesystemTools } from './tools/fs-tools.js';
+import { registerArtifactTools } from './tools/artifact-tools.js';
 import { registerShellTools } from './tools/shell-tools.js';
 import { registerGlobTool } from './tools/glob-tools.js';
 import { registerGrepTool } from './tools/grep-tools.js';
+import { registerWebTools } from './tools/web-tools.js';
 import { registerBotTools } from './tools/bot-tools.js';
 import { registerAskUserTool } from './tools/ask-user.js';
 import { registerMemoryTools } from './tools/memory-tools.js';
@@ -11,6 +13,8 @@ import { registerBotRulesTools } from './tools/bot-rules-tools.js';
 import { registerLoadTools } from './tools/load-tools.js';
 import { registerTodoTools } from './tools/todo-tools.js';
 import { registerScheduleTools } from './tools/schedule-tools.js';
+import { registerNotificationTools } from './tools/notification-tools.js';
+import { BotBackgroundHost } from './services/bot-background.js';
 import { Scheduler } from './services/scheduler.js';
 import type { ScheduledTask } from './services/schedule-store.js';
 import type { LlmConfig } from './llm/client.js';
@@ -39,14 +43,18 @@ export class AgentCore {
   readonly agent: AgentRuntime;
   readonly bots: BotManager;
   readonly scheduler: Scheduler;
+  readonly backgrounds: BotBackgroundHost;
   private scheduleHandler: ((task: ScheduledTask) => Promise<string | void>) | null = null;
 
   constructor(options: AgentCoreOptions) {
     const registry = new ToolRegistry();
     registerFilesystemTools(registry);
+    registerArtifactTools(registry);
     registerShellTools(registry);
     registerGlobTool(registry);
     registerGrepTool(registry);
+    registerWebTools(registry);
+    registerNotificationTools(registry);
     registerAskUserTool(registry);
     // 桌面与浏览器工具保留独立实现，本版暂不注册，Bot 和 Agent 均不可用。
     registerMemoryTools(registry);
@@ -69,6 +77,14 @@ export class AgentCore {
     this.agent = new AgentRuntime(registry, options.fileUndo);
     this.scheduler = new Scheduler({ onFire: (task) => this.fireScheduled(task) });
     registerScheduleTools(registry, this.scheduler);
+    this.backgrounds = new BotBackgroundHost({
+      send: async (botId, input) => {
+        const result = await this.bots.send(botId, input.message, 'agent', {
+          taskId: input.taskId, signal: input.signal, wakeAgent: false,
+        });
+        return result.completion;
+      },
+    });
   }
 
   setScheduleHandler(handler: (task: ScheduledTask) => Promise<string | void>): void {
@@ -90,7 +106,7 @@ export class AgentCore {
   dispose(): Promise<void> {
     if (this.disposing) return this.disposing;
     this.scheduler.dispose();
-    this.disposing = this.bots.dispose();
+    this.disposing = this.backgrounds.dispose().then(() => this.bots.dispose());
     return this.disposing;
   }
 }

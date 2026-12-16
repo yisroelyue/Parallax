@@ -10,7 +10,7 @@ export const programerBotModule: BotModule = {
     name: 'Programer',
     tag: '编程开发',
     description: '阅读项目代码，完成编程需求、修复问题、重构与代码审查，并运行必要的检查验证结果。',
-    tools: ['read', 'write', 'edit', 'delete', 'glob', 'grep', 'execute_command', 'ask_user_question'],
+    tools: ['deliver_artifact', 'read', 'write', 'edit', 'delete', 'glob', 'grep', 'execute_command', 'ask_user_question'],
     maxSteps: 60,
     timeoutMs: 600_000,
   },

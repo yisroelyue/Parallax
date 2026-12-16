@@ -14,8 +14,7 @@ export const IPC = {
   notificationChanged: 'notification:changed',
   notificationDismiss: 'notification:dismiss',
   notificationOpen: 'notification:open',
-  notificationAnswer: 'notification:answer',
-  notificationCancelQuestion: 'notification:cancel-question',
+  notificationContent: 'notification:content',
   notificationInputContext: 'notification:input-context',
   notificationResize: 'notification:resize',
 
@@ -87,6 +86,8 @@ export const IPC = {
   vaultSetup: 'vault:setup',
   vaultUnlock: 'vault:unlock',
   vaultLock: 'vault:lock',
+  vaultLocked: 'vault:locked',
+  vaultSetActive: 'vault:set-active',
   vaultList: 'vault:list',
   vaultCopy: 'vault:copy',
   vaultAdd: 'vault:add',
@@ -115,11 +116,10 @@ export const IPC = {
   prefsGetMenuLayout: 'prefs:get-menu-layout',
   prefsSaveMenuLayout: 'prefs:save-menu-layout',
 
-  /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 流式中保持不收起 / 显示时聚焦输入框 */
+  /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 显示时聚焦输入框 */
   summonResize: 'summon:resize',
   summonHide: 'summon:hide',
   summonSetExpanded: 'summon:set-expanded',
-  summonKeepOnBlur: 'summon:keep-on-blur',
   summonFocusInput: 'summon:focus-input',
   /** 主进程下发紧凑态尺寸上限（显示/切换显示器时推送）。 */
   summonMetrics: 'summon:metrics',

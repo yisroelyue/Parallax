@@ -7,6 +7,7 @@ import {
 } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { EventEmitter } from 'node:events'
 import type { VaultEntry } from '../../shared/types'
 import { PARALLAX_PATHS } from '../storage/paths'
 
@@ -58,6 +59,27 @@ interface VaultPayload {
 let entries: VaultEntry[] | null = null
 let derivedKey: Buffer | null = null
 let saltHex: string | null = null
+let lockTimer: ReturnType<typeof setTimeout> | undefined
+const vaultEvents = new EventEmitter()
+
+/** 同步通知窗口清除锁定后的明文与未保存草稿。 */
+export function onVaultLocked(listener: () => void): () => void {
+  vaultEvents.on('locked', listener)
+  return () => { vaultEvents.off('locked', listener) }
+}
+
+/** 返回密码本页面时取消自动锁定倒计时。 */
+export function cancelVaultAutoLock(): void {
+  clearTimeout(lockTimer)
+  lockTimer = undefined
+}
+
+/** 离开密码本后保留五分钟，连续切页或隐藏不会延长已有倒计时。 */
+export function scheduleVaultAutoLock(): void {
+  if (lockTimer) return
+  lockTimer = setTimeout(lockVault, 5 * 60 * 1000)
+  lockTimer.unref()
+}
 
 export function isVaultUnlocked(): boolean {
   return entries !== null
@@ -172,10 +194,12 @@ export async function unlockVault(pin: string): Promise<boolean> {
 
 /** 锁定：清除内存中的明文条目与派生密钥。 */
 export function lockVault(): void {
+  cancelVaultAutoLock()
   entries = null
   derivedKey?.fill(0)
   derivedKey = null
   saltHex = null
+  vaultEvents.emit('locked')
 }
 
 function requireUnlocked(): VaultEntry[] {

@@ -48,6 +48,7 @@
 - Codex、Claude 直连绕过上述 Bot 模型请求，通过常驻连接由 CLI 独立维护上下文；Parallax 保存用户原文与 CLI 最终答复，正文增量直接进入对话草稿。停止优先中断当前轮而保留进程，清空后晚到增量仍受会话守卫限制；具体连接、目录与上下文边界见 [CLI 代理分工与结果返回](./bots.md#cli-代理分工与结果返回)。
 - 持续性 Bot 唤醒：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 立即返回 `{ botId, botName, delegationId, status, wakeAgent }`；用户回合 `wakeAgent` 默认 true，自动回合默认 false。成功、失败和取消（含排队取消）都保存结果通知，再按策略唤醒。`notify_agent({ message, wakeAgent? })` 默认只保存进度，显式 true 才请求唤醒。`channel.ts` 合并短时间内的通知，主 Agent 空闲时用 `resumeInternal` 消费已有上下文，不重复追加输入；忙碌/等待回答时排队，停止/取消提问/清空使待唤醒与旧委托的唤醒资格失效。旧会话结果不进入新会话。后台答复经 `session.message` 推送，输入坞按实体状态显示停止按钮。`npm run test:wake` 验证此链路和消息兼容。
 - 定时任务：`schedule_wake` 写 `~/.parallax/schedule/schedule.json`，`scheduler.ts` 到点回调 `target`——`bot` 直接调 `BotManager.send` 起一个 Bot 会话回合，`agent` / `user` 走内部事件回合（`target: 'user'` 只允许直接转达，不给工具）；到点后 Agent 的答复作为普通助手消息落盘显示；先落盘 `firedAt` 再执行（宁可漏一次不重复），应用没运行时不触发，下次启动按 `missedPolicy` 补发或跳过，电源恢复时重新对齐。
+- Bot 自有后台脚本不走上述单次调度器，通过 `ctx.send` 继续明确指定的已有 Task；不自动新建 Task，不跨 Bot，也不唤醒主 Agent。业务规则与恢复策略由 Bot 自己维护，详见 [Bot 后台脚本](./bots.md#后台脚本与热重载)。
 - 记忆注入不做按轮检索：偏好全量注入；长期资料（reference）不注入，由 Agent 调用 `list_memories` 主动查。记忆库 `~/.parallax/memory/memory.sqlite`（`node:sqlite` 动态 import，失败降级不影响对话）；近重复合并、`supersedes` 标记取代。
 - 记忆只有两类：`preference`（偏好，仅当用户明确要求记住时才写）、`reference`（密码/账户/路径/项目结构等长期资料，允许明文）。旧分类 `activity` / `constraint` / `fact` / `decision` 在打开记忆库时清除，不做迁移。工具、用户与主 Agent 写入走同一实现；没有归档抽取，记忆使用规则直接写在 `AGENT_SYSTEM_PROMPT`。
 
@@ -58,6 +59,10 @@
 会话详情弹窗对主 Agent 和普通 Bot 提供「上下文 / 轨迹 / 日志」三个页签；Codex、Claude 直连只提供「上下文 / 日志」，隐藏轨迹，均默认打开上下文。复制、刷新与展示预算共用同一实现。上下文按实体读取：Agent 使用 `previewMessages`，普通 Bot 执行中读取本轮实际消息与白名单工具，空闲时使用与执行共用的提示词构造方法，从当前会话原文重建；CLI 可见范围见 [Bot 文档](./bots.md#cli-代理分工与结果返回)。查看不会创建 Bot 会话；尚未创建会话时，规范里的 `{{PARALLAX_TEMP_DIR}}` 保留占位符，首次执行才替换为实际目录。清空后不再展示旧会话的执行中上下文。
 
 所有用户数据在 `~/.parallax/`（路径常量见 `src/main/storage/paths.ts`）：主会话、Task、一次性诊断的根目录见本页上节；`bots/<id>/` 容纳 Bot 定义与持久数据（`bot.json`、工具、规范、头像与 `data/`）；其余包括 `memory/`、`browser/`、`setting/`、`todo/`、`undo/`、`schedule/`、`artifacts/`、`token-usage/` 等目录。`log/` 只放应用运行日志。
+
+密码本文件统一保存在 `setting/parallax_vault.json`，读写均使用 `PARALLAX_PATHS.vaultFile`；已有根目录下的 `parallax_vault.json` 需手动移入 `setting/`，不自动迁移。
+
+全局制作临时目录 `PARALLAX_PATHS.tmpDir`（`~/.parallax/tmp/`）在每次应用启动取得单实例锁后、注册 IPC 与启动 Agent 前清空并重建；清理失败记录警告并继续启动。已交付的 `artifacts/` 成品与各会话内的 `tmp/` 不受影响；再次启动已运行的应用只唤出窗口，不触发清理。测试模式通过 `PARALLAX_TEST_HOME` 清理隔离数据根下的同名目录。
 
 旧数据不写迁移代码：旧 `conversation/`、`bot-conversation/`、`bot-data/`、`bot-rules/` 与旧的用户 Bot 定义不再读取，可手动删除（`paths.ts` 里仍保留旧目录常量与辅助函数，但业务已不再读写）。`log/` 仍是当前应用日志目录，不要删。
 

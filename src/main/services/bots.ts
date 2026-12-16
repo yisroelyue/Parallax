@@ -7,6 +7,7 @@ import { getSessionStatus, botExecutionEntities, listBotTasks, deleteBotTask } f
 import { PARALLAX_PATHS, sessionEntityDir } from '../storage/paths'
 import { flushSessionLogs } from '../agent-runtime/session-log'
 import { flushSessionTrace } from '../agent-runtime/trace-log'
+import { stopBotBackgrounds } from '../agent-runtime/services/bot-background'
 
 /** 规范读写与变更订阅：主进程 IPC 与 Agent 工具共用同一实现。 */
 export {
@@ -77,11 +78,16 @@ export async function deleteUserBot(botId: string): Promise<void> {
   }
   const stat = await lstat(target)
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Bot 目录无效')
-  for (const entity of executions) {
-    await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
-    if (entity.kind === 'bot' && entity.taskId) await deleteBotTask(entity)
+  const resumeBackground = await stopBotBackgrounds(botId)
+  try {
+    for (const entity of executions) {
+      await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
+      if (entity.kind === 'bot' && entity.taskId) await deleteBotTask(entity)
+    }
+    await rm(target, { recursive: true, force: false })
+    // 会话与定义分根；删除 Bot 时一并清掉，避免孤儿会话。
+    await rm(sessionEntityDir({ kind: 'bot', id: botId }), { recursive: true, force: true })
+  } finally {
+    resumeBackground()
   }
-  await rm(target, { recursive: true, force: false })
-  // 会话在 sessions/bot-<id>/，与定义分根；删除 Bot 时一并清掉，避免孤儿会话
-  await rm(sessionEntityDir({ kind: 'bot', id: botId }), { recursive: true, force: true })
 }

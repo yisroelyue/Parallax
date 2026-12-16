@@ -2,8 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { VaultEntry, VaultStatus } from '@shared/types'
 import { toPlain } from '@shared/plain'
+import { IPC } from '@shared/channels'
 import { IconKey, IconLock, IconPlus, IconSearch, IconCopy, IconPencil, IconTrash, IconCheck, IconShieldLock } from '@tabler/icons-vue'
 import { showToast } from '@renderer/services/toast'
+
+const props = withDefaults(defineProps<{ lockOnUnmount?: boolean }>(), { lockOnUnmount: true })
 
 const status = ref<VaultStatus>({ hasVault: false, unlocked: false, count: 0 })
 const items = ref<VaultEntry[]>([])
@@ -32,7 +35,7 @@ const filtered = computed(() => {
   return items.value.filter((item) => `${item.title} ${item.content}`.toLocaleLowerCase().includes(query))
 })
 
-/** 所有异步结果在卸载后丢弃；关闭抽屉的锁定请求排在正在执行的操作之后。 */
+/** 所有异步结果在卸载后丢弃。 */
 async function perform(action: () => Promise<void>): Promise<void> {
   if (busy.value || disposed) return
   busy.value = true
@@ -86,11 +89,7 @@ function clearEditor(): void {
 
 async function lock(): Promise<void> {
   if (busy.value) return
-  items.value = []
-  status.value.unlocked = false
-  search.value = ''
-  deleting.value = copied.value = null
-  clearEditor()
+  clearLockedState()
   await perform(async () => {
     const current = await window.parallax.vault.lock()
     if (!disposed) status.value = current
@@ -99,6 +98,20 @@ async function lock(): Promise<void> {
   await nextTick()
   pinInput.value?.focus()
 }
+
+/** 隐藏不重置页面，只有真正锁定时清除敏感内容。 */
+function clearLockedState(): void {
+  items.value = []
+  status.value.unlocked = false
+  search.value = ''
+  deleting.value = copied.value = null
+  pin.value = confirmation.value = ''
+  error.value = live.value = ''
+  clearTimeout(copyTimer)
+  clearEditor()
+}
+
+const stopVaultLocked = window.parallax.on(IPC.vaultLocked, clearLockedState)
 
 async function edit(item: VaultEntry | null): Promise<void> {
   original.value = item
@@ -148,11 +161,14 @@ async function remove(item: VaultEntry): Promise<void> {
 onMounted(load)
 onBeforeUnmount(() => {
   disposed = true
+  stopVaultLocked()
   clearTimeout(copyTimer)
   items.value = []
   pin.value = confirmation.value = ''
   clearEditor()
-  void window.parallax.vault.lock().catch(() => showToast('密码本锁定失败，请重新打开后锁定', 'error'))
+  if (props.lockOnUnmount) {
+    void window.parallax.vault.lock().catch(() => showToast('密码本锁定失败，请重新打开后锁定', 'error'))
+  }
 })
 </script>
 

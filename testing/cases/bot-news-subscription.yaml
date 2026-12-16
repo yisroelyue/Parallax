@@ -1,0 +1,33 @@
+name: bot-news-subscription
+description: 资讯 Bot 通过自然对话创建订阅、修改时间并暂停，沿用同一 Task。
+timeoutMs: 120000
+retryOnEnvError: 0
+steps:
+  - to: bot:news
+    send:
+      type: chat.start
+      payload:
+        message: 请每天电脑本地时间早上八点给我推送一条科技资讯，现在只设置订阅，不要立即搜索或推送。
+    expect:
+      done: true
+      noError: true
+      tools: [set_news_subscription]
+      maxToolCalls: 4
+  - send:
+      type: chat.start
+      payload:
+        message: 把每日推送时间改为晚上九点，主题保持不变，不要立即推送。
+    expect:
+      done: true
+      noError: true
+      tools: [set_news_subscription]
+      maxToolCalls: 4
+  - send:
+      type: chat.start
+      payload:
+        message: 暂停这份订阅，保留时间和主题配置。
+    expect:
+      done: true
+      noError: true
+      tools: [set_news_subscription]
+      maxToolCalls: 4

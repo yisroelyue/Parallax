@@ -237,8 +237,8 @@ function timeLabel(value: string): string {
 
 <template>
   <section class="memory-page">
-    <header class="page-heading">
-      <h2 class="agent-side-label-title">记忆</h2>
+    <header class="panel-page-heading">
+      <h2 class="panel-page-title">记忆</h2>
       <div class="memory-help">
         <button type="button" aria-label="记忆功能说明" aria-describedby="memory-help-text">?</button>
         <p id="memory-help-text" role="tooltip">偏好仅在明确要求记住时保存并注入上下文；长期资料由 Agent 按需查询。这里可以核对、修改或删除已保存的记忆。</p>
@@ -388,27 +388,9 @@ function timeLabel(value: string): string {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 4px;
+  padding: 8px;
   overflow: auto;
 }
-.page-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--agent-rule);
-}
-.page-heading .agent-side-label-title {
-  flex: 1;
-  width: auto;
-  margin: 0;
-  padding-bottom: 0;
-  border: 0;
-  cursor: default;
-}
-.page-heading .agent-side-label-title:hover { background: transparent; }
 .memory-help { position: relative; flex: none; }
 .memory-help button {
   display: grid;
@@ -520,7 +502,7 @@ function timeLabel(value: string): string {
   gap: 5px;
   padding: 4px 11px;
   border: 1px solid var(--line-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink2);
   font-size: 12px;
@@ -545,7 +527,7 @@ function timeLabel(value: string): string {
 }
 .memory-row {
   min-width: 0;
-  padding: 8px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--agent-rule);
 }
 .memory-row:hover { background: var(--agent-surface); }
@@ -559,7 +541,7 @@ function timeLabel(value: string): string {
   flex: none;
   padding: 0 7px;
   border-radius: var(--radius-tag);
-  font-size: 10px;
+  font-size: var(--font-size-panel-tag);
   line-height: 17px;
   font-weight: 600;
 }
@@ -568,7 +550,8 @@ function timeLabel(value: string): string {
 .memory-kind.reference { background: var(--info-soft); color: var(--info); }
 .memory-row-meta time {
   color: var(--ink3);
-  font: 10px var(--font-code);
+  font-size: var(--font-size-panel-meta);
+  font-variant-numeric: tabular-nums;
 }
 .memory-item-actions {
   display: flex;
@@ -590,6 +573,8 @@ function timeLabel(value: string): string {
 }
 .memory-row:hover .memory-item-edit,
 .memory-row:hover .memory-item-remove,
+.memory-row:focus-within .memory-item-edit,
+.memory-row:focus-within .memory-item-remove,
 .memory-item-edit:focus-visible,
 .memory-item-remove:focus-visible { opacity: 1; }
 .memory-item-edit:hover { background: var(--hover); color: var(--ink); }
@@ -606,7 +591,7 @@ function timeLabel(value: string): string {
 .memory-edit-kinds button {
   padding: 3px 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink2);
   font-size: 12px;
@@ -685,10 +670,10 @@ function timeLabel(value: string): string {
   font-size: 12px;
 }
 .memory-content {
-  margin: 3px 0 0;
+  margin: 6px 0 0;
   color: var(--ink);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--font-size-panel-body);
+  line-height: 1.65;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

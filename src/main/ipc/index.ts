@@ -78,6 +78,9 @@ import {
   entryContent,
   listEntries,
   lockVault,
+  onVaultLocked,
+  cancelVaultAutoLock,
+  scheduleVaultAutoLock,
   removeEntry,
   setupVault,
   unlockVault,
@@ -86,12 +89,13 @@ import {
 } from '../services/vault'
 import { addArtifact, deleteArtifact, listArtifacts, openArtifact, openArtifactsDirectory } from '../services/artifacts'
 import { dismissNotification, openNotification, visibleNotifications } from '../services/notifications'
-import { answerNotification, cancelNotificationQuestion, setNotificationInputContext } from '../services/notifications'
+import { setNotificationInputContext } from '../services/notifications'
 import {
   broadcast,
   showSummon,
   getSummonMetrics,
   getWindow,
+  getNotificationContent,
   openSidePanel,
   closeSidePanel,
   positionSidePanel,
@@ -99,7 +103,6 @@ import {
   placeWindow,
   resizeSummon,
   setSummonExpanded,
-  setSummonKeepOnBlur,
   resizeNotification,
   toggleWindowMaximized,
 } from '../windows/manager'
@@ -131,14 +134,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.notificationVisible, () => visibleNotifications())
   ipcMain.handle(IPC.notificationDismiss, (_event, id: unknown) => dismissNotification(asString(id)))
   ipcMain.handle(IPC.notificationOpen, (_event, id: unknown) => openNotification(asString(id)))
-  ipcMain.handle(IPC.notificationAnswer, (event, id: unknown, answers: unknown) => {
-    if (senderWindow(event) !== getWindow('notification')) return
-    return answerNotification(asString(id), answers)
-  })
-  ipcMain.handle(IPC.notificationCancelQuestion, (event, id: unknown) => {
-    if (senderWindow(event) !== getWindow('notification')) return
-    return cancelNotificationQuestion(asString(id))
-  })
+  ipcMain.handle(IPC.notificationContent, (event) => getNotificationContent(senderWindow(event)))
   ipcMain.handle(IPC.notificationInputContext, (event, entityKey: unknown) => {
     if (senderWindow(event) === getWindow('summon')) setNotificationInputContext(asString(entityKey))
   })
@@ -297,6 +293,7 @@ export function registerIpcHandlers(): void {
   })
 
   // 密码库操作共用队列，避免写盘期间锁定或并发编辑造成状态与文件不一致。
+  onVaultLocked(() => broadcast(IPC.vaultLocked, null))
   let vaultQueue = Promise.resolve<unknown>(undefined)
   const vaultHandle = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.handle(channel, (event, ...args) => {
@@ -306,6 +303,10 @@ export function registerIpcHandlers(): void {
     })
   }
   vaultHandle(IPC.vaultStatus, () => vaultStatus())
+  vaultHandle(IPC.vaultSetActive, (event, active: unknown) => {
+    if (active === true && senderWindow(event)?.isVisible()) cancelVaultAutoLock()
+    else scheduleVaultAutoLock()
+  })
   vaultHandle(IPC.vaultSetup, async (_event, pin: unknown) => {
     const value = asString(pin)
     if (!value) throw new Error('主密码不能为空')
@@ -392,9 +393,6 @@ export function registerIpcHandlers(): void {
   })
   ipcMain.handle(IPC.summonSetExpanded, (event, expanded: unknown) => {
     if (senderWindow(event) === getWindow('summon')) setSummonExpanded(expanded === true)
-  })
-  ipcMain.handle(IPC.summonKeepOnBlur, (event, keep: unknown) => {
-    if (senderWindow(event) === getWindow('summon')) setSummonKeepOnBlur(keep === true)
   })
   ipcMain.handle(IPC.summonGetMetrics, (event) => {
     if (senderWindow(event) !== getWindow('summon')) return null

@@ -10,7 +10,7 @@
  */
 import { computed } from 'vue'
 import { IconBell } from '@tabler/icons-vue'
-import type { ChatMessage } from '@shared/chat'
+import type { ChatMessage, ToolEvent } from '@shared/chat'
 import type { BotCard } from '@shared/bot-protocol'
 import MarkdownView from '../../../components/MarkdownView.vue'
 import ToolSteps from './ToolSteps.vue'
@@ -34,10 +34,13 @@ const props = withDefaults(defineProps<{
   failed?: boolean
   /** 与上一条同为当前发言者时，沿用卡片的头像和元信息。 */
   continuation?: boolean
+  /** 外部传入的工具调用列表（消息列表把同一连续助手组的工具合并后只交给首条渲染）。 */
+  toolEvents?: ToolEvent[]
 }>(), { entityKey: 'agent' })
 
 const emit = defineEmits<{ botInfo: [bot: BotCard]; openBot: [botId: string] }>()
 const botResult = computed(() => parseBotResult(props.message))
+const toolEvents = computed(() => props.toolEvents ?? props.message.toolEvents)
 /** 展示去掉开头的【xxx】包装：全角方括号自带左侧留白，会让首行看起来缩进。 */
 function stripNoticeLabel(text: string): string {
   const match = /^【([^】]+)】\s*/.exec(text)
@@ -87,7 +90,7 @@ const timeText = computed(() => {
       <div class="msg-bubble" :class="{ queued: message.queued }">
         <span v-if="message.queued" class="queued-tag">排队中</span>
         <MessageAttachments v-if="message.attachments.length" :items="message.attachments" :entity-key="entityKey" />
-        <span v-if="message.text">{{ message.text }}</span>
+        <span v-if="message.text" class="msg-bubble-text">{{ message.text }}</span>
       </div>
     </div>
     <span v-if="!continuation" class="msg-avatar" :class="{ 'agent-avatar': message.origin === 'agent' }">
@@ -98,7 +101,7 @@ const timeText = computed(() => {
   <div v-else-if="message.todoMode" class="todo-wrap">
     <TodoCard :mode="message.todoMode" />
   </div>
-  <div v-else-if="message.text.trim() || message.toolEvents.length || message.fileChanges.length || streaming" class="msg" :class="{ 'msg-continuation': continuation }">
+  <div v-else-if="message.text.trim() || toolEvents.length || streaming" class="msg" :class="{ 'msg-continuation': continuation }">
     <button v-if="!continuation && bot" class="msg-avatar bot-avatar msg-bot-button" type="button"
             :style="bot.avatarBg ? { background: bot.avatarBg } : undefined"
             :aria-label="`查看 ${bot.name} 的详情`" @click="emit('botInfo', bot)">
@@ -116,7 +119,7 @@ const timeText = computed(() => {
         <span class="msg-tag">{{ bot?.tag || '助手' }}</span>
         <time v-if="timeText">{{ timeText }}</time>
       </div>
-      <ToolSteps :events="message.toolEvents" :entity-key="entityKey" />
+      <ToolSteps :events="toolEvents" :entity-key="entityKey" />
       <MarkdownView v-if="message.text.trim()" :text="message.text" :streaming="streaming" />
     </div>
   </div>

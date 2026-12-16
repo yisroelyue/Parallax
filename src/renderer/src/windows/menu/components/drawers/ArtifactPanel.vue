@@ -83,8 +83,8 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
 
 <template>
   <section class="panel-surface demo-products">
-    <div class="artifact-heading">
-      <button class="agent-side-label-title" type="button" @click="openArtifactsDirectory">成品</button>
+    <header class="panel-page-heading">
+      <h2 class="panel-page-title"><button type="button" @click="openArtifactsDirectory">成品</button></h2>
       <button class="artifact-heading-action" type="button" title="打开成品文件夹"
               aria-label="打开成品文件夹" @click="openArtifactsDirectory">
         <component :is="folderOpenIcon" :size="14" :stroke-width="1.8" aria-hidden="true"/>
@@ -93,10 +93,10 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
               @click="loadArtifacts">
         <component :is="refreshIcon" :size="14" :stroke-width="1.8" aria-hidden="true"/>
       </button>
-    </div>
+    </header>
     <div v-for="item in artifacts.slice(0, 10)" :key="item.name" class="artifact-row">
       <button class="artifact-open" type="button" :title="item.name" @click="openArtifact(item)">
-        <component :is="artifactIcon(item)" class="product-mark" :size="13" :stroke-width="1.7"
+        <component :is="artifactIcon(item)" class="product-mark" :size="16" :stroke-width="1.7"
                    aria-hidden="true"/>
         <span>{{ item.name }}</span>
         <time>{{ artifactTime(item.updatedAt) }}</time>
@@ -117,6 +117,21 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
 <style scoped src="../panel-common.css"></style>
 
 <style scoped>
+.demo-products { padding: 8px; }
+
+.artifact-heading-action {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-control);
+}
+
+.artifact-empty {
+  margin: 0;
+  padding: 16px 0;
+  font-size: var(--font-size-panel-body);
+  line-height: 1.65;
+}
+
 /* 成品行：行容器承载 hover 背景，内含打开按钮与 hover 才显示的操作按钮（布局参考待办行）。 */
 .artifact-row {
   display: flex;
@@ -124,8 +139,9 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
   width: 100%;
   min-width: 0;
   gap: 2px;
-  padding: 0 8px 0 14px;
-  border-radius: 7px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--agent-rule);
+  border-radius: var(--radius-control);
 }
 
 .artifact-row:hover { background: var(--surface); }
@@ -137,7 +153,7 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
   align-items: center;
   min-width: 0;
   gap: 8px;
-  padding: 11px 0;
+  padding: 14px 0;
   color: var(--ink);
   text-align: left;
 }
@@ -148,14 +164,16 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: var(--font-size-panel-body);
+  line-height: 1.5;
 }
 
 .artifact-open time {
   flex: none;
   width: 42px;
   color: var(--agent-faint);
-  font: 10px var(--font-code);
+  font-size: var(--font-size-panel-meta);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
@@ -169,9 +187,9 @@ onBeforeUnmount(() => cleanup.forEach((dispose) => dispose()))
   display: grid;
   flex: none;
   place-items: center;
-  width: 20px;
+  width: 26px;
   min-height: 28px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   color: var(--agent-faint);
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-standard);

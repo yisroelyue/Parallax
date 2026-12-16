@@ -53,6 +53,7 @@ export default defineConfig({
           summon: resolve(__dirname, 'src/renderer/summon.html'),
           sidePanel: resolve(__dirname, 'src/renderer/sidePanel.html'),
           notification: resolve(__dirname, 'src/renderer/notification.html'),
+          notificationContent: resolve(__dirname, 'src/renderer/notificationContent.html'),
           ...appHtmlEntries(),
         },
       },

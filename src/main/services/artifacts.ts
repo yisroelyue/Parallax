@@ -1,6 +1,8 @@
 import { promises as fs } from 'node:fs'
 import { watch, type FSWatcher } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, isAbsolute, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import type { ToolContext } from '../agent-runtime/tools/types'
 import { app, shell } from 'electron'
 import { IPC } from '../../shared/channels'
 import { PARALLAX_PATHS } from '../storage/paths'
@@ -12,26 +14,51 @@ export interface AddArtifactInput {
   content: string
 }
 
-let watcher: FSWatcher | null = null
-let changeTimer: ReturnType<typeof setTimeout> | null = null
-const newArtifactListeners = new Set<(item: ArtifactFile) => void>()
-const knownArtifacts = new Map<string, number>()
-let artifactsInitialized = false
-
-export function onNewArtifact(listener: (item: ArtifactFile) => void): () => void {
-  newArtifactListeners.add(listener)
-  return () => newArtifactListeners.delete(listener)
+/** 复制已完成的普通文件并原子替换目标，保留源文件供后续编辑。 */
+export async function deliverArtifact(source: string, name: string, ctx: Pick<ToolContext, 'undo' | 'signal'> = {}): Promise<ArtifactFile> {
+  if (!isAbsolute(source)) throw new Error('成品源文件必须使用绝对路径')
+  name = name.trim()
+  if (!name || name !== basename(name) || /[\\/:\0<>"|?*]/.test(name) || name === '.' || name === '..' || /[. ]$/.test(name)) {
+    throw new Error('成品文件名无效')
+  }
+  const path = join(PARALLAX_PATHS.artifactsDir, name)
+  if (resolve(source) === resolve(path)) throw new Error('请先在临时目录完成制作，再交付到成品库')
+  if (!(await fs.stat(source)).isFile()) throw new Error('仅支持交付普通文件')
+  await fs.mkdir(PARALLAX_PATHS.artifactsDir, { recursive: true })
+  let exists = false
+  try {
+    const stat = await fs.lstat(path)
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('目标必须是普通文件')
+    exists = true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  const staging = join(PARALLAX_PATHS.artifactsDir, '.delivery-' + randomUUID())
+  try {
+    ctx.signal?.throwIfAborted()
+    await fs.copyFile(source, staging)
+    await (exists ? ctx.undo?.recordEdit(path) : ctx.undo?.recordCreate(path))
+    ctx.signal?.throwIfAborted()
+    await fs.rename(staging, path)
+  } finally {
+    await fs.unlink(staging).catch(() => undefined)
+  }
+  const stat = await fs.stat(path)
+  const item: ArtifactFile = { name, path, kind: 'file', updatedAt: stat.mtimeMs, sizeBytes: stat.size }
+  broadcast(IPC.artifactsChanged, item)
+  for (const listener of artifactChangeListeners) listener(item, exists ? 'updated' : 'created')
+  return item
 }
 
-function reportNewArtifacts(items: ArtifactFile[], initial = false): void {
-  const current = new Set(items.map(item => item.name))
-  for (const item of items) {
-    if (!initial && !knownArtifacts.has(item.name)) {
-      for (const listener of newArtifactListeners) listener(item)
-    }
-    knownArtifacts.set(item.name, item.updatedAt)
-  }
-  for (const name of knownArtifacts.keys()) if (!current.has(name)) knownArtifacts.delete(name)
+let watcher: FSWatcher | null = null
+let changeTimer: ReturnType<typeof setTimeout> | null = null
+/** 显式交付结果：目标不存在为 created，覆盖为 updated。 */
+export type ArtifactChange = 'created' | 'updated'
+const artifactChangeListeners = new Set<(item: ArtifactFile, change: ArtifactChange) => void>()
+
+export function onArtifactDelivered(listener: (item: ArtifactFile, change: ArtifactChange) => void): () => void {
+  artifactChangeListeners.add(listener)
+  return () => artifactChangeListeners.delete(listener)
 }
 
 /** 只监听成品目录根层，合并连续的文件系统事件。 */
@@ -43,7 +70,6 @@ function watchArtifacts(): void {
       changeTimer = setTimeout(() => {
         changeTimer = null
         broadcast(IPC.artifactsChanged, undefined)
-        void listArtifacts().then(items => reportNewArtifacts(items)).catch(() => undefined)
       }, 200)
     })
     watcher = active
@@ -67,7 +93,7 @@ export async function listArtifacts(): Promise<ArtifactFile[]> {
   watchArtifacts()
   const entries = await fs.readdir(PARALLAX_PATHS.artifactsDir, { withFileTypes: true })
   const files = await Promise.all(entries
-    .filter((entry) => entry.isFile() || entry.isDirectory())
+    .filter((entry) => !entry.name.startsWith('.delivery-') && (entry.isFile() || entry.isDirectory()))
     .map(async (entry) => {
       const path = join(PARALLAX_PATHS.artifactsDir, entry.name)
       const stat = await fs.stat(path)
@@ -78,10 +104,6 @@ export async function listArtifacts(): Promise<ArtifactFile[]> {
       }
     }))
   const sorted = files.sort((a, b) => b.updatedAt - a.updatedAt)
-  if (!artifactsInitialized) {
-    reportNewArtifacts(sorted, true)
-    artifactsInitialized = true
-  }
   return sorted
 }
 
@@ -98,10 +120,6 @@ export async function addArtifact(input: AddArtifactInput): Promise<ArtifactFile
   await fs.writeFile(path, input.content, 'utf8')
   const stat = await fs.stat(path)
   const item: ArtifactFile = { name, path, kind: 'file', updatedAt: stat.mtimeMs, sizeBytes: stat.size }
-  if (!knownArtifacts.has(name)) {
-    for (const listener of newArtifactListeners) listener(item)
-  }
-  knownArtifacts.set(name, item.updatedAt)
   broadcast(IPC.artifactsChanged, item)
   return item
 }

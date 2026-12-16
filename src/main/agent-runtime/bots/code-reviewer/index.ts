@@ -10,7 +10,7 @@ export const codeReviewerBotModule: BotModule = {
     name: 'CodeReviewer',
     tag: '代码审核',
     description: '审核指定项目默认 changelist 中的代码，检查正确性、回归风险与必要验证，给出是否可提交的结论及具体问题位置。',
-    tools: ['read', 'glob', 'grep', 'execute_command', 'ask_user_question'],
+    tools: ['deliver_artifact', 'read', 'glob', 'grep', 'execute_command', 'ask_user_question'],
     maxSteps: 60,
     timeoutMs: 600_000,
     avatarBg: '#E5E7EB'

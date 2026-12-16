@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 资料侧窗：页面只在此窗口展示，唤出卡保持纯对话。 */
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TaskPage from './TaskPage.vue'
 import TodoPage from '../menu/pages/TodoPage.vue'
 import MemoryPage from '../menu/pages/MemoryPage.vue'
@@ -18,7 +18,14 @@ import { IconSubtask, IconWaveSawTool, IconFilter2, IconArchive, IconKey, IconSe
 
 type Page = 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings' | 'usage'
 const page = ref<Page>('task')
-const visible = ref(true)
+const visible = ref(false)
+const vaultVisited = ref(false)
+// 切页和隐藏都保留组件与草稿，离开密码本后统一由主进程计时锁定。
+watch([page, visible], ([current, shown]) => {
+  if (current === 'vault') vaultVisited.value = true
+  void window.parallax.invoke(IPC.vaultSetActive, current === 'vault' && shown)
+    .catch(() => showToast('密码本自动锁定计时更新失败', 'error'))
+}, { flush: 'sync' })
 const themeDark = ref(document.documentElement.dataset.theme === 'dark')
 const themeSwitching = ref(false)
 const themeObserver = new MutationObserver(() => {
@@ -124,9 +131,9 @@ onBeforeUnmount(() => {
       <TodoPage v-else-if="page === 'todos'"/>
       <MemoryPage v-else-if="page === 'memory'"/>
       <ArtifactPanel v-else-if="page === 'artifacts'"/>
-      <VaultPanel v-else-if="page === 'vault' && visible"/>
       <SettingsDialog v-else-if="page === 'settings'" embedded @close="closePanel"/>
       <UsageDialog v-else-if="page === 'usage'" embedded @close="closePanel"/>
+      <VaultPanel v-if="vaultVisited" v-show="page === 'vault'" :lock-on-unmount="false"/>
     </main>
     <ToastViewport/>
   </div>
@@ -135,17 +142,17 @@ onBeforeUnmount(() => {
 <style scoped>
 .side-shell { position: relative; display: flex; width: 100%; height: 100vh; min-height: 0; overflow: hidden; background: var(--agent-bg); color: var(--ink); font-family: var(--font-ui); }
 .side-shell-right { flex-direction: row-reverse; }
-.side-nav { display: flex; flex: none; flex-direction: column; align-items: center; gap: 12px; width: 44px; padding: 24px 6px 12px; border-right: 1px solid var(--agent-rule); background: var(--agent-frame-bg); }
+.side-nav { display: flex; flex: none; flex-direction: column; align-items: center; gap: 12px; width: 56px; padding: 24px 8px 12px; border-right: 1px solid var(--agent-rule); background: var(--agent-frame-bg); }
 .side-shell-right .side-nav { border-right: 0; border-left: 1px solid var(--agent-rule); }
 .side-nav-logo { flex: none; width: 26px; height: 26px; object-fit: contain; }
 .side-nav-bottom { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: auto; padding-top: 12px; }
 .side-nav-divider { flex: none; width: 20px; height: 1px; background: var(--ink3); opacity: 0.25; }
 .side-app-icon { display: block; width: 21px; height: 21px; background: currentColor; -webkit-mask: var(--app-icon) center / contain no-repeat; mask: var(--app-icon) center / contain no-repeat; }
-.side-nav button { position: relative; display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); color: var(--ink3); }
+.side-nav button { position: relative; display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); color: var(--ink3); }
 .side-nav button:hover { background: var(--hover); color: var(--ink); }
 .side-nav button.active { color: var(--ink); }
-.side-nav button.active::before { content: ''; position: absolute; left: -6px; top: 5px; bottom: 5px; width: 3px; border-radius: var(--radius-pill); background: var(--accent); }
-.side-shell-right .side-nav button.active::before { left: auto; right: -6px; }
+.side-nav button.active::before { content: ''; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: var(--radius-pill); background: var(--accent); }
+.side-shell-right .side-nav button.active::before { left: auto; right: -10px; }
 .side-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--sunken); }
 .side-main :deep(.memory-page), .side-main :deep(.demo-products) { background: var(--sunken); }
 </style>

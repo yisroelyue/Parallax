@@ -141,12 +141,11 @@ const api: ParallaxApi = {
     onVisibilityChanged: (listener) => subscribe(IPC.sidePanelVisibilityChanged, listener),
   },
   notification: {
+    content: () => invoke(IPC.notificationContent),
     visible: () => invoke(IPC.notificationVisible),
     onChanged: (listener) => subscribe(IPC.notificationChanged, listener),
     dismiss: (id) => invoke(IPC.notificationDismiss, id),
     open: (id) => invoke(IPC.notificationOpen, id),
-    answer: (id, answers) => invoke(IPC.notificationAnswer, id, answers),
-    cancelQuestion: (id) => invoke(IPC.notificationCancelQuestion, id),
     setInputContext: (entityKey) => invoke(IPC.notificationInputContext, entityKey),
     resize: (height) => invoke(IPC.notificationResize, height),
   },
@@ -289,7 +288,6 @@ const api: ParallaxApi = {
     resize: (height: number) => invoke(IPC.summonResize, height),
     hide: () => invoke(IPC.summonHide),
     setExpanded: (expanded: boolean) => invoke(IPC.summonSetExpanded, expanded),
-    setKeepOnBlur: (keep: boolean) => invoke(IPC.summonKeepOnBlur, keep),
     onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
     onMetrics: (listener: (metrics: SummonMetrics) => void) =>
       subscribe(IPC.summonMetrics, listener),

@@ -26,6 +26,10 @@
   --font-size-chat-list: 13px;
   --font-size-composer-hint: 14px;
   --font-size-task-title: 20px;
+  --font-size-panel-title: 22px;
+  --font-size-panel-body: 14px;
+  --font-size-panel-meta: 12px;
+  --font-size-panel-tag: 11px;
   --font-size-task-body: 14px;
   --font-size-task-meta: 12px;
   --font-size-task-tag: 11px;
@@ -48,6 +52,21 @@
   --tooltip-line: rgba(255, 255, 255, 0.12);
   /* 深色浮层内的文字选中底色：半透明白叠加成中性灰，保证浅色文字可读。 */
   --tooltip-selection: rgba(255, 255, 255, 0.22);
+
+  /* 桌面通知卡片按设计稿固定使用浅色白底（深浅桌面一致），不随界面主题切换。 */
+  --notification-bg: #ffffff;
+  --notification-hover: #f8f9fb;
+  --notification-line: rgba(31, 42, 68, 0.08);
+  --notification-divider: rgba(31, 42, 68, 0.08);
+  --notification-shadow: 0 1px 2px rgba(31, 42, 68, 0.06), 0 14px 30px -12px rgba(31, 42, 68, 0.2);
+  --notification-title: #1d201c;
+  --notification-body: #626a73;
+  --notification-muted: #7d848d;
+  --notification-close: #6c737b;
+  --notification-close-hover-bg: #eceff3;
+  --notification-icon-bg: #2f7ff0;
+  --notification-icon-ink: #ffffff;
+  --notification-accent: #2f7ff0;
 
   /* Agent 主窗口设计稿使用的浅色中性色与角色色。 */
   --agent-ground: #e9ece5;
@@ -352,8 +371,8 @@
   --glass-tint: rgba(245, 246, 248, 0.98);
   /* 浅色消息／对话卡与命令提示框共用抬升表面。 */
   --summon-card-bg: var(--agent-raised);
-  /* 浅色输入卡与命令提示框共用主界面的抬升表面。 */
-  --summon-composer-bg: var(--agent-raised);
+  /* 浅色输入卡沿用资料窗口内容区的灰色背景 --sunken。 */
+  --summon-composer-bg: var(--sunken);
   --summon-composer-line: rgba(31, 42, 68, 0.16);
   --shadow-summon-composer: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(31, 42, 68, 0.12), 0 12px 28px -8px rgba(31, 42, 68, 0.3);
   --line: #e3e3e3;

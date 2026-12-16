@@ -149,6 +149,7 @@ export function normalizeSettings(value: unknown): AppSettings {
   return {
     profiles,
     activeProfileId,
+    webSearchApiKey: asString(json.webSearchApiKey).trim(),
     agentSystemPrompt: asString(json.agentSystemPrompt),
     agentUsageRules: asString(json.agentUsageRules),
     panelAppIds: asStringArray(json.panelAppIds),

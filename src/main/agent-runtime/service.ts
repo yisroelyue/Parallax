@@ -138,6 +138,10 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
     return '已排队'
   })
   core.scheduler.initialize()
+  // 会话目录恢复和事件订阅完成后再启动后台脚本。
+  void ready.then(() => { if (!disposed) core.backgrounds.start() }).catch(error => {
+    options.onEvent({ type: 'agent.error', error: { code: 'BOT_BACKGROUND_START_FAILED', message: String(error) } })
+  })
 
   return {
     async prepareBot(botId, title) {

@@ -23,3 +23,6 @@
 ## 交付
 - 使用绝对路径写入文件。Bot 的用户补充规范由弹窗写到 `~/.parallax/bots/<id>/rules.custom.md`；Bot 的持久数据在 `~/.parallax/bots/<id>/data/`；持续任务历史在 `~/.parallax/tasks/<taskId>/`，一次性诊断在 `~/.parallax/bot-runs/<executionId>/`，不要手工创建或修改。
 - 写完后直接汇报 Bot 的名称、id、目录和主要能力。只在写入失败或用户要求修改现有 Bot 时，才说明具体文件和原因。
+
+
+成品制作与修改在临时目录完成，最终调用 deliver_artifact 交付；同一成品本轮仅交付一次，后续更新修改源文件后再次交付同名成品。

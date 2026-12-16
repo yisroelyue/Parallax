@@ -227,15 +227,6 @@ async function toggleCardExpanded(): Promise<void> {
   composerInput.value?.focus()
 }
 
-/** 仅流式工作期间失焦不收起；等待用户回答时允许输入框隐藏。 */
-watch(
-  () => chat.busy && chat.state.status !== 'waiting_user' && !chat.state.question,
-  (keep) => {
-    void window.parallax?.summon.setKeepOnBlur(keep)
-  },
-  { immediate: true },
-)
-
 /** 主进程据此判断可否直接在当前输入框回答，避免重复弹提问通知。 */
 watch(
   () => chat.state.question?.entityKey ?? chat.state.activeEntityKey,
@@ -1041,14 +1032,15 @@ onMounted(async () => {
         composerInput.value?.focus()
         void api.notification.setInputContext(chat.state.question?.entityKey ?? chat.state.activeEntityKey)
       }),
-      // 显示、隐藏都回到消息卡；隐藏时同时清掉当前展示。
+      // 显示、隐藏保留对话卡展开状态；隐藏时清掉消息卡当前展示。
       api.summon.onReset((hidden) => {
         if (hidden) {
           chat.transient.message = null
-          dismissedMessage.value = compactView.value.message
-          dismissedWaiting.value = compactView.value.waiting
+          if (!cardExpanded.value) {
+            dismissedMessage.value = compactView.value.message
+            dismissedWaiting.value = compactView.value.waiting
+          }
         }
-        cardExpanded.value = false
         void nextTick(scheduleCardResize)
       }),
       // 显示器变化或首次显示时下发消息卡高度上限
@@ -1059,10 +1051,6 @@ onMounted(async () => {
   )
   await chat.initialize()
   cleanup.push(api.agent.onEvent((event) => {
-    if (event.type === 'bot.result') {
-      if (cardExpanded.value) void toggleCardExpanded()
-      return
-    }
     if (event.type !== 'task.open') return
     const entity = event.payload?.entity as SessionEntity | undefined
     if (!entity) return
@@ -1091,7 +1079,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', focusComposerOnWindowFocus)
   cardResizeObserver?.disconnect()
   if (cardResizeFrame) cancelAnimationFrame(cardResizeFrame)
-  void window.parallax?.summon.setKeepOnBlur(false)
   cleanup.forEach((dispose) => dispose())
   document.removeEventListener('click', handleDocumentClick)
 })
@@ -1161,7 +1148,7 @@ function closeWindow(): void {
             <section v-show="cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting))"
                      class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
             <div v-if="cardExpanded" class="card-conversation-tools" :class="{ 'card-welcome-header': !chatMode }">
-              <button v-if="chat.activeEntity.kind === 'bot'" type="button" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
+              <button v-if="chat.activeEntity.kind === 'bot'" type="button" class="card-back-to-agent" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
                 <component :is="backToAgentIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
               <span v-if="!chatMode" class="card-welcome-label">{{ activeBotCard?.name ?? '新对话' }}</span>

@@ -374,10 +374,49 @@ test('固定 Bot 由代码定义且 ID 唯一', async () => {
   assert.equal(draft?.source, 'builtin')
   assert.equal(draft?.tag, '设计稿')
   assert.ok(draft?.tools.includes('write'))
+  assert.ok(draft?.tools.includes('grep'))
+  assert.ok(draft?.tools.includes('edit'))
   assert.ok((await assets.readBotAsset(draft!, 'avatar.svg'))?.startsWith('<svg'))
   assert.match((await assets.readBotAsset(draft!, 'rules.md')) ?? '', /单文件交付/)
   assert.equal(loaded.some(item => item.id === 'probe'), false)
   assert.equal(await service.findBot('Probe'), undefined)
+})
+
+test('后台唤醒继续原 Task；脚本重载只取消自身排队消息，不影响用户回合', async () => {
+  const id = 'background-queue'
+  await writeUserBot(id)
+  const gate = createGate()
+  const llm = await startLlm(index => ({ content: '完成', ...(index === 0 ? { hold: gate.promise } : {}) }))
+  const manager = createManager(llm)
+  try {
+    const first = await manager.send(id, '用户正在执行', 'user')
+    await waitFor(() => llm.requests.length === 1, 3000, '用户回合开始')
+    const taskId = first.entity.kind === 'bot' ? first.entity.taskId : undefined
+    assert.ok(taskId)
+    const controller = new AbortController()
+    const queued = await manager.send(id, '旧脚本排队唤醒', 'agent', { taskId, signal: controller.signal, wakeAgent: false })
+    controller.abort()
+    assert.equal((await withTimeout(queued.completion, 1000, '排队唤醒未及时取消')).status, 'cancelled')
+    gate.release()
+    assert.equal((await first.completion).status, 'completed')
+    const next = await manager.send(id, '新脚本继续原任务', 'agent', { taskId, wakeAgent: false })
+    assert.equal((await next.completion).status, 'completed')
+    assert.equal(llm.requests.length, 2)
+    const saved = await readConversation(first.entity)
+    assert.ok(saved.messages.some(message => message.content === '新脚本继续原任务'))
+    assert.ok(!saved.messages.some(message => message.content === '旧脚本排队唤醒'))
+    assert.equal((await store.listBotTasks()).filter(task => task.botId === id).length, 1)
+    const foreign = await service.findBot('forge')
+    const foreignEntity = await store.createBotExecution(foreign!, '其他 Bot 的任务')
+    assert.ok(foreignEntity.kind === 'bot' && foreignEntity.taskId)
+    await assert.rejects(manager.send(id, '不允许跨 Bot 唤醒', 'agent', { taskId: foreignEntity.taskId }), /不属于此 Bot/)
+    await store.deleteBotTask(first.entity)
+    await assert.rejects(manager.send(id, '不允许恢复已删除任务', 'agent', { taskId }), /任务不存在/)
+  } finally {
+    gate.release()
+    await manager.dispose()
+    await llm.stop()
+  }
 })
 
 test('Bot 查找只使用当前身份，Programer资源随当前 id 读取', async () => {
@@ -1268,6 +1307,8 @@ test('加载器：内置运行目录无 bot.json 不报错，用户目录有定�
   // 有定义文件迹象但没有 bot.json → 报错
   await mkdir(join(home, 'bots', 'orphan'), { recursive: true })
   await writeFile(join(home, 'bots', 'orphan', 'tools.js'), 'module.exports = { tools: [] }', 'utf8')
+  await mkdir(join(home, 'bots', 'orphan-background'), { recursive: true })
+  await writeFile(join(home, 'bots', 'orphan-background', 'background.js'), 'exports.setup = () => {}', 'utf8')
   // 非法目录名
   await mkdir(join(home, 'bots', 'Bad_Name'), { recursive: true })
   await writeFile(join(home, 'bots', 'Bad_Name', 'bot.json'), '{}', 'utf8')
@@ -1276,6 +1317,7 @@ test('加载器：内置运行目录无 bot.json 不报错，用户目录有定�
   assert.equal(catalog.errors.some(error => error.id === 'lingo'), false)
   assert.equal(catalog.errors.some(error => error.id === 'just-data'), false)
   assert.ok(catalog.errors.some(error => error.id === 'orphan' && /缺少 bot.json/.test(error.message)))
+  assert.ok(catalog.errors.some(error => error.id === 'orphan-background' && /缺少 bot.json/.test(error.message)))
   assert.ok(catalog.errors.some(error => error.id === 'Bad_Name' && /目录名/.test(error.message)))
   // 内置 lingo 仍只有一份
   assert.equal(catalog.modules.filter(item => item.definition.id === 'lingo').length, 1)
@@ -1293,7 +1335,8 @@ test('任务协议：字段必填，不可见 Bot 不注入 Agent 清单，用�
   const { buildBotCatalogBlock } = await import('../src/main/agent-runtime/agent/system-blocks')
   const block = buildBotCatalogBlock(await service.loadBots())
   assert.ok(!block.includes('hidden-bot'))
-  assert.ok(block.includes('lingo'))
+  assert.ok(!block.includes('lingo'))
+  assert.ok(block.includes('forge'))
   assert.equal((await botCards.listBotCards()).find(card => card.id === bot.id)?.agentVisible, false)
   delete definition.taskType
   await writeFile(file, JSON.stringify(definition), 'utf8')

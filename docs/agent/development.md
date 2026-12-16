@@ -22,6 +22,8 @@
 
 桌面通知窗口遵循独立 HTML、entry、BrowserWindow 结构；新增入口为 `notification.html`，渲染构建配置在 `electron.vite.config.ts`，通知数据和已读队列由主进程 `services/notifications.ts` 管理。
 
+通知正文窗口同样使用独立入口 `notificationContent.html` 与 `entries/notificationContent.ts`，主进程通过 `notification:content` 按请求窗口提供正文快照；交互见[桌面消息通知](./ui.md#桌面消息通知)。
+
 ```powershell
 npm install                 # 安装全部依赖（含 unpdf）
 npm run dev                 # 开发

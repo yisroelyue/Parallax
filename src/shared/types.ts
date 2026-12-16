@@ -36,6 +36,8 @@ export interface RendererLogEntry {
 }
 
 export interface AppSettings {
+  /** 联网搜索使用的 DeepSeek 官方密钥，与聊天模型配置独立。 */
+  webSearchApiKey: string
   profiles: ApiProfile[]
   activeProfileId: string
   agentSystemPrompt: string
@@ -57,7 +59,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'summon' | 'sidePanel' | 'notification'
+export type WindowName = 'summon' | 'sidePanel' | 'notification' | 'notificationContent'
 
 export interface WindowBounds {
   x: number
@@ -329,12 +331,11 @@ export interface ParallaxApi {
     onVisibilityChanged(listener: (visible: boolean) => void): () => void
   }
   notification: {
+    content(): Promise<import('./notification').DesktopNotification | null>
     visible(): Promise<import('./notification').DesktopNotification[]>
     onChanged(listener: (items: import('./notification').DesktopNotification[]) => void): () => void
     dismiss(id: string): Promise<void>
     open(id: string): Promise<void>
-    answer(id: string, answers: string[][]): Promise<void>
-    cancelQuestion(id: string): Promise<void>
     setInputContext(entityKey: string): Promise<void>
     resize(height: number): Promise<void>
   }
@@ -481,8 +482,6 @@ export interface ParallaxApi {
     hide(): Promise<void>
     /** 切换紧凑态 / 扩展态；主进程负责调整窗口高度与失焦行为 */
     setExpanded(expanded: boolean): Promise<void>
-    /** 流式回答期间失焦不自动收起 */
-    setKeepOnBlur(keep: boolean): Promise<void>
     /** 卡片每次显示时主进程推送，用于聚焦输入框并刷新主题 */
     onFocusInput(listener: () => void): () => void
     /** 主进程推送紧凑态尺寸上限（显示或切换显示器时） */

@@ -16,7 +16,7 @@ import logoUrl from '@assets/logo.svg'
 const emit = defineEmits<{ close: [] }>()
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 const activeTab = ref('界面')
-const tabs = ['界面', 'Agent', 'API', '浏览器']
+const tabs = ['界面', 'Agent', 'API', '工具', '浏览器']
 
 const draft = ref<AppSettings | null>(null)
 const editingId = ref('')
@@ -44,6 +44,7 @@ function replayStartupPreview(): void {
   previewTimers.push(setTimeout(() => { previewVisible.value = false }, 2150))
 }
 const obscureApiKey = ref(true)
+const obscureSearchKey = ref(true)
 const profileMenuOpen = ref(false)
 const profileMenuRoot = ref<HTMLElement | null>(null)
 const avatarFileInput = ref<HTMLInputElement | null>(null)
@@ -369,6 +370,20 @@ onBeforeUnmount(() => {
           <textarea v-model="draft.agentSystemPrompt" class="settings-area" spellcheck="false" />
           <p class="settings-sublabel agent-sublabel">自定义使用规范</p>
           <textarea v-model="draft.agentUsageRules" class="settings-area" spellcheck="false" />
+        </section>
+
+        <!-- 工具配置：联网搜索为其中一项，沿用统一保存流程。 -->
+        <section v-if="activeTab === '工具'" class="settings-card">
+          <h3>联网搜索</h3>
+          <p class="settings-sublabel browser-hint">通过 DeepSeek 搜索和读取网页，供支持工具调用的聊天模型使用。需要 DeepSeek 官方 API Key，搜索与网页读取单独计费。</p>
+          <div class="settings-row">
+            <label for="web-search-key" class="settings-label">API Key</label>
+            <div class="settings-inline">
+              <input id="web-search-key" v-model="draft.webSearchApiKey" class="settings-field" :type="obscureSearchKey ? 'password' : 'text'" autocomplete="off" spellcheck="false" placeholder="DeepSeek 官方 API Key" />
+              <button type="button" class="settings-toggle" :aria-pressed="!obscureSearchKey" @click="obscureSearchKey = !obscureSearchKey">{{ obscureSearchKey ? '显示' : '隐藏' }}</button>
+            </div>
+          </div>
+          <p class="settings-sublabel browser-hint">保存后立即生效；留空可清除密钥。切换聊天模型不会改变此配置。</p>
         </section>
 
         <!-- API 设置 -->

@@ -1,5 +1,6 @@
 import type { BotDefinition } from '../../../shared/bot-protocol.js'
 import type { ToolContext } from '../tools/types.js'
+import type { BotTaskRecord } from '../../../shared/task-protocol.js'
 
 /**
  * Bot 代码契约（只在主进程内使用，不进 shared、不经 IPC）。
@@ -44,6 +45,8 @@ export interface CliClient {
 
 export interface BotModule {
   definition: BotDefinition
+  /** 可选后台入口；磁盘上的 background.js / background.mjs 优先，独立于聊天回合运行。 */
+  setup?: BotBackgroundSetup
   /** 为当前宿主创建常驻 CLI 客户端，绕过模型与工具注册表。 */
   createCli?: () => CliClient
   /** 该 Bot 专属工具；白名单（definition.tools）不包含的名字不会暴露给模型 */
@@ -51,3 +54,24 @@ export interface BotModule {
   /** 模型完成后在主进程内校验并整理最终回复；配置后不推送原始文本 token，抛错会使任务失败 */
   formatResult?: (raw: string) => string
 }
+
+/** 后台脚本只能通过宿主唤起本 Bot 已有的持续任务，不自动创建任务。 */
+export interface BotBackgroundContext {
+  bot: { id: string; dataDir: string }
+  signal: AbortSignal
+  /** 只返回当前 Bot 的现有 Task，供脚本清理已删除任务的业务配置。 */
+  listTasks(): Promise<BotTaskRecord[]>
+  send(input: { taskId: string; message: string; signal?: AbortSignal }): Promise<{
+    status: 'completed' | 'failed' | 'cancelled'; content: string
+  }>
+  /** 宿主管理的轮询：同一回调不重入，重载或退出时自动清理，异常写运行日志。 */
+  setInterval(callback: () => void | Promise<void>, milliseconds: number): () => void
+  log(message: string): void
+}
+
+export interface BotBackgroundHandle {
+  dispose(): void | Promise<void>
+}
+
+export type BotBackgroundSetup = (context: BotBackgroundContext) =>
+  void | BotBackgroundHandle | Promise<void | BotBackgroundHandle>

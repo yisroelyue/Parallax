@@ -290,3 +290,13 @@
   color: var(--ink2);
   font-size: 12px;
 }
+
+/* 普通对话卡的返回主对话按钮靠左，收起按钮仍留在右侧。 */
+.menu-window[data-card] .card-conversation-tools .card-back-to-agent {
+  margin-right: auto;
+}
+
+/* 欢迎页头部已用 space-between 排布返回、标题与收起，不占用自动外边距。 */
+.menu-window[data-card] .card-welcome-header .card-back-to-agent {
+  margin-right: 0;
+}

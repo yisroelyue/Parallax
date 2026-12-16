@@ -20,6 +20,8 @@ const TOOL_DISPLAY_NAMES: Record<string, string> = {
   delete: '删除文件',
   grep: '搜索内容',
   glob: '查找文件',
+  web_search: '联网搜索',
+  web_fetch: '读取网页正文',
   remember: '保存记忆',
   forget: '删除记忆',
   list_memories: '查看记忆',
@@ -83,6 +85,7 @@ export function toolNodeColor(name: string): string {
 
 /** 工具名 → 前置图标；自定义工具沿用默认工具图标。 */
 export function toolIconSrc(name: string): Component {
+  if (name === 'web_search' || name === 'web_fetch') return IconBrowser
   if (name.startsWith('codex_')) return IconTerminal
   if (name === 'ask_user_question' || name === 'notify_agent') return IconMessageCircle
   if (name === 'delegate_to_bot') return IconRobot

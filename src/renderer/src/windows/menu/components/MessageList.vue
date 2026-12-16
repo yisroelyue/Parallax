@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { IconArrowDown } from '@tabler/icons-vue'
-import type { ChatMessage } from '@shared/chat'
+import type { ChatMessage, ToolEvent } from '@shared/chat'
 import type { BotCard } from '@shared/bot-protocol'
 import { parseEntityKey } from '@shared/session'
 import { chat } from '../chat'
@@ -49,23 +49,25 @@ interface DisplayGroup {
   items: ChatMessage[]
   /** 每条消息在 displayMessages 中的下标（用于判断流式/失败末条） */
   indices: number[]
+  /** 整组助手消息的工具调用合并成一个概览区，与运行中草稿的展示保持一致。 */
+  toolEvents: ToolEvent[]
   key: string
 }
 
 /**
  * 连续的 Parallax 消息共用一张卡片；用户消息与应用通知各自成组。
- * 每条助手消息独立渲染工具概览，不同轮次的工具调用不合并进同一容器。
+ * 整组只渲染一个工具概览区，工具调用按出现顺序合并，不再按落盘步骤拆成多个。
  */
 const displayGroups = computed<DisplayGroup[]>(() => {
   const groups: DisplayGroup[] = []
   messages.value.forEach((message, index) => {
     // 用户取消是独立的状态行，不与上一条助手消息合并成气泡。
     if (message.cancelled) {
-      groups.push({ speaker: 'notice', items: [message], indices: [index], key: `cancelled-${index}` })
+      groups.push({ speaker: 'notice', items: [message], indices: [index], toolEvents: [], key: `cancelled-${index}` })
       return
     }
     if (message.internalEvent) {
-      groups.push({ speaker: parseBotResult(message) ? 'bot-result' : 'notice', items: [message], indices: [index], key: message.id ?? `notice-${index}` })
+      groups.push({ speaker: parseBotResult(message) ? 'bot-result' : 'notice', items: [message], indices: [index], toolEvents: [], key: message.id ?? `notice-${index}` })
       return
     }
     const speaker = message.isUser ? 'user' : 'agent'
@@ -73,8 +75,9 @@ const displayGroups = computed<DisplayGroup[]>(() => {
     if (speaker === 'agent' && last?.speaker === 'agent') {
       last.items.push(message)
       last.indices.push(index)
+      last.toolEvents.push(...message.toolEvents)
     } else {
-      groups.push({ speaker, items: [message], indices: [index], key: message.id ?? `message-${index}` })
+      groups.push({ speaker, items: [message], indices: [index], toolEvents: [...message.toolEvents], key: message.id ?? `message-${index}` })
     }
   })
   return groups
@@ -177,6 +180,7 @@ onBeforeUnmount(() => contentObserver?.disconnect())
             :message="item"
             :entity-key="entityKey"
             :bot="messageBot(item)"
+            :tool-events="position === 0 ? group.toolEvents : []"
             :continuation="position > 0"
             :streaming="view.streaming && group.speaker === 'agent' && group.indices[position] === lastIndex"
             :failed="view.failed && group.speaker === 'agent' && group.indices[position] === lastIndex"

@@ -204,6 +204,7 @@ export class BotManager {
     options: BotSendOptions = {},
   ): Promise<BotSendResult> {
     if (this.disposed) throw new Error('Bot 服务已停止')
+    options.signal?.throwIfAborted()
     if (!text.trim()) throw new Error('Bot 消息不能为空')
     const module = await findBotModule(botId)
     if (!module) throw new Error(`找不到 Bot：${botId}`)
@@ -259,7 +260,21 @@ export class BotManager {
       reject,
       settled: false,
     }
+    options.signal?.throwIfAborted()
     this.waiting.push(task)
+    // 后台脚本重载或配置变化只撤销这一条排队消息，不取消同 Task 的用户回合。
+    const abortQueued = () => {
+      const index = this.waiting.indexOf(task)
+      if (index < 0) return
+      this.waiting.splice(index, 1)
+      if (!task.settled) {
+        task.settled = true
+        this.reportCompletion(task, 'cancelled', '已取消')
+        task.resolve({ status: 'cancelled', content: '已取消' })
+      }
+    }
+    options.signal?.addEventListener('abort', abortQueued, { once: true })
+    void completion.then(() => options.signal?.removeEventListener('abort', abortQueued))
     this.drain()
     return { entity, turn, completion }
   }
@@ -356,6 +371,9 @@ export class BotManager {
       if (entry && !controller.signal.aborted && activeSessionId(task.entity) === sessionId) this.options.onLog?.(task.entity, entry)
     }
     try {
+      controller.signal.throwIfAborted()
+      if (task.entity.kind === 'bot' && task.entity.taskId) await botTaskEntity(task.entity.taskId, task.botId)
+      controller.signal.throwIfAborted()
       sessionId = await this.prepare(task)
       turnMessages = task.userMessage ? [task.userMessage] : []
       if (task.module.createCli) {

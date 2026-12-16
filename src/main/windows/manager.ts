@@ -1,6 +1,7 @@
 import { app, BrowserWindow, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import type { WindowBounds, WindowName } from '../../shared/types'
+import type { DesktopNotification } from '../../shared/notification'
 import { IPC } from '../../shared/channels'
 import {
   SUMMON_BOTTOM_OFFSET,
@@ -17,7 +18,7 @@ import {
 import { APP_REGISTRY } from '../apps/registry'
 import { ipcNamespaceArguments } from '../apps/types'
 import { focusHandle, foregroundHandle } from '../agent-runtime/tools/desktop/native/windows'
-import { lockVault } from '../services/vault'
+import { lockVault, scheduleVaultAutoLock } from '../services/vault'
 
 const windows = new Map<WindowName, BrowserWindow>()
 let notificationCount = 0
@@ -34,6 +35,7 @@ const PAGE_BY_NAME: Record<WindowName, string> = {
   summon: 'summon',
   sidePanel: 'sidePanel',
   notification: 'notification',
+  notificationContent: 'notificationContent',
 }
 
 const isDevelopment = Boolean(process.env.ELECTRON_RENDERER_URL)
@@ -43,12 +45,12 @@ const windowIcon = join(
   'logo.ico',
 )
 
-function loadRenderer(window: BrowserWindow, name: WindowName): void {
+function loadRenderer(window: BrowserWindow, name: WindowName): Promise<void> {
   const page = PAGE_BY_NAME[name]
   if (isDevelopment) {
-    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}.html`)
+    return window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}.html`)
   } else {
-    void window.loadFile(join(__dirname, `../renderer/${page}.html`))
+    return window.loadFile(join(__dirname, `../renderer/${page}.html`))
   }
 }
 
@@ -128,6 +130,48 @@ export function getWindow(name: WindowName): BrowserWindow | null {
   return windows.get(name) ?? null
 }
 
+/** 正文快照独立于通知队列，卡片移除后仍可阅读。 */
+const notificationContents = new WeakMap<BrowserWindow, DesktopNotification>()
+
+export function getNotificationContent(window: BrowserWindow | null): DesktopNotification | null {
+  return window ? notificationContents.get(window) ?? null : null
+}
+
+/** 独立阅读窗口；加载成功后才移除通知卡，失败时保留重试入口。 */
+export async function openNotificationContent(item: DesktopNotification): Promise<void> {
+  const source = getWindow('notification')
+  const area = source ? screen.getDisplayMatching(source.getBounds()).workArea : cursorWorkArea()
+  const width = Math.min(720, area.width)
+  const height = Math.min(640, area.height)
+  const window = new BrowserWindow({
+    x: area.x + Math.max(0, area.width - width - 16),
+    y: area.y + Math.max(0, area.height - height - 16),
+    width, height,
+    show: false,
+    title: item.title,
+    frame: false,
+    skipTaskbar: false,
+    icon: windowIcon,
+    webPreferences: baseWebPreferences(),
+  })
+  notificationContents.set(window, { ...item })
+  // 同时只保留一个正文窗口，切换内容时先完成新窗口加载。
+  try {
+    await loadRenderer(window, 'notificationContent')
+    const previous = windows.get('notificationContent')
+    windows.set('notificationContent', window)
+    window.on('closed', () => {
+      if (windows.get('notificationContent') === window) windows.delete('notificationContent')
+    })
+    previous?.close()
+    window.show()
+    window.focus()
+  } catch (error) {
+    window.destroy()
+    throw error
+  }
+}
+
 /** 通知窗口跟随鼠标所在显示器，卡片数量决定高度。 */
 export function setNotificationCount(count: number): void {
   const previousCount = notificationCount
@@ -139,7 +183,7 @@ export function setNotificationCount(count: number): void {
   }
   const area = cursorWorkArea()
   const width = Math.min(360, area.width)
-  const height = Math.min(area.height, count * 102 + 16)
+  const height = Math.min(area.height, count * 106 + 16)
   const bounds = { x: area.x + area.width - width - 16, y: area.y + area.height - height - 16, width, height }
   if (!window || window.isDestroyed()) {
     window = new BrowserWindow({
@@ -190,10 +234,19 @@ let sidePanelHoverArea: Rectangle | null = null
 let sidePanelAtEdge = false
 let sidePanelEntered = false
 
+/** 资料窗口内容区最小宽度与占工作区宽度比例。 */
+const SIDE_PANEL_MIN_CONTENT_WIDTH = 360
+const SIDE_PANEL_WIDTH_RATIO = 0.25
+/** 导航栏宽度，与 SidePanelApp.vue 中 .side-nav 的 width 保持一致。 */
+const SIDE_PANEL_NAV_WIDTH = 56
+
 /** 资料窗口以所在显示器工作区为基准，铺满工作区高度。 */
 function sidePanelBounds(area: Rectangle, side: 'left' | 'right'): Rectangle {
-  // 补上导航栏宽度，保留原有内容区的可用空间。
-  const width = Math.min(area.width, Math.max(280, Math.round(area.width * 0.2)) + 44)
+  // 补上导航栏宽度，保留内容区的可用空间。
+  const width = Math.min(
+    area.width,
+    Math.max(SIDE_PANEL_MIN_CONTENT_WIDTH, Math.round(area.width * SIDE_PANEL_WIDTH_RATIO)) + SIDE_PANEL_NAV_WIDTH,
+  )
   return {
     x: side === 'left' ? area.x : area.x + area.width - width,
     y: area.y,
@@ -222,7 +275,7 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     thickFrame: false,
     hasShadow: false,
     icon: windowIcon,
-    minWidth: 280,
+    minWidth: SIDE_PANEL_MIN_CONTENT_WIDTH + SIDE_PANEL_NAV_WIDTH,
     minHeight: 400,
     webPreferences: { ...baseWebPreferences(), backgroundThrottling: false },
   })
@@ -265,12 +318,12 @@ export async function openSidePanel(page?: string, area = sidePanelArea(), focus
 export function closeSidePanel(): void {
   const window = windows.get('sidePanel')
   if (!window || window.isDestroyed() || !window.isVisible()) return
-  // 保留当前页面，只卸载密码本以清除渲染层明文。
+  // 保留当前页面与未保存草稿，密码本到期锁定时再通知渲染层清除。
   window.webContents.send(IPC.sidePanelVisibilityChanged, false)
   window.hide()
   sidePanelHoverArea = null
   sidePanelEntered = false
-  void lockVault()
+  scheduleVaultAutoLock()
   scheduleSummonBlurHide()
 }
 
@@ -292,7 +345,9 @@ export function startSidePanelHover(side: 'left' | 'right'): void {
     // 只接受所选侧工作区内的边缘带，另一侧或工作区外都不触发。
     const insideArea = point.x >= area.x && point.x < area.x + area.width &&
       point.y >= area.y && point.y < area.y + area.height
-    const atEdge = insideArea && (sidePanelSide === 'left'
+    // 触发带取工作区底部 3/4，顶部 1/4 边缘不唤起资料窗口。
+    const inLowerThreeQuarters = point.y >= area.y + area.height / 4
+    const atEdge = insideArea && inLowerThreeQuarters && (sidePanelSide === 'left'
       ? point.x < area.x + SIDE_PANEL_EDGE_TRIGGER
       : point.x >= area.x + area.width - SIDE_PANEL_EDGE_TRIGGER)
     const window = windows.get('sidePanel')
@@ -330,12 +385,10 @@ export function stopSidePanelHover(): void {
 
 /** 消息卡窗口高度：渲染层测量后上报，隐藏期间也保留。 */
 let summonCollapsedHeight = SUMMON_COLLAPSED_HEIGHT
-/** 当前是否为对话卡；每次唤起都会回到消息卡。 */
+/** 当前是否为对话卡；隐藏与唤起保留该状态，只由右上角关闭按钮收起。 */
 let summonExpanded = false
 /** 卡片出现时锁定的显示器工作区；展开/收起不会跟着鼠标跨屏。 */
 let summonArea: Rectangle | null = null
-/** 流式回答期间失焦不自动收起。 */
-const summonKeepOnBlur = new WeakSet<BrowserWindow>()
 let summonBlurTimer: ReturnType<typeof setTimeout> | null = null
 /** 透明窗口首帧遮罩：show 后等一两帧再显现，避免重排/合成闪烁。 */
 let summonRevealTimer: ReturnType<typeof setTimeout> | null = null
@@ -350,7 +403,7 @@ function scheduleSummonBlurHide(): void {
     summonBlurTimer = null
     const window = windows.get('summon')
     if (!window || window.isDestroyed() || !window.isVisible() || window.isFocused()) return
-    if (summonKeepOnBlur.has(window) || window.webContents.isDevToolsOpened()) return
+    if (window.webContents.isDevToolsOpened()) return
     if (windows.get('sidePanel')?.isFocused()) return
     hideSummon()
   }, 120)
@@ -459,14 +512,13 @@ function applySummonBounds(window: BrowserWindow, area: Rectangle): void {
   window.setBounds(target)
 }
 
-/** 显示前的最后一步：回到消息卡、定位、聚焦并通知渲染层同步尺寸。 */
+/** 显示前的最后一步：定位、聚焦并通知渲染层同步尺寸，保留当前消息卡/对话卡状态。 */
 function revealSummon(window: BrowserWindow, area: Rectangle): void {
   if (window.isDestroyed()) return
   if (summonBlurTimer) {
     clearTimeout(summonBlurTimer)
     summonBlurTimer = null
   }
-  summonExpanded = false
   summonArea = area
   summonCollapsedHeight = clampCompactWindowHeight(summonCollapsedHeight, area)
   const wasVisible = window.isVisible()
@@ -534,7 +586,7 @@ export function createSummonWindow(): BrowserWindow {
     }
   })
   // 失焦收起：走短延迟，给输入法候选框、右键菜单等系统浮层留出反应时间。
-  // 对话卡占满屏幕且用于阅读，失焦不收起；流式回答期间由渲染层标记豁免。
+  // 失焦一律收起；运行中的回合留在主进程后台继续执行。
   window.on('blur', () => {
     // 用户切到了别的应用：立刻记住它，热键收起时把焦点还给它而不是更早的应用。
     setTimeout(() => rememberSummonForeground(window), 50)
@@ -546,14 +598,13 @@ export function createSummonWindow(): BrowserWindow {
   return window
 }
 
-/** 唤起卡片：定位到当前鼠标所在显示器，固定回到消息卡。 */
+/** 唤起卡片：定位到当前鼠标所在显示器，保持上次的消息卡/对话卡状态。 */
 export function showSummon(): void {
   if (summonRestoreTimer) {
     clearTimeout(summonRestoreTimer)
     summonRestoreTimer = null
   }
   summonArea = cursorWorkArea()
-  summonExpanded = false
   const window = createSummonWindow()
   rememberSummonForeground(window)
   if (!readyWindows.has(window)) {
@@ -578,7 +629,7 @@ export function hideSummon(restoreFocus = false): void {
   }
   const window = windows.get('summon')
   if (window && !window.isDestroyed()) {
-    // 隐藏时回到消息卡并清掉当前展示，避免下次唤起露出旧内容。
+    // 隐藏时通知渲染层清掉消息卡当前展示，保留对话卡展开状态。
     window.webContents.send(IPC.summonReset, true)
     window.hide()
   }
@@ -617,21 +668,6 @@ export function setSummonExpanded(expanded: boolean): void {
   const area = summonArea ?? cursorWorkArea()
   if (!window.isVisible()) return
   applySummonBounds(window, area)
-}
-
-/** 流式回答期间保持卡片可见，避免用户点别处时丢掉正在生成的回答。 */
-export function setSummonKeepOnBlur(keep: boolean): void {
-  const window = windows.get('summon')
-  if (!window || window.isDestroyed()) return
-  if (!keep) {
-    summonKeepOnBlur.delete(window)
-    return
-  }
-  if (summonBlurTimer) {
-    clearTimeout(summonBlurTimer)
-    summonBlurTimer = null
-  }
-  summonKeepOnBlur.add(window)
 }
 
 /** 当前显示器下的消息卡尺寸上限。 */
