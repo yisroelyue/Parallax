@@ -1,6 +1,7 @@
 import { app } from 'electron'
+import { mkdir, rm } from 'node:fs/promises'
 import { registerIpcHandlers } from './ipc'
-import { initLogging, updateLogConfig } from './services/logs'
+import { initLogging, logWarn, updateLogConfig } from './services/logs'
 import { ensureAgentStarted, stopRuntime } from './services/agent-host'
 import { initializeNotifications } from './services/notifications'
 import { loadSettings } from './services/settings'
@@ -17,7 +18,7 @@ import {
 } from './windows/manager'
 import { APP_REGISTRY } from './apps/registry'
 import type { AppModule, AppLaunchOptions } from './apps/types'
-import { PARALLAX_HOME } from './storage/paths'
+import { PARALLAX_HOME, PARALLAX_PATHS } from './storage/paths'
 import { isTestMode, testingUserDataDir } from './testing/mode'
 import { createTestingBridge } from './testing/bridge'
 
@@ -67,6 +68,13 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     initLogging()
+    // 持有单实例锁后、开放 IPC 与启动 Agent 前清空全局临时目录。
+    try {
+      await rm(PARALLAX_PATHS.tmpDir, { recursive: true, force: true })
+      await mkdir(PARALLAX_PATHS.tmpDir, { recursive: true })
+    } catch (error) {
+      logWarn(`启动时清空临时目录失败：${String(error)}`)
+    }
     void loadSettings().then((settings) => {
       updateLogConfig(settings.logCategories)
       if (!isTestMode()) startSidePanelHover(settings.sidePanelSide)
