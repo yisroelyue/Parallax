@@ -10,6 +10,8 @@ export const PARALLAX_HOME = process.env.PARALLAX_TEST_HOME
   ? resolve(process.env.PARALLAX_TEST_HOME)
   : join(homedir(), '.parallax')
 
+const SESSIONS_DIR = join(PARALLAX_HOME, 'sessions')
+
 export const PARALLAX_PATHS = {
   home: PARALLAX_HOME,
   settingDir: join(PARALLAX_HOME, 'setting'),
@@ -21,10 +23,11 @@ export const PARALLAX_PATHS = {
   panelRecentItemsFile: join(PARALLAX_HOME, 'setting', 'panel_recent_items.json'),
   personalityFile: join(PARALLAX_HOME, 'setting', 'personality.json'),
   vaultFile: join(PARALLAX_HOME, 'setting', 'parallax_vault.json'),
-  /** 唯一会话根：agent / bot-<id>，每个实体下都是时间戳会话目录 */
-  sessionsDir: join(PARALLAX_HOME, 'sessions'),
-  tasksDir: join(PARALLAX_HOME, 'tasks'),
-  botRunsDir: join(PARALLAX_HOME, 'bot-runs'),
+  /** 唯一会话根：主对话、持续任务、一次性任务统一分类存放。 */
+  sessionsDir: SESSIONS_DIR,
+  chatDir: join(SESSIONS_DIR, 'chat'),
+  tasksDir: join(SESSIONS_DIR, 'task'),
+  onceDir: join(SESSIONS_DIR, 'once'),
   /** 定时唤醒任务：跨重启保留，触发后立即标记已触发，避免重复执行 */
   scheduleFile: join(PARALLAX_HOME, 'schedule', 'schedule.json'),
   /** Bot 定义/规范/头像与持久 data 的根目录 */
@@ -75,9 +78,9 @@ export function botCustomRulesFile(botId: string): string {
  * 当前会话 id 由 session-store 保存在内存里。
  */
 export function sessionEntityDir(entity: SessionEntity): string {
-  if (entity.kind === 'bot' && entity.taskId) return join(PARALLAX_PATHS.tasksDir, entityDirName(entity))
-  if (entity.kind === 'bot' && entity.executionId) return join(PARALLAX_PATHS.botRunsDir, entityDirName(entity))
-  return join(PARALLAX_PATHS.sessionsDir, entityDirName(entity))
+  if (entity.kind === 'agent') return PARALLAX_PATHS.chatDir
+  if (entity.executionId) return join(PARALLAX_PATHS.onceDir, entityDirName(entity))
+  return join(PARALLAX_PATHS.tasksDir, entityDirName(entity))
 }
 
 export function sessionDir(entity: SessionEntity, sessionId: string): string {

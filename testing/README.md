@@ -10,16 +10,16 @@ Parallax 自动化测试的使用与用例编写指南。装备与架构（cli /
 
 | 实体 key | 含义 | 数据目录 |
 |---|---|---|
-| `agent` | 主 Agent（缺省） | `sessions/agent/<timestamp>/` |
+| `agent` | 主 Agent（缺省） | `sessions/chat/<timestamp>/` |
 | `bot:<id>` | 发起 Bot 调用的模板入口 | 无当前会话 |
-| `task:<botId>:<taskId>` | 可继续的持久任务 | `tasks/<taskId>/<timestamp>/` |
-| `run:<botId>:<executionId>` | 一次性执行诊断 | `bot-runs/<executionId>/<timestamp>/` |
+| `task:<botId>:<taskId>` | 可继续的持久任务 | `sessions/task/<taskId>/<timestamp>/` |
+| `run:<botId>:<executionId>` | 一次性执行诊断 | `sessions/once/<executionId>/<timestamp>/` |
 
 - Bot 直接调用可以使用 `chat.start` + `sessionId: bot:<id>` 发起；runner 按终态返回的实际实体更新目标，之后 `${sessionId}` 即该具体任务／执行。持续任务可继续，一次性需重新发起。
 - 一次性委托可声明 `expect.botResult: { botId: lingo, contentMatches: '原文：' }`，等待唯一成功的 `bot.result` 展示事件；不再断言主 Agent 完成通知。
 - 每个会话目录含 `meta.json`、`conversation.json`（消息与 `toolEvents` / `fileChanges`）、`requests.jsonl`、`logs.jsonl`，以及 `attachments/`、`files/`、`screenshots/`、`tmp/`。没有 current/history 包装，也没有归档目录。
 - 清空会话（`session.clear`）= 给旧目录写结束标记 + 新建一个时间戳目录；旧目录保留，当前会话换到新目录。
-- 每个用例开始前 runner 自动发 `conversation.reset`：删除 `sessions/`、`tasks/` 与 `bot-runs/` 根、清空记忆库并复位 runtime，case 之间互不污染。
+- 每个用例开始前 runner 自动发 `conversation.reset`：删除 `sessions/` 根、清空记忆库并复位 runtime，case 之间互不污染。
 
 ## 即席测试（`npm run t`）
 

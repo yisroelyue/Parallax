@@ -2,7 +2,7 @@
  * Bot 定义、用户 Bot 加载、会话执行与工具权限的确定性检查；数据根使用独立临时目录。
  *
  * 后端已改为「每个实体一条会话」：Bot 的历史、请求报文与日志都落在
- * `~/.parallax/sessions/bot-<id>/<sessionId>/`，不再有 BotRun 收件箱、续聊轮次或归档概念。
+ * `~/.parallax/sessions/task/<taskId>/<sessionId>/`，不再有 BotRun 收件箱、续聊轮次或归档概念。
  */
 import assert from 'node:assert/strict'
 import { createCliFixture } from './cli-fixture'
@@ -570,7 +570,7 @@ test('删除用户 Bot 同时清掉定义目录与会话目录，忙时拒绝', 
 
   await botCards.deleteUserBot(id)
   assert.equal(existsSync(dir), false)
-  // 会话在 sessions/bot-<id>/，与定义分根，必须一并删除
+  // 会话在 sessions/task/bot-<id>/，与定义分根，必须一并删除
   assert.equal(existsSync(paths.sessionEntityDir(entity)), false)
   assert.equal((await botCards.listBotCards()).some(card => card.id === id), false)
 })

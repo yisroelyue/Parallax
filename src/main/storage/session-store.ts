@@ -29,7 +29,7 @@ import type { StoredConversation, StoredMessage } from '../../shared/chat'
 /**
  * 会话存储唯一入口。
  *
- * 主会话、持久任务、一次性诊断分根；一个会话一个时间戳目录。
+ * 主会话、持久任务、一次性诊断统一在 sessions 下分类；一个会话一个时间戳目录。
  * Task 的当前指针写入 task.json，主 Agent 指针只存内存；清空会更新指针并保留旧目录。
  * 没有 state.json / generation：会话 id 本身就是写入守卫，换 id 后旧写入自然失效。
  */
@@ -383,8 +383,6 @@ export async function listSessionDirs(entity: SessionEntity): Promise<string[]> 
 /** 测试隔离：删除整个会话根并清空内存状态。 */
 export async function clearAllSessionsForTest(): Promise<void> {
   await rm(PARALLAX_PATHS.sessionsDir, { recursive: true, force: true })
-  await rm(PARALLAX_PATHS.tasksDir, { recursive: true, force: true })
-  await rm(PARALLAX_PATHS.botRunsDir, { recursive: true, force: true })
   resetSessionMemoryForTest()
 }
 

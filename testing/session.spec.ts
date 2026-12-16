@@ -11,6 +11,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import type { SessionEntity } from '../src/shared/session'
 import { entityDirName, entityKey, parseEntityKey } from '../src/shared/session'
 import type { StoredMessage } from '../src/shared/chat'
+import type { BotDefinition } from '../src/shared/bot-protocol'
 
 let home = ''
 let store: typeof import('../src/main/storage/session-store')
@@ -103,6 +104,33 @@ test('ensureSession 创建会话目录、meta 与空对话，重复调用复用�
   assert.equal(snapshot.sessionId, id)
   assert.deepEqual(snapshot.messages, [])
   assert.equal(snapshot.status, 'idle')
+})
+
+test('主对话、持续任务与一次性任务统一落盘到 sessions 分类目录，重置覆盖全部分类', async () => {
+  const bot: BotDefinition = {
+    id: 'probe', name: '测试', source: 'builtin', tag: '测试', description: '目录隔离测试',
+    taskType: 'persistent', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
+  }
+  const task = await store.createBotExecution(bot, '持续任务')
+  const once = await store.createBotExecution({ ...bot, taskType: 'one-shot' }, '一次性任务')
+  assert.ok(task.kind === 'bot' && task.taskId)
+  assert.ok(once.kind === 'bot' && once.executionId)
+  const cases: [SessionEntity, string][] = [
+    [agent, join(home, 'sessions', 'chat')],
+    [task, join(home, 'sessions', 'task', task.taskId)],
+    [once, join(home, 'sessions', 'once', once.executionId)],
+  ]
+  for (const [entity, root] of cases) {
+    assert.equal(paths.sessionEntityDir(entity), root)
+    const id = await store.ensureSession(entity)
+    assert.equal(existsSync(join(root, id, 'conversation.json')), true)
+  }
+  assert.equal(existsSync(join(home, 'tasks')), false)
+  assert.equal(existsSync(join(home, 'bot-runs')), false)
+  assert.equal(existsSync(join(home, 'sessions', 'agent')), false)
+  await store.clearAllSessionsForTest()
+  assert.equal(existsSync(join(home, 'sessions')), false)
+  for (const [entity] of cases) assert.equal(store.activeSessionId(entity), null)
 })
 
 test('clearSession 给旧会话写结束标记、保留旧目录，并新建不同 id 的会话', async () => {

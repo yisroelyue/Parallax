@@ -21,7 +21,7 @@
 - 可声明的共享工具：`read`、`write`、`edit`、`delete`、`glob`、`grep`、`execute_command`、`ask_user_question`。按需勾选，不必去源码或系统里核实工具是否存在；不要声明 `delegate_to_bot`、`schedule_wake` 这类主 Agent 专属工具。
 
 ## 交付
-- 使用绝对路径写入文件。Bot 的用户补充规范由弹窗写到 `~/.parallax/bots/<id>/rules.custom.md`；Bot 的持久数据在 `~/.parallax/bots/<id>/data/`；持续任务历史在 `~/.parallax/tasks/<taskId>/`，一次性诊断在 `~/.parallax/bot-runs/<executionId>/`，不要手工创建或修改。
+- 使用绝对路径写入文件。Bot 的用户补充规范由弹窗写到 `~/.parallax/bots/<id>/rules.custom.md`；Bot 的持久数据在 `~/.parallax/bots/<id>/data/`；持续任务历史在 `~/.parallax/sessions/task/<taskId>/`，一次性诊断在 `~/.parallax/sessions/once/<executionId>/`，不要手工创建或修改。
 - 写完后直接汇报 Bot 的名称、id、目录和主要能力。只在写入失败或用户要求修改现有 Bot 时，才说明具体文件和原因。
 
 

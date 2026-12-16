@@ -66,7 +66,7 @@ test('NO_TRACE 不落盘', async () => {
   assert.equal(existsSync(requestsFile(agent, agentSessionId)), false)
 })
 
-test('会话轨迹落 `sessions/agent/<id>/requests.jsonl`，带 entity/turn 并脱敏', async () => {
+test('会话轨迹落 `sessions/chat/<id>/requests.jsonl`，带 entity/turn 并脱敏', async () => {
   await trace.appendTraceRequest({ kind: 'session', entity: agent, turn: 7 }, {
     ...request,
     body: {
@@ -176,7 +176,7 @@ test('读取时丢弃历史轨迹里残留的 apiKey 字段', async () => {
   assert.equal(list.length, 1)
 })
 
-test('Bot 实体的轨迹写到 sessions/bot-<id>/<sessionId>/requests.jsonl', async () => {
+test('Bot 实体的轨迹写到 sessions/task/bot-<id>/<sessionId>/requests.jsonl', async () => {
   const entity: SessionEntity = { kind: 'bot', id: 'trace-bot' }
   const sessionId = await store.ensureSession(entity)
   await trace.appendTraceRequest({ kind: 'session', entity, turn: 2 }, {
@@ -184,7 +184,7 @@ test('Bot 实体的轨迹写到 sessions/bot-<id>/<sessionId>/requests.jsonl', a
     body: { model: 'test-model' },
   })
   const file = requestsFile(entity, sessionId)
-  assert.match(file, /sessions[\\/]bot-trace-bot[\\/]/)
+  assert.match(file, /sessions[\\/]task[\\/]bot-trace-bot[\\/]/)
   const list = await rows(file)
   assert.equal(list.length, 1)
   assert.equal(list[0].entity, 'bot:trace-bot')

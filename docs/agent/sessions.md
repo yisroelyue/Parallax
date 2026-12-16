@@ -13,9 +13,9 @@
 - Bot 协议的 `taskType` / `agentVisible` 定义见 [Bot 文档](./bots.md#任务类型与-agent-可见性)。Task 类型唯一来源为 `src/shared/task-protocol.ts`；`BotTaskRecord` 只有 `id / botId / title / createdAt`，没有完成、归档或重新打开状态；用户可以随时继续或删除。
 - 实体 key 为 `agent`、`task:<botId>:<taskId>`、`run:<botId>:<executionId>`。shared `SessionEntity` 的 Bot 实体保留 `kind: 'bot' / id: botId`，再携带 `taskId` 或 `executionId`，通信参与者仍用 `bot:<id>`。裸 `bot:<id>` 只表示发起 Bot 调用的模板入口，不表示一条可继续的会话。
 - 持续性 Bot 首次调用创建 UUID Task；继续时必须带原 `taskId`，不按 Bot 自动选择最近任务。同一 Bot 的不同 Task 分别保存消息、上下文、附件、日志、轨迹与 CLI 连接；执行器按具体实体串行，全局并发上限仍为 4。
-- Task 数据在 `PARALLAX_PATHS.tasksDir/<taskId>/`。根 `task.json` 保存 `{ version: 1, task, sessionId }`，`sessionId` 指向其下的当前时间戳会话目录；手动清空会更新指针，旧目录原地保留。主进程启动读取任务及指针，执行状态统一从空闲开始，不恢复正在执行的回合、提问或内存队列，不自动重跑。
+- Task 数据在 `sessions/task/<taskId>/`（`PARALLAX_PATHS.tasksDir`）。根 `task.json` 保存 `{ version: 1, task, sessionId }`，`sessionId` 指向其下的当前时间戳会话目录；手动清空会更新指针，旧目录原地保留。主进程启动读取任务及指针，执行状态统一从空闲开始，不恢复正在执行的回合、提问或内存队列，不自动重跑。
 - Task 不参与一小时空闲清空；主 Agent 沿用原规则。
-- 一次性 Bot 每次生成独立 UUID 执行，不创建 Task、不复用历史；诊断数据在 `PARALLAX_PATHS.botRunsDir/<executionId>/<时间戳>/`，包含原文、轨迹、日志及附件。完成、失败与取消都通过 `bot.result` 推送一条 `BotResultNotice`，不写主 Agent 内部通知、不唤醒主 Agent；`notify_agent` 在一次性执行内不送达。
+- 一次性 Bot 每次生成独立 UUID 执行，不创建 Task、不复用历史；诊断数据在 `sessions/once/<executionId>/<时间戳>/`（`PARALLAX_PATHS.onceDir`），包含原文、轨迹、日志及附件。完成、失败与取消都通过 `bot.result` 推送一条 `BotResultNotice`，不写主 Agent 内部通知、不唤醒主 Agent；`notify_agent` 在一次性执行内不送达。
 - 一次性结果由渲染层独立展示态消费，按执行 ID 去重；只在消息卡展示，隐藏后丢弃，不写主对话记录、不从磁盘恢复展示。`agentVisible` 不改变这一规则。
 - 用户入口：输入框开头 `@Bot名称 内容` 直接调用 Bot，不先送入主 Agent；资料窗口默认展示任务页，卡片显示 Bot 头像、名称与功能标签、创建时间、任务正文及完整任务 ID，点击主体后打开继续，右下角垃圾桶图标经卡片内二次确认后调用 `tasks.delete`；对话卡的任务详情也显示同一个任务 ID。任务卡片不显示状态。任务页挂载时加载列表，并在 `task.changed` 事件后更新，不定时轮询。`bots.prepare(botId, title)` 预创建任务或执行实体，`tasks.list/delete/open` 管理 Task，新增 IPC 仍经 `toPlain()` 约定传参。
 - Agent 入口：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 返回委托 ID、任务类型及持续性任务的 `taskId`；`list_tasks` 列出可见 Bot 的任务，`read_task({ botId, taskId, limit? })` 读取完整消息。旧 `read_bot_session` 移除。
@@ -26,7 +26,7 @@
 - 协议与事件：外层 `sessionId` 就是实体 key；`chat.start` 只带消息、`clientMessageId`、附件与 LLM 配置，不带 history，Bot 直聊也走它。共用事件为 `session.changed` / `session.message` / `session.question` / `session.log` / `session.cleared`，另有一次性 `bot.result`、任务管理 `task.changed / task.open` 及 `schedule.fired / schedule.error`。
 - IPC：`session.current(entityKey)`、`session.list()`、`session.trace(entityKey)`、`session.logs(entityKey, limit?)`、`session.clear(entityKey)`、`session.context(entityKey)`（Agent 与 Bot 共用）；`session:save`、`archive:*`、`bots:runs/history/run:events/run:trace` 已删除，`bots:list/delete/rules*` 保留。
 
-- 主 Agent 目录为 `sessions/agent/`，Task 与一次性根目录见上节。实体目录下直接是时间戳会话目录 `<YYYYMMDD-HHmmss-SSS>/`（同一毫秒冲突时追加 `-2`、`-3`），没有 `current/` / `history/` 包装层。
+- 所有会话统一保存在 `sessions/` 下：主对话在 `chat/`、持续任务在 `task/`、一次性任务在 `once/`；Task 与一次性任务的下层结构见上节。实体目录下直接是时间戳会话目录 `<YYYYMMDD-HHmmss-SSS>/`（同一毫秒冲突时追加 `-2`、`-3`），没有 `current/` / `history/` 包装层。
 - 会话目录内容：
   - `meta.json`：`{ version, id, entity, startedAt, endedAt?, endReason? }`；清空时给旧会话写 `endedAt` 与 `endReason: 'manual' | 'idle'`；
   - `conversation.json`：`{ version, sessionId, messages }` 全量原文，消息带绝对 `turn`，不裁剪；
