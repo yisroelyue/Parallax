@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 defineProps({ bot: Object })
 const emit = defineEmits(['fill'])
 
@@ -22,11 +22,11 @@ const jobs = [
 </script>
 
 <template>
-  <section class="programer" :aria-label="`${bot?.name || 'Programer'} 编程助手`">
+  <section class="programmer" :aria-label="`${bot?.name || 'Programmer'} 编程助手`">
     <header>
       <img v-if="bot?.avatar" :src="bot.avatar" alt="" />
       <div>
-        <span>{{ bot?.name || 'Programer' }}</span>
+        <span>{{ bot?.name || 'Programmer' }}</span>
         <h1>今天，写点什么？</h1>
       </div>
     </header>
@@ -42,7 +42,7 @@ const jobs = [
 </template>
 
 <style scoped>
-.programer { width: min(100%, 440px); margin: 0 auto; padding: 24px 0; color: var(--ink); font-family: var(--font-ui); }
+.programmer { width: min(100%, 440px); margin: 0 auto; padding: 24px 0; color: var(--ink); font-family: var(--font-ui); }
 header { display: flex; align-items: center; gap: 16px; }
 header img { width: 52px; height: 60px; flex: none; object-fit: contain; border-radius: var(--radius-avatar); }
 header > div > span { color: var(--ink2); font-size: 13px; line-height: 1.6; }

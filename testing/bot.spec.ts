@@ -419,19 +419,19 @@ test('后台唤醒继续原 Task；脚本重载只取消自身排队消息，不
   }
 })
 
-test('Bot 查找只使用当前身份，Programer资源随当前 id 读取', async () => {
-  const bot = await service.findBot('Programer')
-  assert.equal(bot?.id, 'programer')
-  assert.equal((await service.findBot(' PROGRAMER '))?.id, bot?.id)
+test('Bot 查找只使用当前身份，Programmer资源随当前 id 读取', async () => {
+  const bot = await service.findBot('Programmer')
+  assert.equal(bot?.id, 'programmer')
+  assert.equal((await service.findBot(' PROGRAMMER '))?.id, bot?.id)
   assert.equal((await service.findBot('编程开发'))?.id, bot?.id)
   for (const oldName of ['programmer-pang', '程序员小胖', '小胖', 'Programmer Pang', 'Arm', 'cc']) {
     assert.equal(await service.findBot(oldName), undefined, oldName)
   }
-  assert.match((await assets.readBotAsset(bot!, 'rules.md')) ?? '', /^# Programer/)
+  assert.match((await assets.readBotAsset(bot!, 'rules.md')) ?? '', /^# Programmer/)
   const avatarData = await readFile(assets.botAssetFile(bot!, 'avatar.svg'))
   const avatar = `data:image/svg+xml;base64,${avatarData.toString('base64')}`
   assert.equal(await assets.readBotAvatar(bot!), avatar)
-  assert.ok((await botCards.listBotCards()).some(card => card.id === bot?.id && card.name === 'Programer' && card.avatar === avatar))
+  assert.ok((await botCards.listBotCards()).some(card => card.id === bot?.id && card.name === 'Programmer' && card.avatar === avatar))
 
   // 已移除的字段不参与查找、冲突校验或卡片投影。
   const dir = await writeUserBot('current-bot', { name: 'CurrentBot', tag: '当前测试' })
