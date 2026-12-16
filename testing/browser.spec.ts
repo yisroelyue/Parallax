@@ -63,7 +63,7 @@ test('浏览器稳定性：真实 CDP 回归', { timeout: 60_000 }, async t => {
 
     await t.test('工具边界和回环地址限制保持', async () => {
       assert.equal(browserTools.length, 10)
-      assert.ok(browserTools.every(tool => tool.botOnly === true && tool.exclusiveGroup === 'browser'))
+      assert.ok(browserTools.every(tool => !tool.botOnly && tool.lazy === true && tool.exclusiveGroup === 'browser'))
       await assert.rejects(CdpClient.connect(port, { id: 'x', title: '', url: '', type: 'page', wsUrl: 'ws://example.com:9222/page/x' }), /回环/)
     })
 

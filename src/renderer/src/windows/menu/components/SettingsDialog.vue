@@ -489,7 +489,7 @@ onBeforeUnmount(() => {
         <section v-if="activeTab === '浏览器'" class="settings-card">
           <h3>自动化浏览器</h3>
           <p class="settings-sublabel browser-hint">
-            受控浏览器提供独立的用户配置，方便提前打开和登录站点；浏览器操作工具本版暂不提供给 Bot 和 Agent：
+            Agent 可按需自行启动和操作受控浏览器，Bot 可通过 browser 工具组获得同样能力；也可以在这里提前打开并登录站点。
             它的登录状态保存在独立 profile 里，登录一次即可长期使用。
           </p>
           <div class="settings-row">

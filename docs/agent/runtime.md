@@ -16,7 +16,7 @@
 - `sessions/` — `config.ts`（上下文窗口、1 小时空闲、请求 4MB 等参数）、`session-coordinator.ts`（每实体空闲计时与手动清空，清空＝取消当前工作后新建会话）
 - `agent/` — `runtime.ts`（LLM 主循环：流式补全 + 工具调度；会话为空时从当前会话原文重建）、`tool-scheduler.ts`（工具并行执行，上限 4）、`session.ts`（会话事件流）、`system-prompt.ts`（内置提示词与工具索引）、`system-blocks.ts`（偏好块、Bot 清单块）、`transcript.ts`（落盘消息 ↔ runtime 上下文的唯一转换点）
 - `llm/` — `client.ts`（`streamComplete`/`complete`，OpenAI 与 Anthropic 双格式请求）、`content-adapter.ts`（统一内容块与双格式互转）、`attachment-extractor.ts`（附件文本预算：单文件 5 万字符 / 总量 12 万）
-- `tools/` — `types.ts`（ToolRegistry / ToolContext / FileUndoHooks；`exclusiveGroup` 独占组、`userTurnOnly` 仅用户回合、`lazy` 按需加载）、fs-tools（绝对路径读写与删除）、shell-tools（搜索、命令执行，输出 64KB 截断 + 超时）、glob/grep-tools、bot-tools（`delegate_to_bot` 立即返回 `{ botId, botName, delegationId, status }`、`read_task / list_tasks`〈主 Agent 专属、lazy〉、`notify_agent`〈`botOnly`：Bot 执行中主动上报〉）、ask-user、desktop-tools（Windows 桌面键鼠/截图/窗口，原生实现在 `tools/desktop/native/`）、browser-tools（CDP 通道；两组工具保留实现，本版不在 core 注册，Bot 和 Agent 均不可用，见 [自动化文档](./automation.md)）、memory-tools（remember/forget/list_memories）、todo-tools、schedule-tools（schedule_wake / list_scheduled / cancel_scheduled，主 Agent 专用）、bot-rules-tools（read_bot_rules / update_bot_rules，主 Agent 专属、`userTurnOnly`）、load-tools（load_tools：激活 lazy 工具）
+- `tools/` — `types.ts`（ToolRegistry / ToolContext / FileUndoHooks；`exclusiveGroup` 独占组、`userTurnOnly` 仅用户回合、`lazy` 按需加载）、fs-tools（绝对路径读写与删除）、shell-tools（搜索、命令执行，输出 64KB 截断 + 超时）、glob/grep-tools、bot-tools（`delegate_to_bot` 立即返回 `{ botId, botName, delegationId, status }`、`read_task / list_tasks`〈主 Agent 专属、lazy〉、`notify_agent`〈`botOnly`：Bot 执行中主动上报〉）、ask-user、desktop-tools（Windows 桌面键鼠/截图/窗口，原生实现在 `tools/desktop/native/`）、browser-tools（CDP 通道；桌面工具暂不注册，浏览器以 browser 工具组接入 Agent 并支持分配给 Bot，见 [自动化文档](./automation.md)）、memory-tools（remember/forget/list_memories）、todo-tools、schedule-tools（schedule_wake / list_scheduled / cancel_scheduled，主 Agent 专用）、bot-rules-tools（read_bot_rules / update_bot_rules，主 Agent 专属、`userTurnOnly`）、load-tools（load_tools：激活 lazy 工具）
 - `bot/manager.ts` — Bot 执行器：`send(botId, text, origin, options)` 按具体 Task／一次性实体隔离执行、队列与 CLI；`options.entity / taskId` 指定继续目标，不指定则新建。持续委托经 `onDelegationComplete` 通知主 Agent，一次性经 `onResult` 只发展示事件；白名单工具、独立作用域与全局并发规则不变。持久化与生命周期以 [会话文档](./sessions.md#task-与一次性执行) 为准。
 - `services/` — `bot-assets.ts`（内置/用户 Bot 头像与默认规范读取）、`bot-loader.ts`（加载唯一入口：内置 + 用户目录扫描、`bot.json` 校验、`tools.js` 热加载）、`bot-service.ts`（汇总与查找）、`bot-rules-store.ts`（规范唯一读写实现）、memory/（node:sqlite 记忆库）、`schedule-store.ts`（定时任务唯一落盘入口，`~/.parallax/schedule/schedule.json`）、`scheduler.ts`（单 setTimeout 最长一小时、到点重算，电源恢复经 `recheck()` 补算）
 - `bots/` — 内置 Bot 按目录组织（`<id>/index.ts` 导出 `BotModule` + `avatar.svg` + `rules.md`，注册表 `bots/index.ts`；打包时由 `extraResources` 复制到 `resources/bots/`）
@@ -36,11 +36,12 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 - 执行层用 `ToolContext.availableTools` 兜底：未激活的 lazy 工具直接报错，防止模型凭空调用；
 - `activatedTools` 不落盘；`/clear`、`/retry`、重启后重新按需加载；
 - Bot 作用域不启用 lazy：`definitionsForBot()` 全量注入；主 Agent 的自动/内部回合（Bot 委托唤醒、定时任务）与用户回合使用同一套工具，lazy 工具同样经 `load_tools` 按需加载，仅按可见性过滤 `internalOnly` 与 `userTurnOnly`（后者只在用户回合暴露）；
-- 常驻工具：文件读写/搜索/命令、`ask_user_question`、`delegate_to_bot`、`list_memories`（查询资料类记忆高频，直接注入）、`load_tools`。
+- 核心工具常驻：read、web_search、ask_user_question、list_memories、load_tools 和仅用户回合可用的 delegate_to_bot。
+- 执行工具 write、edit、delete、grep、execute_command、web_fetch 与业务工具（记忆写入、任务、定时、通知、交付等）均按需加载。
 
 ## 联网搜索与网页读取
 
-主 Agent 常驻提供 `web_search({ query, count? })` 和 `web_fetch({ url })`，在 `tools/web-tools.ts` 注册。两者是普通函数工具，与聊天模型平台无关；用户 Bot 需要在共享工具白名单中显式声明。搜索目前通过 DeepSeek 独立 Search API 返回标题、网址、摘要、发布时间，默认 5 条、最多 10 条；读取通过 Fetch API 返回 Markdown，最多 30000 字符，超出标记 `truncated`。网页资料只作为外部信息，答复应引用实际返回的网址。
+主 Agent 常驻提供 `web_search({ query, count? })`，按需加载 `web_fetch({ url })`，在 `tools/web-tools.ts` 注册。两者是普通函数工具，与聊天模型平台无关；用户 Bot 需要在共享工具白名单中显式声明。搜索目前通过 DeepSeek 独立 Search API 返回标题、网址、摘要、发布时间，默认 5 条、最多 10 条；读取通过 Fetch API 返回 Markdown，最多 30000 字符，超出标记 `truncated`。网页资料只作为外部信息，答复应引用实际返回的网址。
 
 设置 → 工具 → 联网搜索中的 DeepSeek 官方 Key 对应 `AppSettings.webSearchApiKey`，与聊天模型配置独立；默认空字符串，每次调用从设置服务读取，保存或清除后无需重启。请求仅由主进程发往官方 `https://api.deepseek.com/v1/tools/search`、`fetch`，密钥不进入工具参数、结果或模型上下文。请求支持取消，60 秒超时，响应最多 2MiB；错误响应只输出本地提示和状态码，不透传服务端正文。接口规范见 [DeepSeek Search & Fetch](https://api-docs.deepseek.com/guides/search/)。
 
@@ -59,3 +60,5 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 ## Bot 后台入口
 
 `services/bot-background.ts` 管理每个 Bot 的后台启动、热重载、中止和退出，不解释定时业务。脚本通过宿主 `ctx.send` 进入原有 BotManager 的 Task 队列，取消信号支持单独移除排队唤醒。生命周期、脚本协议与资讯 Bot 示例统一见 [Bot 后台脚本](./bots.md#后台脚本与热重载)。现有 Scheduler 的单次提醒语义保持不变。
+
+工具组由 `ToolRegistry.registerGroup` 定义，`expandNames` 统一展开去重。`load_tools.names` 支持组名，一次最多 5 个入口，组名展开全部成员并逐项校验权限。工具索引按组展示，也可单独加载成员；工具组与控制同批串行的 `exclusiveGroup` 分工不同。浏览器组见 [自动化文档](./automation.md)。

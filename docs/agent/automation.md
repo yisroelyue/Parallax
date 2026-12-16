@@ -6,7 +6,7 @@
 
 ## 桌面操作工具（本版暂不开放）
 
-Probe 内置 Bot 已删除。桌面能力保留为独立工具（`tools/desktop-tools.ts`，10 个键鼠/截图/窗口工具），浏览器能力保留在 `tools/browser-tools.ts`；两组工具的定义与注册函数继续保留，但 `core.ts` 本版不调用其注册函数，因此主 Agent、Bot 白名单和 `load_tools` 均无法获取或调用它们。设置中的受控浏览器手动启动入口继续可用。
+Probe 内置 Bot 已删除。桌面工具保留独立实现，但 `core.ts` 暂不注册，Agent 和 Bot 均无法调用。浏览器工具已按工具组接入，设置中的手动启动入口也继续可用。
 
 以下是保留实现的行为契约，重新接入前应沿用：桌面工具仍标 `botOnly`，全局同一时刻只允许一个 Bot 回合操作桌面，同批桌面调用按声明顺序串行。`koffi` 调用 user32，Electron `desktopCapturer` 截屏；原生接口首次调用才初始化。
 
@@ -18,7 +18,7 @@ Probe 内置 Bot 已删除。桌面能力保留为独立工具（`tools/desktop-
 
 ## 浏览器通道（CDP）
 
-浏览器工具通过 Chrome DevTools Protocol 操作：`agent-runtime/tools/browser-tools.ts`（工具定义）+ `tools/browser/cdp.ts`（客户端）。工具保留 `botOnly` 标记，本版不注册。已有会话清理逻辑在 Bot 执行结束时由 `clearBrowserSession` 关闭连接（浏览器进程保留，用户可能还要用）。
+浏览器工具通过 Chrome DevTools Protocol 操作：`agent-runtime/tools/browser-tools.ts`（工具定义）+ `tools/browser/cdp.ts`（客户端）。`core.ts` 注册 `browser` 工具组，成员从工具定义生成。Agent 先 `load_tools({names: ['browser']})` 整组加载，再 `browser_connect({launch: true})` 自行启动或复用受控浏览器，随后导航、快照、点击与输入；也可加载单个工具。Bot 通过 `tools: ['browser']` 整组分配，见 [Bot 定义](./bots.md)。主 Agent 清空会话或退出、Bot 执行结束时由 `clearBrowserSession` 关闭连接，浏览器进程保留。
 
 - **只连回环**：默认端口 9222，页面级 WebSocket 直接连 `/json/list` 给出的 `ws://127.0.0.1:*`（拒绝非回环地址）；新建/关闭标签页走 HTTP 端点 `/json/new`、`/json/close`，不维护浏览器级连接。命令按 id 多路复用，单条 15 秒超时，连接断开后所有在途命令立即失败。
 - **受控浏览器**：`browser_connect({launch: true})` 自动找 Chrome / Edge（找不到 Edge 兜底）并用 `~/.parallax/browser/profile` 启动，profile 独立于用户日常浏览器，需要登录的站点在里面登录一次即可长期复用。启动参数带 `--disable-features=HttpsFirstModeV2,HttpsFirstBalancedMode,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable`：新版 Chrome 的 HTTPS-First 会把 `http://` 导航自动升级成 `https://`，而内网系统常常只有 HTTP 可用（HTTPS 证书不匹配或 nginx 直接 403），不关会连登录页都打不开。**四个 feature 缺一不可**——用过的 profile 会残留旧的 HTTPS-First 状态，只关 Balanced 仍然会升级（实测 `ci.veryai.cn` 只加 Balanced 时仍被升级成 HTTPS 并 403）。
@@ -27,6 +27,6 @@ Probe 内置 Bot 已删除。桌面能力保留为独立工具（`tools/desktop-
 - **等待稳定**：`browser_wait` 原有 index / selector / text 出现等待行为不变。可选 `settled: true` 等 DOM complete、无可见 loading 元素（`.el-loading-mask`、`[class*="loading"]`、`[aria-busy="true"]`、`[role="progressbar"]`，包括开放影子树）、DOM 内容指纹及文档尺寸连续约 500ms 稳定；`networkIdle: true` 等未完成请求为 0 且连续 500ms 无网络活动。两模式及原目标条件可组合，需同时满足。沿用 `timeoutMs`（默认 5s，200ms～30s），新增模式超时抛出错误，包含 DOM 状态、可见 loading 数与未完成请求数。自动动作回执的 `settle()` 同样采用渲染稳定检查（4s 上限），超时不静默成功。
 - **网络跟踪边界**：每条页面连接在返回调用方前启用 `Network.enable`，跟踪 requestWillBeSent / loadingFinished / loadingFailed，重定向按 requestId 去重；状态随连接清理，无每次 wait 新增的监听器。只能观察启用后的当前页面通道，无法追溯连接前请求，也不覆盖独立 worker / 跨进程 iframe 目标；WebSocket 不计入，长轮询 / SSE 会阻止空闲。通用 loading 选择器可能误判常驻 loading 类名；持续更新的 DOM 也会超时。渲染判定是采样，不代表 canvas 动画或所有业务数据已完成。
 - **其他读取**：`browser_read` 读正文/元素值，`browser_screenshot` 截视口/元素/整页，`browser_eval` 是兜底手段。确定性回归执行 `node --import tsx --test testing/browser.spec.ts`，使用本机 Chrome / Edge 的无头实例、临时 profile 和本地 HTTP 测试页面，不接触用户会话；可用 `PARALLAX_TEST_BROWSER` 指定浏览器路径。
-- **自动回执**：`browser_click` / `browser_type` / `browser_navigate` 默认在动作后返回最新页面结构（`observe: false` 关闭），不额外截图确认；`BROWSER_ACTION_TOOLS` 让 Bot 会话执行器丢弃待发送的旧图片。
+- **自动回执**：`browser_click` / `browser_type` / `browser_navigate` 默认在动作后返回最新页面结构（`observe: false` 关闭），不额外截图确认；`BROWSER_ACTION_TOOLS` 让 Agent 与 Bot 执行器丢弃待发送的旧图片。Agent 截图只附在本轮请求尾部，原文、日志与工具事件只保留文字说明。
 - 工具共享 `browser` 独占组（同批串行）；不需要桌面租约，浏览器窗口可以不在前台。
 - **手动入口**：设置弹窗「浏览器」页签（`SettingsDialog.vue`）通过 `browser:status` / `browser:open`（`main/services/browser-host.ts`）查询并拉起同一个受控实例，方便提前打开并登录站点；`browser_connect` 端口不通时的报错也指向这条路径，并说明日常浏览器无法中途开启调试。

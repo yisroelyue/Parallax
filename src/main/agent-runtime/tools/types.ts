@@ -16,6 +16,8 @@ export interface ToolContext {
   parentTurn?: number;
   /** 自动回合派生的委托默认不再次唤醒；停止/清空后使旧委托的唤醒资格失效。 */
   automaticTurn?: boolean;
+  /** 仅本轮用户原文，内部通知不提供。 */
+  userMessage?: string;
   wakeSignal?: AbortSignal;
   /** 当前会话实体与当前会话目录（截图/临时文件写这里） */
   entity?: SessionEntity;
@@ -65,7 +67,22 @@ export interface ToolDefinition {
 }
 export class ToolRegistry {
   private readonly tools = new Map<string, ToolDefinition>();
-  register(tool: ToolDefinition) { this.tools.set(tool.name, tool); }
+  private readonly groups = new Map<string, { summary: string; names: string[] }>();
+  register(tool: ToolDefinition) {
+    if (this.groups.has(tool.name)) throw new Error(`工具名称与工具组冲突：${tool.name}`);
+    this.tools.set(tool.name, tool);
+  }
+  /** 工具组只保存成员名；定义、权限和执行仍以单个工具为准。 */
+  registerGroup(name: string, summary: string, tools: ToolDefinition[]) {
+    if (!tools.length) throw new Error(`工具组不能为空：${name}`);
+    if (this.groups.has(name) || this.tools.has(name) || tools.some(tool => tool.name === name)) throw new Error(`工具组名称冲突：${name}`);
+    for (const tool of tools) this.register(tool);
+    this.groups.set(name, { summary, names: tools.map(tool => tool.name) });
+  }
+  /** 配置入口接受工具名或组名；展开后去重，未知名称保留给原有校验处理。 */
+  expandNames(names: readonly string[]): string[] {
+    return [...new Set(names.flatMap(name => this.groups.get(name)?.names ?? [name]))];
+  }
   /** 取单项定义：Bot 作用域注册表用它复制白名单内的共享工具。 */
   get(name: string): ToolDefinition | undefined { return this.tools.get(name); }
   /** 全部已注册工具名（含内部工具与 Bot 专用工具），用于未知工具校验。 */
@@ -86,9 +103,16 @@ export class ToolRegistry {
   }
   /** system 前缀「工具索引」：只给懒加载工具的名字和一句话说明。 */
   lazyIndex(): Array<{ name: string; summary: string }> {
-    return [...this.tools.values()]
+    const visibleGroups = [...this.groups].filter(([, group]) => group.names.every(name => {
+      const tool = this.tools.get(name);
+      return tool?.lazy && !tool.internalOnly && !tool.botOnly;
+    }));
+    const grouped = new Set(visibleGroups.flatMap(([, group]) => group.names));
+    const groups = visibleGroups.map(([name, group]) => ({ name, summary: `${group.summary}（工具组：${group.names.join('、')}）` }));
+    return [...[...this.tools.values()]
       .filter(tool => tool.lazy && !tool.internalOnly && !tool.botOnly)
-      .map(tool => ({ name: tool.name, summary: tool.summary ?? tool.description }));
+      .filter(tool => !grouped.has(tool.name))
+      .map(tool => ({ name: tool.name, summary: tool.summary ?? tool.description })), ...groups];
   }
   private collect(includeInternal: boolean, includeBotOnly: boolean, includeUserTurnOnly: boolean, activated?: ReadonlySet<string>) {
     return [...this.tools.values()]

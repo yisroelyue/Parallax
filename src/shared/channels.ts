@@ -120,6 +120,8 @@ export const IPC = {
   summonResize: 'summon:resize',
   summonHide: 'summon:hide',
   summonSetExpanded: 'summon:set-expanded',
+  summonSetPinned: 'summon:set-pinned',
+  summonGetPinned: 'summon:get-pinned',
   summonFocusInput: 'summon:focus-input',
   /** 主进程下发紧凑态尺寸上限（显示/切换显示器时推送）。 */
   summonMetrics: 'summon:metrics',

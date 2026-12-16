@@ -34,6 +34,8 @@ import {
   IconSettings as settingIcon,
   IconX as closeIcon,
   IconMoodSmile,
+  IconPin,
+  IconPinFilled,
   IconCalendarMonth as todoComposerIcon,
   IconSun as sunIcon,
   IconMoon as moonIcon,
@@ -182,6 +184,22 @@ const modelChipWrap = ref<HTMLElement | null>(null)
 const cardMode = true
 /** 当前是否为对话卡；主进程按它切换窗口高度与失焦行为。 */
 const cardExpanded = ref(false)
+const cardPinned = ref(false)
+const cardPinPending = ref(true)
+
+/** 主进程确认后更新按钮，避免固定状态与失焦行为不一致。 */
+async function toggleCardPinned(): Promise<void> {
+  const api = window.parallax
+  if (!api || cardPinPending.value) return
+  cardPinPending.value = true
+  try {
+    cardPinned.value = await api.summon.setPinned(!cardPinned.value)
+  } catch {
+    showToast('切换固定状态失败，请重试')
+  } finally {
+    cardPinPending.value = false
+  }
+}
 /** 当前显示器下的消息卡尺寸上限，由主进程下发。 */
 const cardMetrics = ref<SummonMetrics | null>(null)
 /** 卡片布局容器，测量消息区、输入区与间距的总高度。 */
@@ -1009,6 +1027,13 @@ onMounted(async () => {
   settings.value = await api.getSettings()
   applyUserProfile(settings.value)
   cardMetrics.value = await api.summon.getMetrics().catch(() => null)
+  try {
+    cardPinned.value = await api.summon.getPinned()
+  } catch {
+    showToast('读取固定状态失败，请重试')
+  } finally {
+    cardPinPending.value = false
+  }
   // 渲染层重载后本地状态从消息卡开始，同时把主进程的对话卡标志复位。
   void api.summon.setExpanded(false)
   cleanup.push(
@@ -1218,6 +1243,12 @@ function closeWindow(): void {
               />
               <QuestionCard class="composer-question"/>
             <div class="composer-dock">
+              <button type="button" class="card-pin" :aria-pressed="cardPinned" :disabled="cardPinPending"
+                      :title="cardPinned ? '取消固定' : '固定输入卡，失焦时保持显示'"
+                      :aria-label="cardPinned ? '取消固定' : '固定输入卡，失焦时保持显示'"
+                      @click="toggleCardPinned">
+                <component :is="cardPinned ? IconPinFilled : IconPin" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
               <div v-if="todoQuickOpen" class="bot-target" role="status">
                 <component :is="todoComposerIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
                 <strong class="bot-target-name">添加待办事项</strong>

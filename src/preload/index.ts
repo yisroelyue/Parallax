@@ -288,6 +288,8 @@ const api: ParallaxApi = {
     resize: (height: number) => invoke(IPC.summonResize, height),
     hide: () => invoke(IPC.summonHide),
     setExpanded: (expanded: boolean) => invoke(IPC.summonSetExpanded, expanded),
+    setPinned: (pinned: boolean) => invoke(IPC.summonSetPinned, pinned) as Promise<boolean>,
+    getPinned: () => invoke(IPC.summonGetPinned) as Promise<boolean>,
     onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
     onMetrics: (listener: (metrics: SummonMetrics) => void) =>
       subscribe(IPC.summonMetrics, listener),

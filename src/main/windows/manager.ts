@@ -387,8 +387,12 @@ export function stopSidePanelHover(): void {
 let summonCollapsedHeight = SUMMON_COLLAPSED_HEIGHT
 /** 当前是否为对话卡；隐藏与唤起保留该状态，只由右上角关闭按钮收起。 */
 let summonExpanded = false
+/** 固定状态只驻留主进程内存，隐藏与重新唤起时保留。 */
+let summonPinned = false
 /** 卡片出现时锁定的显示器工作区；展开/收起不会跟着鼠标跨屏。 */
 let summonArea: Rectangle | null = null
+/** 首次唤起后沿用窗口当前位置，隐藏不重置拖动位置。 */
+let summonPositioned = false
 let summonBlurTimer: ReturnType<typeof setTimeout> | null = null
 /** 透明窗口首帧遮罩：show 后等一两帧再显现，避免重排/合成闪烁。 */
 let summonRevealTimer: ReturnType<typeof setTimeout> | null = null
@@ -401,6 +405,7 @@ function scheduleSummonBlurHide(): void {
   if (summonBlurTimer) clearTimeout(summonBlurTimer)
   summonBlurTimer = setTimeout(() => {
     summonBlurTimer = null
+    if (summonPinned) return
     const window = windows.get('summon')
     if (!window || window.isDestroyed() || !window.isVisible() || window.isFocused()) return
     if (window.webContents.isDevToolsOpened()) return
@@ -411,6 +416,21 @@ function scheduleSummonBlurHide(): void {
 
 function cursorWorkArea(): Rectangle {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+}
+
+export function getSummonPinned(): boolean {
+  return summonPinned
+}
+
+/** 固定时取消已排队的失焦隐藏；取消固定后重新检查当前焦点。 */
+export function setSummonPinned(pinned: boolean): boolean {
+  summonPinned = pinned
+  if (summonBlurTimer) {
+    clearTimeout(summonBlurTimer)
+    summonBlurTimer = null
+  }
+  if (!pinned) scheduleSummonBlurHide()
+  return summonPinned
 }
 
 /** 唤起前记住当前前台窗口；卡片已经聚焦时前台就是自己，不覆盖原记录。 */
@@ -504,10 +524,22 @@ function sameBounds(a: Rectangle, b: Rectangle): boolean {
 }
 
 /** 只在几何真正变化时改窗口，避免唤起后被渲染层的高度上报重复 resize 一次。 */
-function applySummonBounds(window: BrowserWindow, area: Rectangle): void {
+function applySummonBounds(window: BrowserWindow, area: Rectangle, resetPosition = false): void {
   if (window.isDestroyed()) return
   const target = boundsToRectangle(summonBounds(area))
   const current = window.getBounds()
+  if (!resetPosition) {
+    // 内容增高或切换卡片时锚定输入卡底边，保留用户拖动后的位置。
+    const bottom = current.y + current.height
+    if (summonExpanded) {
+      target.height = Math.min(target.height, Math.max(
+        SUMMON_COLLAPSED_HEIGHT,
+        bottom - area.y - SUMMON_EXPANDED_TOP_OFFSET,
+      ))
+    }
+    target.x = current.x
+    target.y = bottom - target.height
+  }
   if (sameBounds(current, target)) return
   window.setBounds(target)
 }
@@ -528,7 +560,8 @@ function revealSummon(window: BrowserWindow, area: Rectangle): void {
     if (summonRevealTimer) clearTimeout(summonRevealTimer)
     window.setOpacity(0)
   }
-  applySummonBounds(window, area)
+  applySummonBounds(window, area, !summonPositioned)
+  summonPositioned = true
   window.show()
   // show() 本身已经会聚焦；只有系统没给焦点时才补一次，避免重复激活造成闪烁。
   if (!window.isFocused()) window.focus()
@@ -549,6 +582,7 @@ export function createSummonWindow(): BrowserWindow {
   const existing = windows.get('summon')
   if (existing && !existing.isDestroyed()) return existing
 
+  summonPositioned = false
   const window = new BrowserWindow({
     ...boundsToRectangle(summonBounds(primaryWorkArea())),
     show: false,
@@ -598,14 +632,16 @@ export function createSummonWindow(): BrowserWindow {
   return window
 }
 
-/** 唤起卡片：定位到当前鼠标所在显示器，保持上次的消息卡/对话卡状态。 */
+/** 首次在鼠标所在显示器唤起，之后保留窗口位置与消息卡/对话卡状态。 */
 export function showSummon(): void {
   if (summonRestoreTimer) {
     clearTimeout(summonRestoreTimer)
     summonRestoreTimer = null
   }
-  summonArea = cursorWorkArea()
   const window = createSummonWindow()
+  summonArea = summonPositioned
+    ? screen.getDisplayMatching(window.getBounds()).workArea
+    : cursorWorkArea()
   rememberSummonForeground(window)
   if (!readyWindows.has(window)) {
     pendingShow.add(window)

@@ -28,6 +28,7 @@ export interface BotDefinition {
   description: string
   /** 可选兜底规范：正常情况下运行时读 `bots/<id>/rules.md`，只有文件缺失时才用它 */
   instructions?: string
+  /** 共享工具、工具组（如 browser）与自有工具名；执行前统一展开工具组。 */
   tools: string[]
   /** 可选兜底头像：正常情况下运行时读 `bots/<id>/avatar.svg / avatar.png / avatar.jpg` */
   icon?: string
@@ -46,7 +47,7 @@ export interface BotCard {
   name: string
   tag: string
   description: string
-  /** 能力清单：共享工具与 Bot 自有工具名 */
+  /** 能力清单：共享工具、工具组与 Bot 自有工具名 */
   tools: string[]
   /** 是否支持模型请求轨迹；与当前是否已有轨迹记录无关。 */
   supportsTrace?: boolean

@@ -482,6 +482,9 @@ export interface ParallaxApi {
     hide(): Promise<void>
     /** 切换紧凑态 / 扩展态；主进程负责调整窗口高度与失焦行为 */
     setExpanded(expanded: boolean): Promise<void>
+    /** 固定后免于失焦隐藏；状态保留至应用退出。 */
+    setPinned(pinned: boolean): Promise<boolean>
+    getPinned(): Promise<boolean>
     /** 卡片每次显示时主进程推送，用于聚焦输入框并刷新主题 */
     onFocusInput(listener: () => void): () => void
     /** 主进程推送紧凑态尺寸上限（显示或切换显示器时） */

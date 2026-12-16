@@ -4,11 +4,26 @@ import { findBotModule } from '../services/bot-service.js'
 import { loadSessionMessages, getSessionStatus, activeSessionId, botTaskEntity, listBotTasks } from '../../storage/session-store.js'
 import type { ToolRegistry } from './types.js'
 
+/** 只识别句首的直接指令，避免从历史、引用或任务正文中提取授权。 */
+function explicitlyRequested(message: string, target: string): boolean {
+  const command = message.match(/^(?:请(?:你)?|麻烦你?|帮我)?\s*(?:[@＠]|(?:让|叫|使用|调用|委托给?|交给|派给|转给|安排|请)\s*[@＠]?)\s*/u)
+  if (!command || !target || /(?:不要委托|不用委托|别让|禁止委托|取消委托|无需委托)/u.test(message)) return false
+  let rest = message.slice(command[0].length)
+  while (!rest.toLowerCase().startsWith(target.toLowerCase())) {
+    const previous = rest.match(/^[^\s,，、@＠]+[\s,，、]+[@＠]\s*/u)
+    if (!previous) return false
+    rest = rest.slice(previous[0].length)
+  }
+  const body = rest.slice(target.length)
+  return !/^[a-zA-Z0-9_-]/.test(body) && !/^[\s:：，,]*(?:$|不要|不用|别|禁止|取消|无需|是什么|是谁|能否|可以吗)/u.test(body)
+}
+
 /** 主 Agent 的 Bot 委托入口；结果写进 Bot 自己的会话，主对话只收一条通知。 */
 export function registerBotTools(registry: ToolRegistry, bots: BotManager): void {
   registry.register({
     name: 'delegate_to_bot',
-    description: '委托专业 Bot 异步执行，立即返回 delegationId。持续性 Bot 创建或继续 taskId，完成后通知主 Agent，可用 read_task 查看；一次性 Bot 结果只在用户消息卡展示，不回传结果或唤醒主 Agent。wakeAgent 对持续任务生效：用户回合默认 true，自动回合默认 false。',
+    userTurnOnly: true,
+    description: '仅按本轮用户明确委托的名称或 id 异步派发任务。禁止自行选择 Bot。',
     parameters: {
       type: 'object',
       properties: {
@@ -16,18 +31,23 @@ export function registerBotTools(registry: ToolRegistry, bots: BotManager): void
         task: { type: 'string' },
         context: { type: 'string' },
         taskId: { type: 'string', description: '继续已有任务时填写；省略则创建新任务。一次性 Bot 不使用。' },
-        wakeAgent: { type: 'boolean', description: '任务结束（成功、失败或取消）后是否唤醒 Agent；用户回合默认 true，自动回合默认 false。' },
+        wakeAgent: { type: 'boolean', description: '任务结束（成功、失败或取消）后是否唤醒 Agent；默认 true。' },
       },
       required: ['botId', 'task'],
     },
     execute: async (args, context) => {
       if (args.wakeAgent !== undefined && typeof args.wakeAgent !== 'boolean') throw new Error('wakeAgent 必须是布尔值')
       if (args.taskId !== undefined && (typeof args.taskId !== 'string' || !args.taskId.trim())) throw new Error('taskId 必须是非空字符串')
-      const wakeAgent = args.wakeAgent as boolean | undefined ?? !context.automaticTurn
+      const wakeAgent = args.wakeAgent as boolean | undefined ?? true
       const task = String(args.task ?? '').trim()
       const background = String(args.context ?? '').trim()
       const module = await findBotModule(String(args.botId ?? ''))
       if (!module) throw new Error(`找不到 Bot：${String(args.botId ?? '')}`)
+      const { id, name, agentVisible } = module.definition
+      const message = context.userMessage?.trim() ?? ''
+      if (!agentVisible || context.automaticTurn || ![id, name].some(target => explicitlyRequested(message, target))) {
+        throw new Error('仅可委托本轮用户明确指定的可见 Bot，请自行处理其他任务')
+      }
       const delegationId = randomUUID()
       const result = await bots.send(
         module.definition.id,

@@ -54,6 +54,13 @@ const previews = new Map<string, Preview>()
 const pendingQuestions = new Map<string, { questionId: string; questions: AgentQuestion[] }>()
 const locks = new Map<string, Promise<unknown>>()
 const tasks = new Map<string, BotTaskRecord>()
+const taskListeners = new Set<(entity: SessionEntity, deleted: boolean) => void>()
+
+/** 持久任务落盘后统一通知，覆盖直聊、委托与定时创建入口。 */
+export function onBotTasksChanged(listener: (entity: SessionEntity, deleted: boolean) => void): () => void {
+  taskListeners.add(listener)
+  return () => { taskListeners.delete(listener) }
+}
 
 interface TaskFile {
   version: 1
@@ -101,6 +108,9 @@ export async function createBotExecution(bot: BotDefinition, title: string): Pro
   if (bot.taskType === 'persistent') tasks.set(id, task)
   try {
     await ensureSession(entity)
+    if (bot.taskType === 'persistent') {
+      for (const listener of taskListeners) listener(entity, false)
+    }
     return entity
   } catch (error) {
     tasks.delete(id)
@@ -118,6 +128,7 @@ export function deleteBotTask(entity: SessionEntity): Promise<void> {
     previews.delete(entityKey(entity))
     pendingQuestions.delete(entityKey(entity))
     await rm(sessionEntityDir(entity), { recursive: true, force: true })
+    for (const listener of taskListeners) listener(entity, true)
   }))
 }
 

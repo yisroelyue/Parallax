@@ -17,7 +17,7 @@ import {
   type SessionSummary,
 } from '../../shared/session.js'
 import { parseEntityKey } from '../../shared/session.js'
-import { sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask } from '../storage/session-store.js'
+import { sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask, onBotTasksChanged } from '../storage/session-store.js'
 import { findBotModule } from './services/bot-service.js'
 import type { BotTaskSummary } from '../../shared/task-protocol.js'
 import type { ContextMessage, ContextSnapshot, TraceRecord } from '../../shared/types.js'
@@ -85,6 +85,9 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
   let core!: AgentCore
   let channel: AgentChannel | null = null
   let disposed = false
+  const stopTaskEvents = onBotTasksChanged((entity, deleted) => {
+    options.onEvent({ type: 'task.changed', sessionId: entityKey(entity), payload: { deleted } })
+  })
 
   const lifecycle = new SessionCoordinator({
     cancelActive: async (entity, reason) => {
@@ -149,7 +152,6 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       const module = await findBotModule(botId)
       if (!module) throw new Error(`找不到 Bot：${botId}`)
       const entity = await createBotExecution(module.definition, title)
-      options.onEvent({ type: 'task.changed' })
       return entity
     },
     listTasks: async () => { await ready; return listBotTasks() },
@@ -160,7 +162,6 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       await core.bots.resetCli(entity)
       await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
       await deleteBotTask(entity)
-      options.onEvent({ type: 'task.changed', sessionId: entityKey(entity), payload: { deleted: true } })
     },
     send: (message) => { void ready.then(() => channel?.send(message)).catch(error => options.onEvent({ type: 'agent.error', requestId: message.requestId, error: { code: 'TASK_LOAD_FAILED', message: String(error) } })) },
     sessionSnapshot: async (key) => { await ready; return sessionSnapshot(parseEntity(key)) },
@@ -243,6 +244,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
     dispose: () => {
       if (disposed) return core.dispose()
       disposed = true
+      stopTaskEvents()
       channel?.dispose('agent service disposed')
       lifecycle.dispose()
       return core.dispose()

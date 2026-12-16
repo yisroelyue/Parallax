@@ -78,7 +78,7 @@ async function fixture(respond: (kind: 'agent' | 'bot', index: number, body: Req
   assert.ok(addr && typeof addr !== 'string')
   const config = { url: `http://127.0.0.1:${addr.port}/v1/chat/completions`, apiKey: 'test', model: 'test' }
   const service: AgentService = serviceModule.createAgentService({ onEvent: event => events.push(event), getLlmConfig: async () => config })
-  const start = (entity = 'agent') => service.send({ type: 'chat.start', requestId: 'user-turn', sessionId: entity, payload: { message: '检查页面', llm: config } })
+  const start = (entity = 'agent', message = '@wake-one 检查页面') => service.send({ type: 'chat.start', requestId: 'user-turn', sessionId: entity, payload: { message, llm: config } })
   const done = () => until(() => events.some(event => event.type === 'agent.done' && event.requestId === 'user-turn'))
   const messages = async () => (await service.sessionSnapshot('agent')).messages
   diagnostic = async () => JSON.stringify({ counts, messages: await messages(), errors: events.filter(item => item.type === 'agent.error'), status: store.getSessionStatus({ kind: 'agent' }) })
@@ -120,7 +120,7 @@ test('一次性委托：成功、失败与取消只推一次消息卡结果，�
       return { content: '只属于消息卡的结果', ...(outcome === 'cancelled' ? { hold: held.promise } : {}) }
     })
     try {
-      f.start(); await f.done()
+      f.start('agent', '@once-bot 检查页面'); await f.done()
       await until(() => f.counts.bot > 0)
       if (outcome === 'cancelled') f.service.send({ type: 'chat.cancel', requestId: 'cancel-once', sessionId: 'bot:once-bot' })
       await until(() => f.events.some(event => event.type === 'bot.result'))
@@ -142,13 +142,39 @@ test('一次性委托：成功、失败与取消只推一次消息卡结果，�
   await rm(dir, { recursive: true, force: true })
 })
 
+test('主 Agent 仅常驻六个工具，执行和业务工具可按需加载', async () => {
+  const names = ['write', 'web_fetch', 'list_tasks']
+  const f = await fixture((_, index) => index === 0
+    ? { calls: [{ name: 'load_tools', args: { names } }] }
+    : { content: '完成' })
+  try {
+    f.start('agent', '准备工具')
+    await f.done()
+    const tools = f.requests.map(r => r.body.tools.map(t => t.function.name).sort())
+    assert.deepEqual(tools[0], ['ask_user_question', 'delegate_to_bot', 'list_memories', 'load_tools', 'read', 'web_search'])
+    assert.deepEqual(tools[1], [...tools[0], ...names].sort())
+    assert.ok(f.requests[0].body.messages.some(m => m.content.includes('wake-one：wake-one')))
+  } finally { await f.stop() }
+})
+
+test('未点名、仅提及、否定和指定其他 Bot 均不能委托', async () => {
+  for (const message of ['检查页面', '介绍 wake-one', '@wake-one 不要执行', '不要让 wake-one 检查', '@wake-two 检查页面']) {
+    const f = await fixture((_, index) => index === 0 ? { calls: [delegate()] } : { content: '自行处理' })
+    try {
+      f.start('agent', message)
+      await f.done()
+      assert.equal(f.counts.bot, 0)
+    } finally { await f.stop() }
+  }
+})
+
 test('委托默认唤醒：通知仅保存一次，后台答复推送给界面', async () => {
   const bot = gate()
   const f = await fixture((kind, index) => kind === 'bot'
     ? { content: '页面正常', hold: bot.promise }
     : index === 0 ? { calls: [delegate()] } : { content: index === 1 ? '已委托' : '检查完成，页面正常' })
   try {
-    f.start(); await f.done(); bot.release()
+    f.start('agent', '请让 wake-one 检查页面'); await f.done(); bot.release()
     await until(async () => (await f.messages()).some(item => item.content === '检查完成，页面正常'))
     await until(() => f.events.some(event => event.type === 'session.message' && !event.requestId && (event.payload?.message as { content?: string })?.content === '检查完成，页面正常'))
     const messages = await f.messages()
@@ -183,7 +209,7 @@ test('多个 Bot 同时结束时合并为一个唤醒回合', async () => {
     ? { content: '检查完成', hold: bot.promise }
     : index === 0 ? { calls: [delegate(), delegate('wake-two')] } : { content: index === 1 ? '已委托' : '汇总完成' })
   try {
-    f.start(); await f.done(); await until(() => f.counts.bot === 2); bot.release()
+    f.start('agent', '@wake-one @wake-two 检查页面'); await f.done(); await until(() => f.counts.bot === 2); bot.release()
     await until(async () => (await f.messages()).some(item => item.content === '汇总完成'))
     await delay()
     assert.equal(f.counts.agent, 3)
@@ -206,7 +232,8 @@ test('Agent 等待用户回答时不唤醒，回答后的回合结束再处理�
     assert.equal(f.counts.agent, 2)
     const question = f.events.find(event => event.type === 'session.question')!
     f.service.send({ type: 'user.answer', requestId: 'answer', sessionId: 'agent', payload: { questionId: String(question.payload?.questionId), answers: [['继续']] } })
-    await until(async () => (await f.messages()).some(item => item.content === '已处理 Bot 结果'))
+    await until(() => f.events.some(event => event.type === 'session.message' && (event.payload?.message as { content?: string })?.content === '已处理 Bot 结果'))
+    assert.ok((await f.messages()).some(item => item.content === '已处理 Bot 结果'))
     assert.equal(f.counts.agent, 4)
   } finally { bot.release(); await f.stop() }
 })
@@ -246,7 +273,7 @@ test('后台回合可以按实体停止，清空后旧回合的结束写入不�
   } finally { wake.release(); await f.stop() }
 })
 
-test('自动回合派生委托默认不再次唤醒', async () => {
+test('自动回合无法派生委托', async () => {
   const f = await fixture((kind, index) => {
     if (kind === 'bot') return { content: '完成' }
     if (index === 0) return { calls: [delegate()] }
@@ -255,12 +282,8 @@ test('自动回合派生委托默认不再次唤醒', async () => {
   })
   try {
     f.start(); await f.done()
-    await until(async () => (await f.messages()).filter(item => item.internalEvent).length === 2)
-    await delay()
-    assert.equal(f.counts.agent, 4)
-    const messages = await f.messages()
-    const tool = messages.flatMap(item => item.toolEvents ?? []).find(item => item.parameters && (item.parameters as { botId?: string }).botId === 'wake-two')
-    assert.equal((tool?.result as { wakeAgent?: boolean })?.wakeAgent, false)
+    await until(() => f.counts.agent === 4)
+    assert.equal(f.counts.bot, 1)
   } finally { await f.stop() }
 })
 

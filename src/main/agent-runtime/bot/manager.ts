@@ -280,13 +280,14 @@ export class BotManager {
   }
 
   private validateTools(bot: BotDefinition, customTools: BotToolDefinition[]): void {
+    const names = this.options.registry.expandNames(bot.tools)
     const sharedNames = new Set(this.options.registry.botToolNames())
     const customNames = new Set(customTools.map((tool) => tool.name))
-    const conflicts = [...customNames].filter((name) => sharedNames.has(name))
+    const conflicts = [...customNames].filter((name) => sharedNames.has(name) || !this.options.registry.expandNames([name]).includes(name))
     if (conflicts.length) throw new Error(`Bot「${bot.name}」的自有工具与共享工具重名：${conflicts.join('、')}`)
-    const forbidden = bot.tools.filter((name) => MAIN_ONLY_TOOLS.has(name))
+    const forbidden = names.filter((name) => MAIN_ONLY_TOOLS.has(name))
     if (forbidden.length) throw new Error(`Bot「${bot.name}」不能使用主 Agent 专属工具：${forbidden.join('、')}`)
-    const unknown = bot.tools.filter((name) => !sharedNames.has(name) && !customNames.has(name))
+    const unknown = names.filter((name) => !sharedNames.has(name) && !customNames.has(name))
     if (unknown.length) throw new Error(`Bot「${bot.name}」配置了未知工具：${unknown.join('、')}`)
   }
 
@@ -915,15 +916,16 @@ export class BotManager {
 
   private createScopedRegistry(bot: BotDefinition, customTools: BotToolDefinition[], reportProgress?: (id: string, text: string) => Promise<void>): ToolRegistry {
     const scoped = new ToolRegistry()
+    const names = this.options.registry.expandNames(bot.tools)
     const customNames = new Set(customTools.map((tool) => tool.name))
-    for (const name of bot.tools) {
+    for (const name of names) {
       if (MAIN_ONLY_TOOLS.has(name) || customNames.has(name)) continue
       const tool = this.options.registry.get(name)
       if (tool) scoped.register(tool)
     }
     const dataDir = userBotDataDir(bot.id)
     for (const tool of customTools) {
-      if (!bot.tools.includes(tool.name)) continue
+      if (!names.includes(tool.name)) continue
       scoped.register({
         name: tool.name,
         description: tool.description,
@@ -936,7 +938,7 @@ export class BotManager {
               : undefined,
             bot: { id: bot.id, dataDir },
             callTool: (name, callArgs) => {
-              if (!bot.tools.includes(name)) throw new Error(`Bot 无权调用工具：${name}`)
+              if (!names.includes(name)) throw new Error(`Bot 无权调用工具：${name}`)
               return scoped.execute(name, callArgs, { ...context, allowedTools: scoped.names() })
             },
           }

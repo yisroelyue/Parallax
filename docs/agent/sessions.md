@@ -17,7 +17,7 @@
 - Task 不参与一小时空闲清空；主 Agent 沿用原规则。
 - 一次性 Bot 每次生成独立 UUID 执行，不创建 Task、不复用历史；诊断数据在 `sessions/once/<executionId>/<时间戳>/`（`PARALLAX_PATHS.onceDir`），包含原文、轨迹、日志及附件。完成、失败与取消都通过 `bot.result` 推送一条 `BotResultNotice`，不写主 Agent 内部通知、不唤醒主 Agent；`notify_agent` 在一次性执行内不送达。
 - 一次性结果由渲染层独立展示态消费，按执行 ID 去重；只在消息卡展示，隐藏后丢弃，不写主对话记录、不从磁盘恢复展示。`agentVisible` 不改变这一规则。
-- 用户入口：输入框开头 `@Bot名称 内容` 直接调用 Bot，不先送入主 Agent；资料窗口默认展示任务页，卡片显示 Bot 头像、名称与功能标签、创建时间、任务正文及完整任务 ID，点击主体后打开继续，右下角垃圾桶图标经卡片内二次确认后调用 `tasks.delete`；对话卡的任务详情也显示同一个任务 ID。任务卡片不显示状态。任务页挂载时加载列表，并在 `task.changed` 事件后更新，不定时轮询。`bots.prepare(botId, title)` 预创建任务或执行实体，`tasks.list/delete/open` 管理 Task，新增 IPC 仍经 `toPlain()` 约定传参。
+- 用户入口：输入框开头 `@Bot名称 内容` 直接调用 Bot，不先送入主 Agent；资料窗口默认展示任务页，卡片显示 Bot 头像、名称与功能标签、创建时间、任务正文及完整任务 ID，点击主体后打开继续，右下角垃圾桶图标经卡片内二次确认后调用 `tasks.delete`；对话卡的任务详情也显示同一个任务 ID。任务卡片不显示状态。任务页先订阅再加载列表，并在 `task.changed` 事件后更新，不定时轮询；任务存储在持久任务创建或删除落盘后统一通知，由运行时转发，覆盖直聊、Agent 委托和定时任务入口，一次性执行不触发列表变更。`bots.prepare(botId, title)` 预创建任务或执行实体，`tasks.list/delete/open` 管理 Task，新增 IPC 仍经 `toPlain()` 约定传参。
 - Agent 入口：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 返回委托 ID、任务类型及持续性任务的 `taskId`；`list_tasks` 列出可见 Bot 的任务，`read_task({ botId, taskId, limit? })` 读取完整消息。旧 `read_bot_session` 移除。
 - 删除 Task 先取消并等待在途回合、回收 CLI、等待日志与轨迹落盘，再在会话写锁内删除目录与指针，防止晚写重建。删除用户 Bot 前核对其所有执行是否空闲，并删除所属 Task。
 
@@ -42,7 +42,7 @@
 - 只有主 Agent 挂内存空闲计时（不落盘时间戳）：用户消息（`chat.start`、`user.answer`）后重新计时，满 1 小时且当前 `idle` 就新建会话；自动回合不计；忙碌或等待回答时改为每 5 分钟复查（`PARALLAX_SESSION_IDLE_MS` 可缩短，测试用）。主 Agent 重启后不恢复旧会话；Task 的恢复见上节。
 - 实体状态只有 `idle` / `running` / `waiting_user`，供联系人面板与当次会话展示；重启后状态回到 `idle`。
 - Bot 回合收尾时，在 `idle` 状态事件之前通过 `session.message` 推送本轮已落盘的助手消息（包括工具步骤与失败结果），直聊和后台委托共用该链路；渲染层按消息 ID 合并，后台结果无需再次发送消息即可显示。推送前核对当前会话与本轮用户消息，清空后的旧回合不更新新视图。
-- 请求形态恒为「system 前缀 + 按时间顺序追加的完整对话」：system 前缀固定顺序为 内置提示词 → 工具索引 → 自定义（用户版系统提示词）→ `/compact` 摘要 → Bot 清单 → 偏好块（全量）；按「变化频率 ÷ 体积」从低到高排列，由签名控制重建，段内保持稳定。`previewMessages` 返回当前消息快照，保证「查看上下文」与实际请求一致。**Bot 清单常驻前缀**（`buildBotCatalogBlock`，只含可见 Bot 的 id / 名称 / 标签 / 任务类型 / 职责，不含工具与运行状态）；**Bot 状态不注入前缀**，需要时由 `read_task` 按需读取。
+- 请求形态恒为「system 前缀 + 按时间顺序追加的完整对话」：system 前缀固定顺序为 内置提示词 → 工具索引 → 自定义（用户版系统提示词）→ `/compact` 摘要 → Bot 清单 → 偏好块（全量）；按「变化频率 ÷ 体积」从低到高排列，由签名控制重建，段内保持稳定。`previewMessages` 返回当前消息快照，保证「查看上下文」与实际请求一致。**Bot 清单常驻前缀**（`buildBotCatalogBlock`，只含可见 Bot 的 id、去重名称、简短标签（无标签时取描述）和一次性标记，不含工具与运行状态）；**Bot 状态不注入前缀**，需要时由 `read_task` 按需读取。
 - 应用事件用 **user 角色 + `internalEvent` 标记**（不是 system，否则必须提到前缀之后、打断历史缓存）：主 Agent 收到的是持续性 Bot 委托完成、有效的 `notify_agent` 上报与定时任务等通知；Task 结果只写自己的会话，主 Agent 上下文只多一条应用通知。一次性执行不走这条链路。Bot 模型请求由自己的 system 规范 + 该 Task 历史组成，不出现 `@Bot` 前缀或主对话历史。
 - Bot 提示词由「系统规范 + Bot 身份行 + 规范文件」组成（`BotManager.buildPrompt`）。
 - Codex、Claude 直连绕过上述 Bot 模型请求，通过常驻连接由 CLI 独立维护上下文；Parallax 保存用户原文与 CLI 最终答复，正文增量直接进入对话草稿。停止优先中断当前轮而保留进程，清空后晚到增量仍受会话守卫限制；具体连接、目录与上下文边界见 [CLI 代理分工与结果返回](./bots.md#cli-代理分工与结果返回)。

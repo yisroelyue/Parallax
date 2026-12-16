@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { ToolRegistry, FileUndoHooks } from '../tools/types.js'
+import { ToolRegistry, FileUndoHooks, isImageToolOutput } from '../tools/types.js'
+import { BROWSER_ACTION_TOOLS, clearBrowserSession } from '../tools/browser-tools.js'
 import { AgentSession, SessionMessage } from './session.js'
 import { executeToolCalls } from './tool-scheduler.js'
-import { streamComplete, complete, LlmConfig } from '../llm/client.js'
+import { streamComplete, complete, LlmConfig, type TailImage } from '../llm/client.js'
 import { toPlainText, toUserContent } from '../llm/content-adapter.js'
 import { extractAttachments } from '../llm/attachment-extractor.js'
 import { AGENT_SYSTEM_PROMPT, buildToolIndexBlock } from './system-prompt.js'
@@ -123,6 +124,8 @@ export class AgentRuntime {
           session.messages.push(userMessage)
         }
 
+        // 截图只作为本轮请求尾部附注，不把图片数据写入历史与日志。
+        const tailImages: TailImage[] = []
         for (let iteration = 1; iteration <= maxSteps; iteration++) {
           signal.throwIfAborted()
           session.step = iteration
@@ -141,7 +144,7 @@ export class AgentRuntime {
             signal,
             (text) => onEvent('llm.token', { text }),
             { kind: 'session', entity, turn, ...(traceSessionId ? { sessionId: traceSessionId } : {}) },
-            [],
+            tailImages,
           )
 
           session.messages.push({
@@ -203,6 +206,7 @@ export class AgentRuntime {
               requestId: '',
               parentTurn: turn,
               automaticTurn: origin === 'internal',
+              userMessage: origin === 'user' ? message : undefined,
               wakeSignal: options.wakeSignal,
               askUser,
               undo: this.undo,
@@ -224,13 +228,18 @@ export class AgentRuntime {
           )
 
           for (const result of results) {
+            if (!result.error && BROWSER_ACTION_TOOLS.has(result.name)) tailImages.length = 0
+            if (!result.error && isImageToolOutput(result.output)) {
+              tailImages.push({ caption: result.output.text, image: { type: 'image', ...result.output.image } })
+              if (tailImages.length > 2) tailImages.shift()
+            }
             const resultChanges = (result.changes as FileChangePreview[] | undefined) ?? []
             const event = toolEvents.find((item) => item.id === result.id)
             if (event) {
               event.running = false
               event.error = Boolean(result.error)
               if (result.error) event.errorMessage = result.error.message
-              else event.result = result.output
+              else event.result = isImageToolOutput(result.output) ? result.output.text : result.output
               if (resultChanges.length) event.changes = resultChanges
             }
             for (const change of resultChanges) {
@@ -404,6 +413,7 @@ export class AgentRuntime {
   }
 
   reset(sessionId: string) {
+    clearBrowserSession(sessionId)
     this.sessions.delete(sessionId)
   }
 
@@ -495,6 +505,7 @@ export class AgentRuntime {
 }
 
 function serializeToolResult(value: unknown): string {
+  if (isImageToolOutput(value)) return value.text
   if (typeof value === 'string') return value
   try {
     return JSON.stringify(value)

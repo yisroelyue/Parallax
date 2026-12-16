@@ -29,7 +29,7 @@ function text(value: unknown): string {
 /** ripgrep 输出 JSONL，统一解析为带绝对路径和行号的结果。 */
 export function registerGrepTool(registry: ToolRegistry): void {
   registry.register({
-    name: 'grep',
+    name: 'grep', lazy: true, summary: '搜索文件内容',
     description: '使用 ripgrep 搜索文件内容。优先于 execute_command 调用 rg/grep；返回带绝对文件路径和行号的结果。默认仅返回匹配文件路径。',
     parameters: { type: 'object', properties: {
       pattern: { type: 'string' }, path: { type: 'string' }, glob: { type: 'string' },

@@ -1,6 +1,6 @@
 import type { ToolRegistry } from './types.js'
 
-/** 一次最多加载几个工具：避免模型一口气把全部懒加载工具拉回上下文。 */
+/** 一次最多加载几个入口（工具或工具组）；组内成员不占额外名额。 */
 const MAX_TOOLS_PER_CALL = 5
 
 /**
@@ -15,7 +15,7 @@ export function registerLoadTools(registry: ToolRegistry): void {
     name: 'load_tools',
     description:
       'Load deferred tools so they become callable. Deferred tools are listed only in the tool index; ' +
-      'call this with their exact names (up to 5 at a time), then call them directly in the same or later ' +
+      'call this with their exact tool or group names (up to 5 entries at a time; a group loads all its members), then call tools directly in the same or later ' +
       'steps of this conversation.',
     parameters: {
       type: 'object',
@@ -25,7 +25,7 @@ export function registerLoadTools(registry: ToolRegistry): void {
           items: { type: 'string' },
           minItems: 1,
           maxItems: MAX_TOOLS_PER_CALL,
-          description: 'Tool names exactly as listed in the tool index.',
+          description: 'Tool or group names exactly as listed in the tool index.',
         },
       },
       required: ['names'],
@@ -33,10 +33,12 @@ export function registerLoadTools(registry: ToolRegistry): void {
     execute: async (args, ctx) => {
       if (!ctx.activateTools) throw new Error('当前回合不支持加载工具')
       const requested = Array.isArray(args.names) ? args.names.map(String).filter(Boolean) : []
-      const names = [...new Set(requested)].slice(0, MAX_TOOLS_PER_CALL)
-      if (!names.length) throw new Error('names 不能为空')
+      const entries = [...new Set(requested)].slice(0, MAX_TOOLS_PER_CALL)
+      if (!entries.length) throw new Error('names 不能为空')
+      const names = registry.expandNames(entries)
       const unknown = names.filter((name) => {
-        if (!registry.get(name)?.lazy) return true
+        const tool = registry.get(name)
+        if (!tool?.lazy || tool.botOnly || tool.internalOnly || (ctx.automaticTurn && tool.userTurnOnly)) return true
         // 自动回合的 allowed 白名单之外的工具即使 lazy 也不可加载
         return Boolean(ctx.allowedTools && !ctx.allowedTools.includes(name))
       })

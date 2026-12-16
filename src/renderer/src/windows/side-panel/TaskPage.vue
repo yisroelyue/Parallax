@@ -51,10 +51,10 @@ async function remove(taskId: string): Promise<void> {
 
 let stopEvents: (() => void) | undefined
 onMounted(() => {
-  void refresh()
   stopEvents = window.parallax.agent.onEvent(event => {
     if (event.type === 'task.changed') void refresh()
   })
+  void refresh()
 })
 onBeforeUnmount(() => { disposed = true; stopEvents?.() })
 </script>

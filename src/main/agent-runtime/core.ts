@@ -1,5 +1,6 @@
 import { ToolRegistry, type FileUndoHooks } from './tools/types.js';
-import { AgentRuntime } from './agent/runtime.js';
+import { AgentRuntime, AGENT_SESSION_ID } from './agent/runtime.js';
+import { registerBrowserTools } from './tools/browser-tools.js';
 import { registerFilesystemTools } from './tools/fs-tools.js';
 import { registerArtifactTools } from './tools/artifact-tools.js';
 import { registerShellTools } from './tools/shell-tools.js';
@@ -56,7 +57,8 @@ export class AgentCore {
     registerWebTools(registry);
     registerNotificationTools(registry);
     registerAskUserTool(registry);
-    // 桌面与浏览器工具保留独立实现，本版暂不注册，Bot 和 Agent 均不可用。
+    // 桌面工具暂不注册；浏览器工具由主 Agent 按组加载，Bot 显式分配。
+    registerBrowserTools(registry);
     registerMemoryTools(registry);
     registerTodoTools(registry);
     this.bots = new BotManager({
@@ -106,6 +108,7 @@ export class AgentCore {
   dispose(): Promise<void> {
     if (this.disposing) return this.disposing;
     this.scheduler.dispose();
+    this.agent.reset(AGENT_SESSION_ID);
     this.disposing = this.backgrounds.dispose().then(() => this.bots.dispose());
     return this.disposing;
   }

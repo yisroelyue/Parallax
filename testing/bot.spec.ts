@@ -446,15 +446,15 @@ test('Bot 查找只使用当前身份，Programer资源随当前 id 读取', asy
   assert.ok((await botCards.listBotCards()).every(item => !('aliases' in item)))
 })
 
-test('运行时暂不注册桌面和浏览器工具，内置 Bot 白名单不包含这些工具', async () => {
+test('浏览器按组注册供 Agent 加载，桌面关闭，内置 Bot 不自动获得浏览器权限', async () => {
   const { AgentCore } = await import('../src/main/agent-runtime/core')
   const { DESKTOP_TOOL_NAMES } = await import('../src/main/agent-runtime/tools/desktop-tools')
   const { BROWSER_TOOL_NAMES } = await import('../src/main/agent-runtime/tools/browser-tools')
-  const disabled = [...DESKTOP_TOOL_NAMES, ...BROWSER_TOOL_NAMES]
-  const registered = new toolTypes.ToolRegistry()
+  const disabled = [...DESKTOP_TOOL_NAMES]
+  let registered = new toolTypes.ToolRegistry()
   const original = toolTypes.ToolRegistry.prototype.register
   toolTypes.ToolRegistry.prototype.register = function (tool) {
-    original.call(registered, tool)
+    registered = this
     return original.call(this, tool)
   }
   let core: InstanceType<typeof AgentCore> | undefined
@@ -468,13 +468,17 @@ test('运行时暂不注册桌面和浏览器工具，内置 Bot 白名单不包
     core?.dispose()
   }
   assert.ok(registered.names().includes('read'))
+  assert.deepEqual(registered.expandNames(['browser', 'browser_click']), BROWSER_TOOL_NAMES)
+  assert.ok(!registered.definitions(false, true, new Set()).some(tool => tool.name === 'browser_connect'))
+  assert.ok(registered.lazyIndex().some(tool => tool.name === 'browser'))
+  assert.ok(registered.definitions(false, true, new Set(BROWSER_TOOL_NAMES)).some(tool => tool.name === 'browser_connect'))
   for (const name of disabled) {
     assert.equal(registered.get(name), undefined, name)
     assert.ok(!registered.botToolNames().includes(name), name)
     await assert.rejects(registered.execute(name, {}, { sessionId: 'test', requestId: 'test' }), /not implemented/)
   }
   for (const bot of await service.loadBots()) {
-    assert.ok(bot.tools.every(name => !disabled.includes(name)), bot.id)
+    assert.ok(bot.tools.every(name => ![...disabled, ...BROWSER_TOOL_NAMES, 'browser'].includes(name)), bot.id)
   }
 })
 
@@ -1057,6 +1061,88 @@ module.exports = { tools: [{ name: 'work', description: '执行任务', paramete
     assert.equal(cancelledTool.error, false, '用户取消的工具过程不显示失败状态')
   } finally {
     manager.dispose()
+    await llm.stop()
+  }
+})
+
+test('工具组：整组加载去重，逐个校验隐藏工具与白名单', async () => {
+  const { registerLoadTools } = await import('../src/main/agent-runtime/tools/load-tools')
+  const registry = new toolTypes.ToolRegistry()
+  registry.registerGroup('example', '测试组', ['first', 'second'].map(name => ({
+    name, description: name, parameters: {}, lazy: true, execute: async () => name,
+  })))
+  registry.registerGroup('restricted', '受限组', [
+    { name: 'hidden', description: '', parameters: {}, lazy: true, botOnly: true },
+    { name: 'user_only', description: '', parameters: {}, lazy: true, userTurnOnly: true },
+  ])
+  registerLoadTools(registry)
+  const loaded: string[] = []
+  const ctx = { sessionId: 'group', requestId: 'group', activateTools: (names: string[]) => { loaded.push(...names); return names } }
+  assert.deepEqual(JSON.parse(String(await registry.execute('load_tools', { names: ['example', 'first'] }, ctx))), { loaded: ['first', 'second'] })
+  assert.deepEqual(loaded, ['first', 'second'])
+  const denied = JSON.parse(String(await registry.execute('load_tools', { names: ['example', 'restricted', 'missing'] }, {
+    ...ctx, automaticTurn: true, allowedTools: ['load_tools', 'first'],
+  })))
+  assert.deepEqual(denied.loaded, ['first'])
+  assert.deepEqual(denied.unknown, ['second', 'hidden', 'user_only', 'missing'])
+})
+
+test('工具组：Bot 白名单展开、上下文与自有工具 callTool 共用成员权限', async () => {
+  await writeUserBot('group-bot', { name: 'GroupBot', tools: ['browser', 'browser_read', 'relay'], maxSteps: 3 }, {
+    tools: `module.exports = { tools: [{ name: 'relay', description: '读取页面', parameters: {}, async execute(_args, ctx) {
+      const content = await ctx.callTool('browser_read', {});
+      try { await ctx.callTool('unassigned', {}); } catch (error) { return content + ':' + error.message; }
+      throw new Error('不应授予组外工具');
+    } }] }`,
+  })
+  const registry = new toolTypes.ToolRegistry()
+  registry.registerGroup('browser', '浏览器测试组', [{ name: 'browser_read', description: '读取', parameters: {}, lazy: true, execute: async () => '页面正文' }])
+  registry.register({ name: 'unassigned', description: '', parameters: {}, execute: async () => '禁止访问' })
+  const llm = await startLlm(index => index === 0 ? { toolCall: { id: 'relay', name: 'relay', args: {} } } : { content: '完成' })
+  const manager = makeManager(llm.url, {}, registry)
+  try {
+    const preview = await manager.previewContext('group-bot')
+    assert.deepEqual(preview.tools.map(tool => tool.name), ['browser_read', 'relay'])
+    const execution = await manager.send('group-bot', '读取', 'user')
+    assert.equal((await execution.completion).status, 'completed')
+    assert.match(JSON.stringify(llm.requests[1]), /页面正文:Bot 无权调用工具：unassigned/)
+    assert.doesNotMatch(JSON.stringify(llm.requests[0].tools), /unassigned/)
+  } finally {
+    await manager.dispose()
+    await llm.stop()
+  }
+})
+
+test('Agent 浏览器：整组加载后截图进入下一次请求，导航清除旧图，历史只存文字', async () => {
+  const { AgentRuntime } = await import('../src/main/agent-runtime/agent/runtime')
+  const { registerBrowserTools } = await import('../src/main/agent-runtime/tools/browser-tools')
+  const { registerLoadTools } = await import('../src/main/agent-runtime/tools/load-tools')
+  const registry = new toolTypes.ToolRegistry()
+  registerBrowserTools(registry)
+  registerLoadTools(registry)
+  // 只替换外部浏览器动作，真实运行 Agent 的加载、请求、截图与落盘链路。
+  const imageData = 'cGFyYWxsYXgtYnJvd3Nlci1pbWFnZQ=='
+  registry.register({ ...registry.get('browser_screenshot')!, execute: async () => ({ text: '页面截图', image: { mediaType: 'image/jpeg', data: imageData } }) })
+  registry.register({ ...registry.get('browser_navigate')!, execute: async () => '已导航' })
+  const llm = await startLlm(index => {
+    if (index === 0) return { toolCall: { id: 'load', name: 'load_tools', args: { names: ['browser'] } } }
+    if (index === 1) return { toolCall: { id: 'shot', name: 'browser_screenshot', args: {} } }
+    if (index === 2) return { toolCall: { id: 'navigate', name: 'browser_navigate', args: { url: 'about:blank' } } }
+    return { content: '完成' }
+  })
+  const runtime = new AgentRuntime(registry)
+  const events: unknown[] = []
+  try {
+    await store.ensureSession({ kind: 'agent' })
+    assert.equal(await runtime.chat('agent', '检查页面', [], { url: llm.url, apiKey: 'test', model: 'test' }, (type, payload) => events.push({ type, payload }), new AbortController().signal), '完成')
+    assert.doesNotMatch(JSON.stringify(llm.requests[0].tools), /browser_screenshot/)
+    assert.match(JSON.stringify(llm.requests[1].tools), /browser_connect/)
+    assert.match(JSON.stringify(llm.requests[2].messages), new RegExp(imageData))
+    assert.doesNotMatch(JSON.stringify(llm.requests[3].messages), new RegExp(imageData))
+    assert.doesNotMatch(JSON.stringify(await store.loadSessionMessages({ kind: 'agent' })), new RegExp(imageData))
+    assert.doesNotMatch(JSON.stringify(events), new RegExp(imageData))
+  } finally {
+    runtime.reset('agent')
     await llm.stop()
   }
 })

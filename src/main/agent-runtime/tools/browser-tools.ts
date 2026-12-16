@@ -6,7 +6,7 @@ import {
 } from './browser/cdp.js'
 
 /**
- * 浏览器通道（Chrome DevTools Protocol）：保留独立工具实现，本版不接入运行时。
+ * 浏览器通道（Chrome DevTools Protocol）：主 Agent 按组加载，Bot 按白名单分配。
  *
  * 与桌面截图+坐标的区别：元素有稳定的结构（role/名称/索引），操作走浏览器自身的输入管线，
  * 结果读页面状态而不是比对像素。只连本机回环端口；没有调试端口时可由 Parallax 拉起独立 profile
@@ -24,7 +24,7 @@ export const BROWSER_ACTION_TOOLS: ReadonlySet<string> = new Set([
 interface BrowserState { port: number; client?: CdpClient }
 const states = new Map<string, BrowserState>()
 
-/** Bot 任务结束时释放连接（浏览器进程保留，用户可能还要用）。 */
+/** 会话清理时释放连接（浏览器进程保留，用户可能还要用）。 */
 export function clearBrowserSession(sessionId: string): void {
   const state = states.get(sessionId)
   state?.client?.close()
@@ -359,7 +359,7 @@ function pageList(pages: CdpPage[]): Array<{ id: string; title: string; url: str
 
 function browserTool(name: string, description: string, parameters: Record<string, unknown>, work: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>): ToolDefinition {
   return {
-    name, description, parameters, exclusiveGroup: BROWSER_EXCLUSIVE_GROUP, botOnly: true,
+    name, description, parameters, exclusiveGroup: BROWSER_EXCLUSIVE_GROUP, lazy: true, summary: description,
     execute: (args, ctx) => work(args, ctx),
   }
 }
@@ -601,5 +601,5 @@ export const browserTools: ToolDefinition[] = [
 export const BROWSER_TOOL_NAMES: readonly string[] = browserTools.map(tool => tool.name)
 
 export function registerBrowserTools(registry: ToolRegistry): void {
-  for (const definition of browserTools) registry.register(definition)
+  registry.registerGroup('browser', '启动并操作自动化浏览器；先 browser_connect({launch: true})，再导航、查看结构、点击或输入', browserTools)
 }

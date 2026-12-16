@@ -103,6 +103,8 @@ import {
   placeWindow,
   resizeSummon,
   setSummonExpanded,
+  getSummonPinned,
+  setSummonPinned,
   resizeNotification,
   toggleWindowMaximized,
 } from '../windows/manager'
@@ -393,6 +395,14 @@ export function registerIpcHandlers(): void {
   })
   ipcMain.handle(IPC.summonSetExpanded, (event, expanded: unknown) => {
     if (senderWindow(event) === getWindow('summon')) setSummonExpanded(expanded === true)
+  })
+  ipcMain.handle(IPC.summonSetPinned, (event, pinned: unknown) => {
+    if (senderWindow(event) !== getWindow('summon')) return false
+    return setSummonPinned(pinned === true)
+  })
+  ipcMain.handle(IPC.summonGetPinned, (event) => {
+    if (senderWindow(event) !== getWindow('summon')) return false
+    return getSummonPinned()
   })
   ipcMain.handle(IPC.summonGetMetrics, (event) => {
     if (senderWindow(event) !== getWindow('summon')) return null

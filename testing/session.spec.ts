@@ -133,6 +133,30 @@ test('主对话、持续任务与一次性任务统一落盘到 sessions 分类�
   for (const [entity] of cases) assert.equal(store.activeSessionId(entity), null)
 })
 
+test('任务变更在持久化后通知，一次性执行不通知，取消订阅后不再通知', async () => {
+  const bot: BotDefinition = {
+    id: 'probe', name: '测试', source: 'builtin', tag: '测试', description: '任务通知测试',
+    taskType: 'persistent', agentVisible: true, tools: [], maxSteps: 1, timeoutMs: 1000,
+  }
+  const events: { entity: SessionEntity; deleted: boolean; persisted: boolean }[] = []
+  const stop = store.onBotTasksChanged((entity, deleted) => {
+    events.push({ entity, deleted, persisted: existsSync(join(paths.sessionEntityDir(entity), 'task.json')) })
+  })
+  try {
+    const task = await store.createBotExecution(bot, '新任务')
+    assert.deepEqual(events, [{ entity: task, deleted: false, persisted: true }])
+    assert.equal((await store.listBotTasks()).length, 1)
+    await store.createBotExecution({ ...bot, taskType: 'one-shot' }, '一次性')
+    assert.equal(events.length, 1)
+    await store.deleteBotTask(task)
+    assert.deepEqual(events[1], { entity: task, deleted: true, persisted: false })
+    assert.deepEqual(await store.listBotTasks(), [])
+    stop()
+    await store.createBotExecution(bot, '取消订阅')
+    assert.equal(events.length, 2)
+  } finally { stop() }
+})
+
 test('clearSession 给旧会话写结束标记、保留旧目录，并新建不同 id 的会话', async () => {
   const first = await store.ensureSession(agent)
   await store.appendSessionMessages(agent, [message('old-1', '第一轮', 1)])
