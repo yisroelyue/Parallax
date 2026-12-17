@@ -50,7 +50,7 @@
 - 任务型与会话型 Bot 唤醒：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 立即返回 `{ botId, botName, delegationId, status, wakeAgent }`；用户回合 `wakeAgent` 默认 true，自动回合默认 false。成功、失败和取消（含排队取消）都保存结果通知，再按策略唤醒。`notify_agent({ message, wakeAgent? })` 默认只保存进度，显式 true 才请求唤醒。`channel.ts` 合并短时间内的通知，主 Agent 空闲时用 `resumeInternal` 消费已有上下文，不重复追加输入；忙碌/等待回答时排队，停止/取消提问/清空使待唤醒与旧委托的唤醒资格失效。旧会话结果不进入新会话。后台答复经 `session.message` 推送，输入坞按实体状态显示停止按钮。`npm run test:wake` 验证此链路和消息兼容。
 - 定时任务：`schedule_wake` 写 `~/.parallax/schedule/schedule.json`，`scheduler.ts` 到点回调 `target`——`bot` 直接调 `BotManager.send` 起一个 Bot 会话回合，`agent` / `user` 走内部事件回合（`target: 'user'` 只允许直接转达，不给工具）；到点后 Agent 的答复作为普通助手消息落盘显示；先落盘 `firedAt` 再执行（宁可漏一次不重复），应用没运行时不触发，下次启动按 `missedPolicy` 补发或跳过，电源恢复时重新对齐。
 - Bot 自有后台脚本不走上述单次调度器，通过 `ctx.send` 继续指定 Task 或该 Bot 的固定对话；不自动新建 Task，不跨 Bot，也不唤醒主 Agent。业务规则与恢复策略由 Bot 自己维护，详见 [Bot 后台脚本](./bots.md#后台脚本与热重载)。
-- 记忆注入不做按轮检索：偏好全量注入；长期资料（reference）不注入，由 Agent 调用 `list_memories` 主动查。记忆库 `~/.parallax/memory/memory.sqlite`（`node:sqlite` 动态 import，失败降级不影响对话）；近重复合并、`supersedes` 标记取代。
+- 记忆注入不做按轮检索：偏好全量注入；长期资料（reference）不注入，由 Agent 调用 `list_memories` 主动查。记忆库 `~/.parallax/memory/memory.sqlite`（`node:sqlite` 动态 import，加载期间仅过滤 SQLite 的实验性警告，失败降级不影响对话）；近重复合并、`supersedes` 标记取代。
 - 记忆只有两类：`preference`（偏好，仅当用户明确要求记住时才写）、`reference`（密码/账户/路径/项目结构等长期资料，允许明文）。旧分类 `activity` / `constraint` / `fact` / `decision` 在打开记忆库时清除，不做迁移。工具、用户与主 Agent 写入走同一实现；没有归档抽取，记忆使用规则直接写在 `AGENT_SYSTEM_PROMPT`。
 
 ## 数据

@@ -59,7 +59,7 @@ interface ConversationState {
   question: QuestionItem | null
   questionQueue: QuestionItem[]
   queuedTexts: string[]
-  scrollToBottomRequest: number
+  scrollToUserRequest: number
   logs: SessionLogEntry[]
   /** 清空或换到新的主进程会话后，重建该实体的消息视图。 */
   epoch: number
@@ -88,7 +88,7 @@ function conversation(key: string): ConversationState {
     conversations.set(key, {
       sessionId: null, composerText: '', status: 'idle', messages: [], draft: null,
       streaming: false, failed: false, question: null, questionQueue: [],
-      queuedTexts: [], scrollToBottomRequest: 0, logs: [], epoch: 0,
+      queuedTexts: [], scrollToUserRequest: 0, logs: [], epoch: 0,
       revision: 0, loadVersion: 0,
     })
     view = conversations.get(key)!
@@ -128,8 +128,8 @@ const state = reactive<ChatStoreState>({
   set questionQueue(value: QuestionItem[]) { questionConversation.value.questionQueue = value },
   get queuedTexts() { return activeConversation.value.queuedTexts },
   set queuedTexts(value: string[]) { activeConversation.value.queuedTexts = value },
-  get scrollToBottomRequest() { return activeConversation.value.scrollToBottomRequest },
-  set scrollToBottomRequest(value: number) { activeConversation.value.scrollToBottomRequest = value },
+  get scrollToUserRequest() { return activeConversation.value.scrollToUserRequest },
+  set scrollToUserRequest(value: number) { activeConversation.value.scrollToUserRequest = value },
   get logs() { return activeConversation.value.logs },
   set logs(value: SessionLogEntry[]) { activeConversation.value.logs = value },
 })
@@ -192,6 +192,7 @@ async function refreshConversation(key: string): Promise<void> {
   const changedSession = view.sessionId !== null && view.sessionId !== snapshot.sessionId
   const locals = changedSession ? [] : view.messages.filter(message => message.local)
   if (changedSession) {
+    view.scrollToUserRequest = 0
     view.epoch++
     view.composerText = ''
     view.queuedTexts = []
@@ -481,7 +482,7 @@ async function enqueueText(value: string): Promise<void> {
     queued: true,
   })
   state.queuedTexts.push(value)
-  state.scrollToBottomRequest += 1
+  state.scrollToUserRequest += 1
 }
 
 async function send(text: string, attachments: ReadyAttachment[] = []): Promise<void> {
@@ -598,7 +599,7 @@ async function runTurn(
     if (metas.length) currentUserMessage.attachments = metas
     view.messages.push(currentUserMessage)
   }
-  if (!reuseQueued) view.scrollToBottomRequest += 1
+  if (!reuseQueued) view.scrollToUserRequest += 1
   view.draft = emptyAssistantDraft(undefined, participant)
   view.streaming = true
 
@@ -724,6 +725,7 @@ async function clearContext(): Promise<void> {
 function resetConversation(view: ConversationState, sessionId: string | null): void {
   view.revision++
   view.loadVersion++
+  view.scrollToUserRequest = 0
   view.epoch++
   view.sessionId = sessionId
   view.composerText = ''

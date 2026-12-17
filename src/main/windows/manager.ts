@@ -1,4 +1,4 @@
-import { app, BrowserWindow, screen, type Rectangle } from 'electron'
+import { app, BrowserWindow, powerMonitor, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import type { WindowBounds, WindowName } from '../../shared/types'
 import type { DesktopNotification } from '../../shared/notification'
@@ -264,9 +264,9 @@ function sidePanelArea(): Rectangle {
 
 /** 预创建资料窗口，隐藏时保留已加载页面，避免靠边唤出时重新加载。 */
 function createSidePanelWindow(area: Rectangle): BrowserWindow {
-  let window = windows.get('sidePanel')
-  if (window && !window.isDestroyed()) return window
-  window = new BrowserWindow({
+  const existing = windows.get('sidePanel')
+  if (existing && !existing.isDestroyed()) return existing
+  const window = new BrowserWindow({
     ...sidePanelBounds(area, sidePanelSide),
     show: false,
     title: 'Parallax · 资料',
@@ -281,10 +281,26 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
   })
   window.setAlwaysOnTop(true, 'pop-up-menu')
   windows.set('sidePanel', window)
-  loadRenderer(window, 'sidePanel')
+  // 休眠恢复后合成画面可能失效，重绘时保留当前页面和草稿。
+  const repaint = (): void => {
+    if (!window.isDestroyed() && window.isVisible()) window.webContents.invalidate()
+  }
+  powerMonitor.on('resume', repaint)
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (appQuitting || window.isDestroyed()) return
+    console.error('资料窗口渲染进程已退出', details.reason, details.exitCode)
+    // 走正常关闭清理，下次触边重新创建，避免反复崩溃时循环重启。
+    window.destroy()
+  })
+  void loadRenderer(window, 'sidePanel').catch((error) => {
+    if (appQuitting || window.isDestroyed()) return
+    console.error('资料窗口加载失败', error)
+    window.destroy()
+  })
   // 从侧窗切到其他应用时，消息卡仍应按原规则失焦收起。
   window.on('blur', () => scheduleSummonBlurHide())
   window.on('closed', () => {
+    powerMonitor.removeListener('resume', repaint)
     windows.delete('sidePanel')
     sidePanelHoverArea = null
     sidePanelEntered = false
@@ -310,6 +326,7 @@ export async function openSidePanel(page?: string, area = sidePanelArea(), focus
     } else {
       target.showInactive()
     }
+    target.webContents.invalidate()
   }
   if (target.webContents.isLoading()) target.webContents.once('did-finish-load', reveal)
   else reveal()

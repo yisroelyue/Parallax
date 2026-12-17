@@ -24,11 +24,8 @@ import { logDebug, logWarn } from './logs'
 
 /** 从 Windows 剪贴板读附件：文件优先（CF_HDROP），其次位图（截图）。 */
 export async function readClipboardAttachment(): Promise<ClipboardAttachmentResult> {
-  // 格式探测放到日志里，便于排查「粘贴无反应」；不依赖具体格式名做分支
-  logDebug(`[Parallax] 剪贴板格式：${clipboard.availableFormats().join(' | ')}`)
   const path = readClipboardFilePath()
   if (path) {
-    logDebug(`[Parallax] 剪贴板文件：${path}`)
     const fileName = basename(path)
     const mimeType = mimeFromPath(path)
     if (!mimeType) return { kind: 'unsupported', fileName }
@@ -93,7 +90,6 @@ function readClipboardFilePath(): string {
       if (!buffer.length) continue
       const raw =
         format === 'FileNameW' ? buffer.toString('utf16le') : buffer.toString('latin1')
-      logDebug(`[Parallax] ${format} 原始内容：${JSON.stringify(raw.slice(0, 160))}`)
       const parts = raw
         .split('\0')
         .map((item) => item.trim())

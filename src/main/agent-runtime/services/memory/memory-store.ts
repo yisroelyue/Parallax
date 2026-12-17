@@ -49,7 +49,7 @@ function mapRow(row: Record<string, unknown>): MemoryItem {
 async function openDatabase(): Promise<DatabaseSync | null> {
   try {
     await mkdir(PARALLAX_PATHS.memoryDir, { recursive: true })
-    const { DatabaseSync: Database } = await import('node:sqlite')
+    const { DatabaseSync: Database } = await loadSqlite()
     const db = new Database(PARALLAX_PATHS.memoryDbFile)
     db.exec(SCHEMA)
     // 分类已收敛为 preference/reference：activity 与更早的旧分类（constraint/fact/decision）
@@ -60,6 +60,23 @@ async function openDatabase(): Promise<DatabaseSync | null> {
   } catch (error) {
     openError = error instanceof Error ? error.message : String(error)
     return null
+  }
+}
+
+async function loadSqlite(): Promise<typeof import('node:sqlite')> {
+  const emitWarning = process.emitWarning
+  // 仅在加载期间过滤 SQLite 的实验性提示，其他警告仍交给 Node 正常输出。
+  process.emitWarning = (warning: string | Error, ...args: unknown[]): void => {
+    if (
+      warning === 'SQLite is an experimental feature and might change at any time' &&
+      args[0] === 'ExperimentalWarning'
+    ) return
+    Reflect.apply(emitWarning, process, [warning, ...args])
+  }
+  try {
+    return await import('node:sqlite')
+  } finally {
+    process.emitWarning = emitWarning
   }
 }
 

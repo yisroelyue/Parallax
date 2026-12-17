@@ -1,9 +1,5 @@
 <script setup lang="ts">
-/**
- * 消息列表：距底 ≤50px 时自动跟随滚动，上翻出现「回到底部」浮钮。
- * 用户发送消息时强制回到底部；流式输出期间仅在用户仍停留底部附近时跟随，
- * 用户手动上滑查看历史后不再强行拉回。
- */
+/** 发送时将用户消息置顶一次，回复期间由用户控制滚动。 */
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { IconArrowDown } from '@tabler/icons-vue'
 import type { ChatMessage, ToolEvent } from '@shared/chat'
@@ -38,8 +34,7 @@ const container = ref<HTMLElement | null>(null)
 const selectionAnalysis = ref<InstanceType<typeof SelectionAnalysis> | null>(null)
 const content = ref<HTMLElement | null>(null)
 const showBackToBottom = ref(false)
-/** 是否跟随底部：用户上滑离开底部附近后置 false，回到底部或发送消息后恢复 */
-const stickToBottom = ref(true)
+let positionedRequest = 0
 let contentObserver: ResizeObserver | null = null
 let active = true
 let savedScrollTop = 0
@@ -96,55 +91,50 @@ function scrollToBottom(): void {
   if (!el || !active) return
   el.scrollTop = el.scrollHeight
   savedScrollTop = el.scrollTop
-  stickToBottom.value = true
   showBackToBottom.value = false
 }
 
 function handleScroll(): void {
   if (!active) return
   savedScrollTop = container.value?.scrollTop ?? 0
-  stickToBottom.value = isNearBottom()
-  showBackToBottom.value = !stickToBottom.value
+  showBackToBottom.value = !isNearBottom()
 }
 
-/** 用户主动发消息（含排队气泡）：无论当前是否在底部都强制回到底部。 */
-watch(
-  () => view.value.scrollToBottomRequest,
-  async () => {
-    if (!active) return
-    await nextTick()
-    scrollToBottom()
-  },
-)
+/** 本轮不足一屏时补足留白，回复增长后自然占用这部分空间。 */
+function updateSpace(): number {
+  const body = content.value
+  if (!body || !active) return 0
+  const user = view.value.scrollToUserRequest
+    ? body.querySelector<HTMLElement>('.message-card-user:not(:has(~ .message-card-user))')
+    : null
+  const top = user ? user.getBoundingClientRect().top - body.getBoundingClientRect().top : 0
+  body.style.minHeight = top ? 'calc(100% + ' + top + 'px)' : ''
+  showBackToBottom.value = !isNearBottom()
+  return top
+}
 
-watch(
-  () => [
-    messages.value.length,
-    messages.value[messages.value.length - 1]?.text.length ?? 0,
-    messages.value[messages.value.length - 1]?.toolEvents.length ?? 0,
-  ],
-  async () => {
-    if (!active || !stickToBottom.value) return
-    await nextTick()
-    scrollToBottom()
-  },
-)
+function positionMessages(): void {
+  const el = container.value
+  if (!active || !el) return
+  const top = updateSpace()
+  const request = view.value.scrollToUserRequest
+  el.scrollTop = request !== positionedRequest ? top : savedScrollTop
+  positionedRequest = request
+  handleScroll()
+}
 
-function afterTwoFrames(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-  })
+watch(() => view.value.scrollToUserRequest, positionMessages, { flush: 'post' })
+
+function observeLayout(): void {
+  if (content.value) contentObserver?.observe(content.value)
+  if (container.value) contentObserver?.observe(container.value)
 }
 
 onMounted(() => {
-  scrollToBottom()
-  // Markdown/图片/代码块异步撑高时继续贴底；用户上滑后 stickToBottom 为 false 不再跟随
-  if (content.value) {
-    contentObserver = new ResizeObserver(() => {
-      if (stickToBottom.value) scrollToBottom()
-    })
-    contentObserver.observe(content.value)
-  }
+  contentObserver = new ResizeObserver(updateSpace)
+  observeLayout()
+  if (view.value.scrollToUserRequest) positionMessages()
+  else scrollToBottom()
 })
 
 onDeactivated(() => {
@@ -156,14 +146,8 @@ onActivated(async () => {
   active = true
   await nextTick()
   if (!active) return
-  if (container.value) container.value.scrollTop = savedScrollTop
-  if (stickToBottom.value) scrollToBottom()
-  if (content.value) contentObserver?.observe(content.value)
-  // 窗口高度由主进程异步调整：再等两帧，避免恢复位置在旧高度下被钳制。
-  await afterTwoFrames()
-  if (!active || !container.value) return
-  if (stickToBottom.value) scrollToBottom()
-  else container.value.scrollTop = savedScrollTop
+  observeLayout()
+  positionMessages()
 })
 
 onBeforeUnmount(() => contentObserver?.disconnect())
@@ -204,7 +188,7 @@ onBeforeUnmount(() => contentObserver?.disconnect())
 /* 高度交给父级 flex（.conversation-filled 的 flex:1 + min-height:0），
    这里不再写 height:100%，避免与底部输入区争抢高度 */
 .message-list-wrap { position: relative; min-height: 0; }
-.message-list { height: 100%; overflow-y: auto; }
+.message-list { height: 100%; overflow-y: auto; overflow-anchor: none; }
 /* 独立成块并建立 BFC，既保留消息卡片的上下外边距，又让 ResizeObserver 能观察内容高度变化 */
 .message-list-content { display: flow-root; }
 .message-card { margin: 14px 0; }

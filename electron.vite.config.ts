@@ -26,6 +26,17 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: { index: resolve(__dirname, 'src/main/index.ts') },
+        onwarn(warning, warn) {
+          // 工具按需导入这两个服务，主进程已静态引用，允许它们留在同一分块。
+          if (
+            warning.plugin === 'vite:reporter' &&
+            /\/src\/main\/services\/(artifacts|notifications)\.ts is dynamically imported by /.test(
+              warning.message.replace(/\\/g, '/')
+            ) &&
+            warning.message.includes('dynamic import will not move module into another chunk')
+          ) return
+          warn(warning)
+        },
       },
     },
   },
