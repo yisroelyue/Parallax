@@ -6,7 +6,9 @@
 
 ## 自动化测试（AI 迭代契约）
 
-`npm run test:bot-mention` 直接运行渲染层 chat store，以 IPC 替身验证单独 `@Bot` 仅导航、重复打开、正文剥除引用后进入目标上下文、后续消息续原任务、会话型与一次性分流、引用边界、忙时拒绝排队和附件默认说明；不调用外部模型。
+`node --test testing/stream-paragraph.spec.cjs` 直接运行渲染层 chat store，验证执行期间按轮次分段、普通 Bot 工具后的正文分段，以及同轮增量连续、纯工具轮次不产生空段。
+
+`npm run test:bot-mention` 直接运行渲染层 chat store，以 IPC 替身验证单独 `@Bot` 不导航、不创建回合、正文剥除引用后进入目标上下文、后续消息续原任务、会话型与一次性分流、引用边界、忙时拒绝排队和附件默认说明；不调用外部模型。
 
 
 架构：**旁路测试桥 + stdio 协议 + 自包含报告**，五层各司其职——外部 AI 代理（迭代主体）→ `testing/` 装备（quick / cli / transport / runner / assertions / judge / reporter / report / suite）→ stdio 前缀行 JSONL（`##PARALLAX-TEST##`，免疫 stdout 噪音）→ `src/main/testing/` 桥（仅 `--parallax-test-mode` 激活，转发既有 service）→ 业务层零感知。协议类型唯一来源：`src/shared/testing-protocol.ts`。渲染层子应用（photo）例外地可被桥穿透：`photo.open` 建窗等就绪、`photo.call` 经 executeJavaScript 驱动页面注册的真实组件函数（`apps/photo/testing.ts`，测试模式 URL 标记 `parallax-test=1` 才挂载，生产零暴露）。
@@ -15,6 +17,7 @@
 
 - **LLM 策略**：全真实调用。凭据零配置：直接读用户配置（`~/.parallax/setting/parallax_settings.json`）的当前 profile，与生产 `withLlmConfig` 同一来源同一语义 → 经 `settings.provision` 写入隔离数据根 → app 侧仍走生产读设置链路；apiKey 不进用例、报告与事件记录。
 - **确定性检查（不依赖 LLM）**：`npm run test:session`（会话目录布局、清空换目录、写入守卫与旧会话丢弃）、`npm run test:bot`（Bot 定义、用户目录加载、会话执行、状态与工具权限）、`npm run test:trace`（请求报文脱敏、内联载荷省略、单条 4MB、错误合并、换会话后的文件）。
+- **Office 脚本检查**：`npm run test:office`，通过三个独立文档工具启动真实 Python，在独立临时目录覆盖中文创建、读取、另存修改、公式保留、范围限制、原件保护、损坏文件、取消与进程启动失败，以及跨格式参数拒绝、PPT 宽屏绘制、渐变、透明度、中文字体、图片和失败时不发布半成品。运行前使用目标 Python 安装 `src/main/agent-runtime/bots/office/scripts/requirements.txt`，需要独立解释器时设置 `PARALLAX_OFFICE_PYTHON` 为其绝对路径；默认使用 PATH 中的 python，不跳过缺依赖的测试。真实模型链路使用 `bot-office.yaml`，构建后执行 `npm run test:e2e:nobuild -- --filter bot-office`，覆盖三类文件制作和同任务继续修改。
 - **联网工具确定性检查**：`npm run test:web-tools`，使用隔离设置目录和接口替身，覆盖独立密钥保存／清除、请求格式、结果来源、空搜索、正文截断、无效参数、服务错误、响应大小限制和取消，不消耗真实搜索额度。
 - **Bot 后台检查**：`npm run test:bot-background`，隔离数据根，覆盖 CJS/ESM、动态新增与自动热重载、空闲及业务文件变更不扫描、失败版本隔离、定时器与监听清理、删除前中止与等待、资讯配置修改、每日触发、跨重载去重、暂停、无订阅不设定时器、恢复重算、错过跳过、多订阅隔离及清空对话保留订阅；`test:bot` 同时验证后台续原 Task、单独取消排队唤醒、跨 Bot 与已删除 Task 拒绝发送。不访问真实搜索或外部模型。
 - **Task 与一次性检查**：`test:bot` 覆盖必填字段、可见清单过滤、同 Bot 多 Task 隔离、冷启动读取与继续、删除、CLI 历史重放；`test:wake` 覆盖一次性成功／失败／取消仅发送一次结果、不写主 Agent 通知、不唤醒，以及诊断保留。真实模型委托用例用 `expect.botResult` 等待消息卡事件，具体写法见 [测试指南](../../testing/README.md)。

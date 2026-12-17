@@ -13,6 +13,7 @@ import { AgentQuestion, WsAttachment } from '../protocol.js'
 import { PERSONALITY_PRESETS } from '../../../shared/agent-protocol.js'
 import { listMemories } from '../services/memory/memory-store.js'
 import { loadBots } from '../services/bot-service.js'
+import { buildSystemInfoBlock } from '../services/system-info.js'
 import { appendSessionMessages, activeSessionId, ensureSession, loadSessionMessages, replaceTurnMessages } from '../../storage/session-store.js'
 import { appendSessionLog } from '../session-log.js'
 import { entityKey } from '../../../shared/session.js'
@@ -395,6 +396,7 @@ export class AgentRuntime {
       : ''
     const blocks = [
       AGENT_SYSTEM_PROMPT,
+      await buildSystemInfoBlock(),
       buildToolIndexBlock(this.registry.lazyIndex()),
       custom,
       session.compactSummary ? session.compactSummary : '',

@@ -6,6 +6,8 @@
 
 ## 定义、身份与规范
 
+普通内置 Bot 与用户 Bot 统一使用 `bot/system-prompt.ts` 中的共用系统规范，包含工具执行前简短说明意图、只在新方向或尚未说明时补充、不逐次重复解释的沟通要求；与主 Agent 共用的系统信息块及执行原则见[运行时文档](./runtime.md#工具执行过程)。CLI 直连 Bot 的提示词仍由各自 CLI 管理，见下文的 CLI 代理分工。
+
 ### 任务类型与 Agent 可见性
 
 - `BotDefinition`、`BotCard` 与用户 `bot.json` 均包含必填 `interactionType: 'stateless' | 'task' | 'conversation'` 和 `agentVisible: boolean`，由 shared Bot 协议统一定义，加载时校验，旧用户定义的 taskType 为 one-shot 或 persistent 时分别映射到 stateless 或 task。
@@ -26,6 +28,8 @@
 配置 `formatResult` 的 Bot 不向聊天流推送模型原始文本 token，避免执行中显示 JSON、结束后又替换的闪动；完成后将已校验、格式化并落盘的完整正文一次推送到聊天流，并发送正式会话消息。普通 Bot 继续逐段推送正文。
 
 内置 `draft`（Draft，设计稿）通过共享工具 `grep` 定位已有设计稿内容，用 `edit` 做局部修改。一次调用支持一组精确替换，同一文件的多组替换依次执行。
+
+内置 `office`（Office，文档处理）为任务型，通过独立工具 `word_process`、`excel_process`、`ppt_process` 分别读取、创建和修改 `.docx`、`.xlsx`、`.pptx`。三个工具各自定义参数，直接接收 action、路径与该格式的内容，不暴露 format 或 request 包装；只复用 Python 进程执行与文件保护逻辑。PPT 提供声明式绘制，常见现代排版直接调用工具。基础参数由各工具定义提供，不固定查环境或读手册；需要手册或获准安装依赖时，才用 `office_environment` 获取资产路径。执行层以标准输入 JSON 启动 Python，固定 UTF-8，支持取消、120 秒超时和 512KB 输出上限，不经过 shell。优先使用 `data/venv`，否则使用 PATH 中的 python，也可显式指定解释器绝对路径。依赖清单为 `scripts/requirements.txt`（python-docx、openpyxl、python-pptx），不内嵌 Python 解释器，安装遵循共用执行原则。脚本只另存新文件并原子发布，禁止覆盖源文件和已有目标，写入接入撤销钩子；成功后通过 `deliver_artifact` 交付，不要求每次写入都回读验证。脚本和依赖清单随 `extraResources` 分发，参数及能力边界只在 [脚本操作指南](../../src/main/agent-runtime/bots/office/scripts/README.md) 维护。
 
 内置 `codex`、`claude` Bot 通过本机 CLI 常驻进程通信，不配置自有工具或共享工具。需预先安装并登录对应 CLI，沿用本机模型配置与登录态。Codex 的 `data/config.json` 支持 `{ codexPath, model, sandbox }`，`sandbox` 仅支持 `read-only` / `workspace-write`，默认后者，非交互调用显式禁止审批升级；Claude 支持 `{ claudePath, permissionMode, model }`。Codex 使用 `app-server` 的 JSONL RPC，Claude 使用 `-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages`；stdin 跨回合保持打开。单次默认 300 秒超时，停止与回收策略见下文。
 

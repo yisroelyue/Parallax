@@ -52,7 +52,10 @@ watch(
       >
         <img v-if="typeof item.icon === 'string'" class="avatar" :src="item.icon"
              :style="item.iconBg ? { background: item.iconBg } : undefined" alt="" />
-        <span class="name">{{ prefix === '@' ? '' : prefix }}{{ item.name }}</span>
+        <span class="identity" :class="{ 'with-tag': item.tag }">
+          <span class="name">{{ prefix === '@' ? '' : prefix }}{{ item.name }}</span>
+          <span v-if="item.tag" class="tag" :title="item.tag">{{ item.tag }}</span>
+        </span>
         <component v-if="item.icon && typeof item.icon !== 'string'" :is="item.icon" class="icon" :size="16" :stroke-width="1.8" aria-hidden="true" />
         <span class="description">{{ item.description }}</span>
       </div>
@@ -99,10 +102,21 @@ watch(
 .palette-row:hover {
   background: var(--hover);
 }
-.name {
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
-  overflow: hidden;
   width: 126px;
+  min-width: 0;
+}
+.identity.with-tag {
+  width: 220px;
+  max-width: 60%;
+}
+.name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink2);
   font-size: 13px;
   white-space: nowrap;
@@ -111,6 +125,20 @@ watch(
 .palette-row.selected .name {
   color: var(--ink);
   font-weight: 600;
+}
+.tag {
+  flex: none;
+  max-width: 110px;
+  overflow: hidden;
+  padding: 1px 3px;
+  border-radius: var(--radius-tag);
+  background: var(--info);
+  color: var(--on-info);
+  font-size: var(--font-size-bot-hint-tag);
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .icon,
 .avatar {
@@ -129,6 +157,7 @@ watch(
 }
 .description {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   margin-left: 7px;
   color: var(--ink3);

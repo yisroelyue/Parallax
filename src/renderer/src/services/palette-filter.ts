@@ -8,6 +8,10 @@
 export interface PaletteItem {
   name: string
   description: string
+  /** 显示在名称后面的功能标签。 */
+  tag?: string
+  /** 在匹配到的候选列表中置于最后。 */
+  sortLast?: boolean
   /** 额外参与匹配的关键词（如 Bot 的功能标签），不显示 */
   keywords?: string[]
   /** 命令面板行内 16px 图标；Bot 面板不传 */

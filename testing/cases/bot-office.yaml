@@ -1,0 +1,40 @@
+name: bot-office
+description: Office Bot 通过内置 Python 脚本创建三种中文文档，读取验证并继续修改原任务
+fixture: empty-project
+timeoutMs: 300000
+steps:
+  - to: bot:office
+    send:
+      type: chat.start
+      payload:
+        message: '请按 Word、Excel、PowerPoint 的顺序，分别调用对应文档工具，在 ${caseDir} 下创建三个文件：周报.docx（标题为项目周报，正文为本周完成开发）；预算.xlsx（工作表预算，A1项目、B1金额，A2研发、B2为1200，B3为公式=SUM(B2:B2)）；方案.pptx（标题为实施方案，正文要点包含执行测试）。这是测试输出指定目录，不用交付成品工具。创建后分别用对应文档工具读取三个文件，核对内容。需要时在你的独立 Python 环境安装内置依赖，不修改系统环境。完成后简短报告。'
+    expect:
+      tools: [word_process, excel_process, ppt_process]
+      files:
+        周报.docx:
+          exists: true
+        预算.xlsx:
+          exists: true
+        方案.pptx:
+          exists: true
+      lastAssistantMatches: '周报|文档|Word'
+  - send:
+      type: chat.start
+      payload:
+        message: '继续使用内置脚本，把刚才的预算.xlsx中预算表B2修改为1500，另存为 ${caseDir}/预算修订.xlsx。重新读取新文件，确认B2为1500且B3仍为公式=SUM(B2:B2)，不要把公式说成已经计算的数值。保留原文件。'
+    expect:
+      tools: [excel_process, excel_process]
+      files:
+        预算修订.xlsx:
+          exists: true
+      lastAssistantMatches: '1500'
+  - send:
+      type: chat.start
+      payload:
+        message: '再做一个现代化的单页测试 PPT，保存到 ${caseDir}/现代化.pptx。宽屏，深色渐变背景，大标题“现代化测试”，三个半透明圆角卡片，分别写“版式”“配色”“字体”。直接使用 PPT 工具的自由排版参数，不编写或执行专用脚本，不读手册，不重新读取验证，不用交付工具。'
+    expect:
+      tools: [ppt_process]
+      maxToolCalls: 1
+      files:
+        现代化.pptx:
+          exists: true

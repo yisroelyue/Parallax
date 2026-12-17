@@ -4,29 +4,35 @@
  * 完整对话记录在对话卡由 MessageList 展示，这里不保存、不堆叠历史。
  */
 import type { ChatMessage } from '@shared/chat'
+import type { BotCard } from '@shared/bot-protocol'
 import AgentAvatar from './AgentAvatar.vue'
 import MessageBubble from './MessageBubble.vue'
 
 defineProps<{
   message: ChatMessage | null
   entityKey: string
+  bot?: BotCard
   waiting: boolean
   streaming: boolean
   failed: boolean
 }>()
+
+const emit = defineEmits<{ botInfo: [bot: BotCard] }>()
 </script>
 
 <template>
   <div class="compact-shell">
     <div class="compact-thread">
-      <div v-if="waiting" class="compact-waiting" role="status" aria-label="等待 Agent 回复">
-        <span class="waiting-avatar msg-avatar agent-avatar" aria-hidden="true">
-          <AgentAvatar />
+      <div v-if="waiting" class="compact-waiting" role="status" :aria-label="`等待 ${bot?.name ?? 'Agent'} 回复`">
+        <span class="waiting-avatar msg-avatar" :class="bot ? 'bot-avatar' : 'agent-avatar'"
+              :style="bot?.avatarBg ? { background: bot.avatarBg } : undefined" aria-hidden="true">
+          <img v-if="bot" :src="bot.avatar" alt="" />
+          <AgentAvatar v-else />
         </span>
         <span class="waiting-dots" aria-hidden="true"><i/><i/><i/></span>
       </div>
       <MessageBubble v-else-if="message" :message="message" :entity-key="entityKey"
-                     :streaming="streaming" :failed="failed" />
+                     :bot="bot" :streaming="streaming" :failed="failed" @bot-info="emit('botInfo', $event)" />
     </div>
   </div>
 </template>
@@ -79,6 +85,10 @@ defineProps<{
   height: 36px;
 }
 
+/* 等待态沿用 Bot 头像铺满容器的展示规则。 */
+.waiting-avatar.bot-avatar { padding: 0; overflow: hidden; border-radius: var(--radius-avatar); }
+.waiting-avatar.bot-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
 .waiting-dots i {
   width: 6px;
   height: 6px;
@@ -100,7 +110,8 @@ defineProps<{
 }
 
 /* 消息滚动时，Agent 头像固定在消息区左上角。 */
-.compact-thread :deep(.msg-avatar.agent-avatar) {
+.compact-thread :deep(.msg-avatar.agent-avatar),
+.compact-thread :deep(.msg-avatar.bot-avatar) {
   position: sticky;
   top: 0;
   align-self: flex-start;

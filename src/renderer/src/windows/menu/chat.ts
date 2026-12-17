@@ -18,6 +18,7 @@ import type { ReadyAttachment } from '../../services/attachments'
 import { defaultPromptFor } from '@shared/attachments'
 import { toPlain } from '@shared/plain'
 import { showToast } from '../../services/toast'
+import { matchBotMention } from './composer-mention'
 
 function emptyAssistantDraft(turn?: number, participant: MessageParticipant = activeParticipant()): ChatMessage {
   return { text: '', isUser: false, from: participant, to: 'user', attachments: [], fileChanges: [], toolEvents: [], turn, at: Date.now() }
@@ -69,8 +70,6 @@ interface ConversationState {
 
 interface ChatStoreState extends Omit<ConversationState, 'epoch' | 'revision' | 'loadVersion'> {
   activeEntityKey: string
-  /** 导航后展开对话卡；重复打开同一目标也发出请求。 */
-  conversationOpenRequest: number
   bots: BotCard[]
   sessions: SessionSummary[]
 }
@@ -105,7 +104,6 @@ const questionConversation = computed(() => {
 /** 保持输入坞等调用方的当前会话接口，实际数据只存于各实体自己的状态中。 */
 const state = reactive<ChatStoreState>({
   activeEntityKey: 'agent',
-  conversationOpenRequest: 0,
   bots: [] as BotCard[],
   sessions: [] as SessionSummary[],
   get sessionId() { return activeConversation.value.sessionId },
@@ -223,16 +221,12 @@ async function switchEntity(entity: SessionEntity): Promise<void> {
   }
   const version = ++switchVersion
   const key = entityKey(entity)
-  if (key === state.activeEntityKey) {
-    if (entity.kind === 'bot') state.conversationOpenRequest++
-    return
-  }
+  if (key === state.activeEntityKey) return
   try {
     // 目标会话仍由后台回合实时维护时无需重读，切回即可原样恢复。
     if (!conversation(key).streaming) await refreshConversation(key)
     if (version !== switchVersion) return
     state.activeEntityKey = key
-    if (entity.kind === 'bot') state.conversationOpenRequest++
   } catch (error) {
     if (version === switchVersion) showToast(`切换会话失败：${error instanceof Error ? error.message : String(error)}`)
   }
@@ -488,11 +482,8 @@ async function enqueueText(value: string): Promise<void> {
 async function send(text: string, attachments: ReadyAttachment[] = []): Promise<void> {
   const value = text.trim()
   if (!value && !attachments.length) return
-  const mention = value.startsWith('@') ? state.bots
-    .filter(bot => bot.tag !== '加载失败')
-    .flatMap(bot => [bot.id, bot.name, bot.tag].map(name => ({ bot, prefix: `@${name}` })))
-    .sort((a, b) => b.prefix.length - a.prefix.length)
-    .find(item => value.startsWith(item.prefix) && (value === item.prefix || /\s/.test(value[item.prefix.length] ?? ''))) : undefined
+  // 与输入框引用高亮共用同一份解析规则。
+  const mention = matchBotMention(value, state.bots)
   if (isBusy()) {
     if (transient.runningKey || transient.questionKey || mention || /^@\S+\s/.test(value)) {
       showToast('请等待当前回复完成，或先停止执行')
@@ -509,10 +500,7 @@ async function send(text: string, attachments: ReadyAttachment[] = []): Promise<
   if (bot) {
     const prompt = (mention ? value.slice(mention.prefix.length).trim() : value)
       || (attachments.length ? defaultPromptFor(attachments.map(item => item.meta.mimeType)) : '')
-    if (!prompt && !attachments.length) {
-      await switchEntity({ kind: 'bot', id: bot.id })
-      return
-    }
+    if (!prompt && !attachments.length) return
     try {
       const entity = await window.parallax.bots.prepare(bot.id, prompt)
       if (entity.kind !== 'bot') return
@@ -604,6 +592,7 @@ async function runTurn(
   view.streaming = true
 
   let cancelledByUser = false
+  let paragraphPending = false
   try {
     for await (const event of agentClient.chatStream(entityKeyValue, value, {
       clientMessageId: currentUserMessage.id,
@@ -611,9 +600,17 @@ async function runTurn(
       onEvent: (event) => handleStreamEvent(event, view),
     })) {
       if (event.type === 'token') {
+        if (!event.text) continue
         if (!view.draft) view.draft = emptyAssistantDraft(undefined, participant)
+        // 新一轮正文单独成段；等正文到达再插入，避免纯工具轮次留下空段。
+        if (paragraphPending && view.draft.text.trim()) view.draft.text += '\n\n'
+        paragraphPending = false
         view.draft.text += event.text
+      } else if (event.type === 'round') {
+        paragraphPending = true
       } else if (event.type === 'tool') {
+        // 普通 Bot 不发送轮次事件，以工具事件作为下一段正文的边界。
+        paragraphPending = true
         applyToolEvent(view, event, participant)
       } else if (event.type === 'question') {
         offerQuestion(event.questionId, event.questions, entityKeyValue)

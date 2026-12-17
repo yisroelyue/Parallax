@@ -1,4 +1,4 @@
-/** 直接运行渲染层 store，验证 @ 导航不创建回合、正文直达对应上下文。 */
+/** 直接运行渲染层 store，验证单独引用不导航、带正文调用对应 Bot。 */
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { buildSync } = require('esbuild')
@@ -39,21 +39,18 @@ function fixture() {
   return { chat, prepared, sent, persisted }
 }
 
-test('单独 @ 名称、ID 或标签只打开目标，不准备任务、不写消息、不调用模型', async () => {
-  for (const [text, key] of [
-    ['@你问我猜', 'conversation:name-game'], ['@name-game  ', 'conversation:name-game'], ['@猜人名', 'conversation:name-game'],
-    ['@Programmer', 'bot:programmer'],
-    ['@资讯', 'conversation:news'], ['@Lingo', 'bot:lingo'],
+test('单独 @ 名称、ID 或标签不切换会话、不准备任务、不写消息、不调用模型', async () => {
+  for (const text of [
+    '@你问我猜', '@name-game  ', '@猜人名', '@Programmer', '@资讯', '@Lingo',
   ]) {
     const { chat, prepared, sent } = fixture()
     await chat.send(text)
-    assert.equal(chat.state.activeEntityKey, key)
+    assert.equal(chat.state.activeEntityKey, 'agent')
     assert.equal(prepared.length, 0)
     assert.equal(sent.length, 0)
     assert.equal(chat.displayMessages.length, 0)
-    const firstOpen = chat.state.conversationOpenRequest
     await chat.send(text)
-    assert.equal(chat.state.conversationOpenRequest, firstOpen + 1)
+    assert.equal(chat.state.activeEntityKey, 'agent')
     assert.equal(sent.length, 0)
   }
 })
@@ -68,6 +65,16 @@ test('@ 加正文先切入新 Task，再发送剥除引用后的正文，后续�
   await chat.send('是中国人。')
   assert.equal(prepared.length, 1)
   assert.equal(sent[1].key, sent[0].key)
+})
+
+test('在已有 Bot 对话中单独引用其他 Bot 仍停留原会话', async () => {
+  const { chat, prepared, sent } = fixture()
+  await chat.send('@Programmer 开始任务')
+  const originalKey = chat.state.activeEntityKey
+  await chat.send('@资讯')
+  assert.equal(chat.state.activeEntityKey, originalKey)
+  assert.equal(prepared.length, 1)
+  assert.equal(sent.length, 1)
 })
 
 test('会话型带正文直达 Bot；一次性带正文保留既有执行方式', async () => {

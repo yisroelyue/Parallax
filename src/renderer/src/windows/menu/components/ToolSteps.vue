@@ -114,7 +114,7 @@ function collapseTool(event: MouseEvent): void {
   <div v-if="events.length" class="tool-steps">
     <button type="button" class="group-head" aria-haspopup="dialog" aria-label="查看工具结果详情" @click="openDetails">
       <span class="head-content">
-        <span class="count"><i v-if="anyRunning" class="status" aria-hidden="true" />调用{{ events.length }}个工具</span>
+        <span class="count"><i v-if="anyRunning" class="status" aria-hidden="true" />调用{{ events.length }}项工具</span>
         <span class="tool-tags">
           <span v-for="tool in toolGroups" :key="tool.name" class="tool-tag" :title="`${tool.title}：调用${tool.count}次`">
             <component :is="toolIconSrc(tool.name)" class="tag-icon" :size="14" :stroke-width="1.8" aria-hidden="true" />
@@ -196,7 +196,7 @@ function collapseTool(event: MouseEvent): void {
 .group-head { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 0; border: 0; background: transparent; color: var(--ink2); font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
 .group-head:hover { color: var(--ink); }
 .group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-control); }
-.head-content { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 9px 10px; min-width: 0; }
+.head-content { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 /* 矢量箭头：替代原来的 CSS 三角（border hack 边缘发毛、旋转也只有一个死三角） */
 .chevron { flex: none; margin: 5px 0 0 auto; color: var(--ink3); transition: transform var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
 .group-head:hover .chevron { color: var(--ink); }
@@ -206,9 +206,9 @@ function collapseTool(event: MouseEvent): void {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
-/* 标签按工具类型展示名称与次数，宽度不足时自然换行。 */
-.count { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--body); font-variant-numeric: tabular-nums; }
-.tool-tags { display: flex; flex: 1 1 180px; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+/* 总数与工具标签共用换行流，总数始终对齐首行，续行从左侧开始。 */
+.count { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 4px 0; color: var(--body); letter-spacing: 0.08em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tool-tags { display: contents; }
 .tool-tag { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 4px 7px; border-radius: var(--radius-tag); background: var(--raised); color: var(--ink2); font-size: 12px; font-weight: 400; }
 .tag-icon { flex: none; }
 .tag-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

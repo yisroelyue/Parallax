@@ -17,6 +17,7 @@
     "test:selection": "tsx --test testing/selection-analysis.spec.ts",
     "test:web-tools": "tsx --test testing/web-tools.spec.ts",
     "test:bot": "tsx --test testing/bot.spec.ts testing/codex-bot.spec.ts",
+    "test:office": "tsx --test testing/office.spec.ts",
     "test:bot-background": "tsx --test testing/bot-background.spec.ts",
     "test:wake": "tsx --test testing/wake.spec.ts testing/message.spec.ts",
     "test:trace": "tsx --test testing/trace.spec.ts",
@@ -83,7 +84,7 @@
       {
         "from": "src/main/agent-runtime/bots",
         "to": "bots",
-        "filter": ["**/*.svg", "**/*.png", "**/*.jpg", "**/*.md", "**/welcome.vue", "**/background.js", "**/background.mjs"]
+        "filter": ["**/*.svg", "**/*.png", "**/*.jpg", "**/*.md", "**/welcome.vue", "**/background.js", "**/background.mjs", "**/*.py", "**/requirements.txt"]
       }
     ],
     "fileAssociations": [

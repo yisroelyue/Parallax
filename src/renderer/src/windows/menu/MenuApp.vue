@@ -11,6 +11,7 @@ import {TODO_TYPE_DEFAULT} from '@shared/types'
 import type {BotCard} from '@shared/bot-protocol'
 import type {ChatMessage} from '@shared/chat'
 import type {SessionEntity} from '@shared/session'
+import {parseEntityKey} from '@shared/session'
 import {toPlain} from '@shared/plain'
 import {PERSONALITY_PRESETS, type AgentPersonality} from '@shared/agent-protocol'
 import {defaultPromptFor, type ClipboardAttachmentResult} from '@shared/attachments'
@@ -51,6 +52,7 @@ import {todoStore} from '../../services/todos'
 import {showToast} from '../../services/toast'
 import ToastViewport from '../../components/ToastViewport.vue'
 import {chat} from './chat'
+import {matchBotMention, splitMentionSegments} from './composer-mention'
 import {COMMANDS, findExactCommand, matchPrepareCommand} from './commands'
 import {TEST_UI_MESSAGE} from './test-ui-message'
 import {createPanel} from './panel'
@@ -287,6 +289,17 @@ const compactView = computed<{
   }
 })
 
+/** 一次性结果与等待中的调用按各自实体解析，避免沿用当前主会话头像。 */
+const compactEntityKey = computed(() => chat.transient.message
+    ? chat.transient.entityKey
+    : chat.transient.runningKey ?? chat.transient.questionKey ?? chat.state.activeEntityKey)
+const compactBot = computed(() => {
+  const from = compactView.value.message?.from
+  if (from) return from.startsWith('bot:') ? bots.value.find(bot => `bot:${bot.id}` === from) : undefined
+  const entity = parseEntityKey(compactEntityKey.value)
+  return entity?.kind === 'bot' ? bots.value.find(bot => bot.id === entity.id) : undefined
+})
+
 /** 等待动画与新回复使用不同身份，切换时从消息顶部显示。 */
 const compactKey = computed(() => {
   const message = compactView.value.message
@@ -352,11 +365,26 @@ const commandPanel = createPanel((trigger) => trigger === '/' ? COMMANDS : bots.
   .filter(bot => bot.tag !== '加载失败')
   .map(bot => ({
     name: bot.name,
+    tag: bot.tag,
+    sortLast: bot.id === 'name-game',
     description: bot.description,
     keywords: [bot.id, bot.tag],
     icon: bot.avatar,
     iconBg: bot.avatarBg,
   })), ['/', '@'])
+
+/** 输入框内的 Bot 引用片段：与发送解析同源，只识别文本开头的完整引用。 */
+const mentionSegments = computed(() => splitMentionSegments(message.value, bots.value))
+/** 高亮层显示条件：输入法组字期间交还原生显示，避免组合中的文字被整段透明。 */
+const mentionHighlightVisible = computed(
+    () => !composerComposing.value && mentionSegments.value.some((segment) => segment.mention),
+)
+/** 高亮层相对 textarea 的纵向滚动偏移，多行滚动时引用色块仍贴合原文。 */
+const composerHighlightOffset = ref(0)
+
+function handleComposerScroll(): void {
+  composerHighlightOffset.value = composerInput.value?.scrollTop ?? 0
+}
 
 function resizeComposer(): void {
   const input = composerInput.value
@@ -366,6 +394,9 @@ function resizeComposer(): void {
   const maxHeight = lineHeight * 8
   input.style.height = `${Math.min(input.scrollHeight, maxHeight)}px`
   input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden'
+  // 出现竖向滚动条时把滚动条宽度交给高亮层，保证两层可用文本宽度与换行位置一致。
+  input.parentElement?.style.setProperty('--composer-scrollbar', `${input.offsetWidth - input.clientWidth}px`)
+  composerHighlightOffset.value = input.scrollTop
 }
 
 /** 输入或 Bot 清单变化时刷新提示；待办目标模式下不弹面板。 */
@@ -392,11 +423,6 @@ watch(() => [chat.state.activeEntityKey, chat.conversation(chat.state.activeEnti
   personalityMenuOpen.value = false
   commandPanel.hide()
   void nextTick(resizeComposer)
-})
-
-/** 通过 @ 切入 Bot 后直接显示对应欢迎页或对话，不必再手动展开。 */
-watch(() => chat.state.conversationOpenRequest, () => {
-  if (chat.activeEntity.kind === 'bot' && !cardExpanded.value) void toggleCardExpanded()
 })
 
 /** 历史回填后光标置尾（对齐 Flutter _setInputText）。 */
@@ -716,6 +742,9 @@ function submitFromInput(): void {
   const hasAttachments = attachmentStore.state.items.length > 0
   // 输入为空且无附件不发送；有附件时允许说明为空（用默认文案）
   if (!value && !hasAttachments) return
+  // 单独的 Bot 引用留在输入框等待正文，不清空、不导航。
+  const mention = matchBotMention(value, bots.value)
+  if (mention && !value.slice(mention.prefix.length).trim() && !hasAttachments) return
   // 按下发送即入历史（命令与普通文本同路，不看后续成败）
   addInputHistory(value)
   if (value.startsWith('/')) {
@@ -1199,7 +1228,8 @@ function closeWindow(): void {
               <CardWelcome v-else/>
             </template>
             <CompactMessage v-if="!cardExpanded && messageCardVisible && (compactView.message || compactView.waiting)" :key="compactKey"
-                            :message="compactView.message" :entity-key="chat.transient.message ? chat.transient.entityKey : chat.state.activeEntityKey"
+                            :message="compactView.message" :entity-key="compactEntityKey" :bot="compactBot"
+                            @bot-info="infoBot = $event"
                             :waiting="compactView.waiting" :streaming="compactView.streaming" :failed="compactView.failed"
                             class="conversation conversation-filled"/>
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
@@ -1272,12 +1302,21 @@ function closeWindow(): void {
               <form class="composer" @submit.prevent="submitFromInput">
               <div class="composer-input-wrap">
                 <div v-if="!message && !composerComposing" class="composer-hint" aria-hidden="true">输入<span class="composer-hint-command">/</span>快速使用命令，<span class="composer-hint-bot">@</span>Bot调用机器人完成任务。</div>
+                <!-- 引用高亮层：排版与 textarea 完全一致，只负责给 @Bot 引用上色 -->
+                <div v-if="mentionHighlightVisible" class="composer-highlight" aria-hidden="true">
+                  <div class="composer-highlight-inner" :style="{ transform: `translateY(-${composerHighlightOffset}px)` }">
+                    <span v-for="(segment, index) in mentionSegments" :key="index"
+                          :class="{ 'composer-mention': segment.mention }">{{ segment.text }}</span>
+                  </div>
+                </div>
               <textarea
                   ref="composerInput"
                   v-model="message"
                   rows="1"
+                  :class="{ 'composer-input-masked': mentionHighlightVisible }"
                   :aria-label="todoQuickOpen ? '待办内容（Enter 保存，Ctrl+Enter 换行）' : '输入任务'"
                   spellcheck="false"
+                  @scroll="handleComposerScroll"
                   @compositionstart="composerComposing = true"
                   @compositionend="composerComposing = false"
                   @keydown="handleComposerKeydown"

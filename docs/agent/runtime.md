@@ -25,6 +25,10 @@ Bot 委托按 interactionType 分流。任务型续办指定 taskId，会话型�
 
 ## 工具执行过程
 
+主 Agent 与普通 Bot 的 system 前缀共用 `services/system-info.ts` 生成的系统信息块，包含系统名称及版本、架构、系统真实桌面地址和命令环境。通过 Node 系统 API 与 Electron `app.getPath('desktop')` 直接取得，不执行命令、不检查依赖；测试桌面使用 `PARALLAX_PATHS.home/Desktop`，与 CLI 工作目录使用同一个路径解析入口。块内不放动态时钟，避免破坏前缀缓存；上下文预览与实际模型请求使用同一生成逻辑。CLI 直连仍由各自 CLI 管理提示词。
+
+主 Agent 与普通 Bot 的执行原则只在 `services/execution-rules.ts` 维护：不预检环境与依赖，实际缺失失败后先询问用户是否安装，明确同意后才能安装；默认信任成功结果，不重复回读验证或解压底层结构，只在用户要求或结果异常时检查相关部分；避免额外耗时操作，确实需要时先说明并询问用户。这些是提示词行为要求，不替代工具权限边界。
+
 Codex、Claude 内置 Bot 通过 `BotModule.createCli` 在 `BotManager` 中持有独立的常驻客户端，跳过 LLM 循环、模型配置读取与工具执行链路；正文增量沿用 token 事件，最终答复沿用普通助手消息落盘／推送，不生成工具步骤。共用进程／连接生命周期实现位于 `bot/cli-process.ts`；运行时销毁向上传递异步回收，应用退出等待清理。目录选择、附件、过程日志与上下文边界见 [CLI 代理分工与结果返回](./bots.md#cli-代理分工与结果返回)。
 
 Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[Bot 工具执行过程](./bots.md#工具执行过程)。调度器为每次调用复制独立的 `ToolContext` 并绑定 `toolCallId`，避免并行调用互相串过程；运行时检查取消、真实会话 ID 与调用终态后才接收上报。

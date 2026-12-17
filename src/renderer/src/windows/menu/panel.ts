@@ -83,6 +83,8 @@ export function createPanel(
     }
     // 输入关键词时先按匹配等级排序；同等级沿用置顶表顺序，空关键词仍先显示置顶命令。
     ranked.sort((a, b) => {
+      const last = Number(!!a.item.sortLast) - Number(!!b.item.sortLast)
+      if (last) return last
       if (keyword && a.rank !== b.rank) return a.rank - b.rank
       const pa = trigger === '/' ? COMMAND_ORDER.indexOf(a.item.name) : -1
       const pb = trigger === '/' ? COMMAND_ORDER.indexOf(b.item.name) : -1

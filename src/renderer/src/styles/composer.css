@@ -27,6 +27,40 @@
   position: relative;
 }
 
+/* Bot 引用高亮层：叠在 textarea 上方但不拦鼠标，排版与 textarea 完全一致，只负责给 @Bot 引用上色。 */
+.composer-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--body);
+  font-size: 13.5px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.composer-highlight-inner {
+  /* 右侧补出 textarea 滚动条宽度，保持两层可用文本宽度与换行位置一致 */
+  padding: 8px var(--composer-scrollbar, 0px) 0 8px;
+}
+
+.composer-mention {
+  color: var(--composer-mention-fg);
+  background: var(--composer-mention-bg);
+  border-radius: var(--radius-tag);
+  /* 用同色外扩代替 padding，避免撑动字符宽度导致上下两层错位 */
+  box-shadow: 0 0 0 2px var(--composer-mention-bg);
+}
+
+/* 高亮层接管文字显示时，textarea 只保留光标与选区 */
+.composer textarea.composer-input-masked {
+  color: transparent;
+  caret-color: var(--body);
+}
+
 .composer-hint {
   position: absolute;
   inset: 0;

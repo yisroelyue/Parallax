@@ -7,6 +7,7 @@ import { extractAttachments } from '../llm/attachment-extractor.js'
 import { toUserContent } from '../llm/content-adapter.js'
 import { executeToolCalls } from '../agent/tool-scheduler.js'
 import { BOT_SYSTEM_RULES } from './system-prompt.js'
+import { buildSystemInfoBlock } from '../services/system-info.js'
 import { findBotModule } from '../services/bot-service.js'
 import { loadBotTools } from '../services/bot-loader.js'
 import { resolveBotRules } from '../services/bot-rules-store.js'
@@ -192,6 +193,7 @@ export class BotManager {
     const instructions = tempDir ? rules.replaceAll('{{PARALLAX_TEMP_DIR}}', tempDir) : rules
     return [
       BOT_SYSTEM_RULES,
+      await buildSystemInfoBlock(),
       `你是专业 Bot「${bot.name}」（${bot.tag}）。${bot.interactionType === 'stateless' ? '这是一次独立执行，完成本次输入即可。' : bot.interactionType === 'conversation' ? '这是可持续的独立对话，请结合本会话上下文回复。' : '这是独立持久任务，按用户或主 Agent 的最新消息工作。'}`,
       instructions,
     ].filter(Boolean).join('\n\n')

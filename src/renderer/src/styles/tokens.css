@@ -30,6 +30,7 @@
   --font-size-panel-body: 14px;
   --font-size-panel-meta: 12px;
   --font-size-panel-tag: 11px;
+  --font-size-bot-hint-tag: 9px;
   --font-size-task-body: 14px;
   --font-size-task-meta: 12px;
   --font-size-task-tag: 11px;
@@ -270,9 +271,13 @@
   --danger-soft: rgba(228, 112, 95, 0.14);
   --on-danger: #ffffff;
   --ok: #5cc98a;
+  --on-info: #ffffff;
   --ok-soft: rgba(92, 201, 138, 0.13);
   --info: #75a9e6;
   --info-soft: rgba(117, 169, 230, 0.14);
+  /* 输入框内 @Bot 引用：独立于正文的引用配色，深浅主题各自定义。 */
+  --composer-mention-fg: #9bc0f5;
+  --composer-mention-bg: rgba(117, 169, 230, 0.28);
   --run: #f0a94b;
   --done: #57c88a;
   --term: #e4685c;
@@ -410,6 +415,9 @@
   --ok-soft: #eaf6ef;
   --info: #3e7bc4;
   --info-soft: #eaf1fa;
+  /* 输入框内 @Bot 引用：浅色下用明确的淡蓝底与较深蓝字，在灰色输入卡上不发灰。 */
+  --composer-mention-fg: #1f5fae;
+  --composer-mention-bg: #d3e5fb;
   --run: #e08a2b;
   --done: #4fb477;
   --term: #d9534f;
