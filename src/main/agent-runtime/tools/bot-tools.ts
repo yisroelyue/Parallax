@@ -4,25 +4,10 @@ import { findBotModule } from '../services/bot-service.js'
 import { loadSessionMessages, getSessionStatus, activeSessionId, botTaskEntity, listBotTasks } from '../../storage/session-store.js'
 import type { ToolRegistry } from './types.js'
 
-/** 只识别句首的直接指令，避免从历史、引用或任务正文中提取授权。 */
-function explicitlyRequested(message: string, target: string): boolean {
-  const command = message.match(/^(?:请(?:你)?|麻烦你?|帮我)?\s*(?:[@＠]|(?:让|叫|使用|调用|委托给?|交给|派给|转给|安排|请)\s*[@＠]?)\s*/u)
-  if (!command || !target || /(?:不要委托|不用委托|别让|禁止委托|取消委托|无需委托)/u.test(message)) return false
-  let rest = message.slice(command[0].length)
-  while (!rest.toLowerCase().startsWith(target.toLowerCase())) {
-    const previous = rest.match(/^[^\s,，、@＠]+[\s,，、]+[@＠]\s*/u)
-    if (!previous) return false
-    rest = rest.slice(previous[0].length)
-  }
-  const body = rest.slice(target.length)
-  return !/^[a-zA-Z0-9_-]/.test(body) && !/^[\s:：，,]*(?:$|不要|不用|别|禁止|取消|无需|是什么|是谁|能否|可以吗)/u.test(body)
-}
-
 /** 主 Agent 的 Bot 委托入口；结果写进 Bot 自己的会话，主对话只收一条通知。 */
 export function registerBotTools(registry: ToolRegistry, bots: BotManager): void {
   registry.register({
     name: 'delegate_to_bot',
-    userTurnOnly: true,
     description: '仅按本轮用户明确委托的名称或 id 异步派发任务。禁止自行选择 Bot。',
     parameters: {
       type: 'object',
@@ -43,11 +28,6 @@ export function registerBotTools(registry: ToolRegistry, bots: BotManager): void
       const background = String(args.context ?? '').trim()
       const module = await findBotModule(String(args.botId ?? ''))
       if (!module) throw new Error(`找不到 Bot：${String(args.botId ?? '')}`)
-      const { id, name, agentVisible } = module.definition
-      const message = context.userMessage?.trim() ?? ''
-      if (!agentVisible || context.automaticTurn || ![id, name].some(target => explicitlyRequested(message, target))) {
-        throw new Error('仅可委托本轮用户明确指定的可见 Bot，请自行处理其他任务')
-      }
       const delegationId = randomUUID()
       const result = await bots.send(
         module.definition.id,

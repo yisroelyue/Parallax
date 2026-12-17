@@ -226,13 +226,8 @@ export function resizeNotification(height: number): void {
   window.setBounds({ ...bounds, y: area.y + area.height - nextHeight - 16, height: nextHeight })
 }
 
-const SIDE_PANEL_EDGE_TRIGGER = 4
-const SIDE_PANEL_HOVER_INTERVAL = 40
 let sidePanelSide: 'left' | 'right' = 'left'
-let sidePanelHoverTimer: ReturnType<typeof setInterval> | null = null
-let sidePanelHoverArea: Rectangle | null = null
-let sidePanelAtEdge = false
-let sidePanelEntered = false
+let sidePanelBlurTimer: ReturnType<typeof setTimeout> | null = null
 
 /** 资料窗口内容区最小宽度与占工作区宽度比例。 */
 const SIDE_PANEL_MIN_CONTENT_WIDTH = 360
@@ -262,7 +257,7 @@ function sidePanelArea(): Rectangle {
     : cursorWorkArea()
 }
 
-/** 预创建资料窗口，隐藏时保留已加载页面，避免靠边唤出时重新加载。 */
+/** 预创建资料窗口，隐藏时保留已加载页面，避免快捷键唤出时重新加载。 */
 function createSidePanelWindow(area: Rectangle): BrowserWindow {
   const existing = windows.get('sidePanel')
   if (existing && !existing.isDestroyed()) return existing
@@ -289,7 +284,7 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
   window.webContents.on('render-process-gone', (_event, details) => {
     if (appQuitting || window.isDestroyed()) return
     console.error('资料窗口渲染进程已退出', details.reason, details.exitCode)
-    // 走正常关闭清理，下次触边重新创建，避免反复崩溃时循环重启。
+    // 走正常关闭清理，下次打开时重新创建，避免反复崩溃时循环重启。
     window.destroy()
   })
   void loadRenderer(window, 'sidePanel').catch((error) => {
@@ -298,104 +293,88 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     window.destroy()
   })
   // 从侧窗切到其他应用时，消息卡仍应按原规则失焦收起。
-  window.on('blur', () => scheduleSummonBlurHide())
+  window.on('blur', () => {
+    scheduleSidePanelBlurHide()
+    scheduleSummonBlurHide()
+  })
   window.on('closed', () => {
     powerMonitor.removeListener('resume', repaint)
     windows.delete('sidePanel')
-    sidePanelHoverArea = null
-    sidePanelEntered = false
+    if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
+    sidePanelBlurTimer = null
     void lockVault()
     scheduleSummonBlurHide()
   })
   return window
 }
 
-/** 独立资料窗口：复用页面，不参与唤出卡的消息视图与失焦规则。 */
-export async function openSidePanel(page?: string, area = sidePanelArea(), focus = true): Promise<void> {
+/** 资料窗口沿用输入卡的失焦延迟，短暂失焦后重新聚焦则保留。 */
+function scheduleSidePanelBlurHide(): void {
+  if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
+  sidePanelBlurTimer = setTimeout(() => {
+    sidePanelBlurTimer = null
+    const window = windows.get('sidePanel')
+    if (!window || window.isDestroyed() || !window.isVisible() || window.isFocused()) return
+    if (window.webContents.isDevToolsOpened()) return
+    closeSidePanel()
+  }, 120)
+}
+
+/** 独立资料窗口：复用页面，主动显示并聚焦。 */
+export async function openSidePanel(page?: string): Promise<void> {
+  const area = sidePanelArea()
   const window = createSidePanelWindow(area)
   const bounds = sidePanelBounds(area, sidePanelSide)
   if (!sameBounds(window.getBounds(), bounds)) window.setBounds(bounds)
   const target = window
+  pendingShow.add(target)
   const reveal = (): void => {
-    if (target.isDestroyed()) return
-    if (focus && page) target.webContents.send(IPC.sidePanelNavigate, page)
+    if (target.isDestroyed() || !pendingShow.has(target)) return
+    pendingShow.delete(target)
+    if (page) target.webContents.send(IPC.sidePanelNavigate, page)
     target.webContents.send(IPC.sidePanelVisibilityChanged, true)
-    if (focus) {
-      target.show()
-      target.focus()
-    } else {
-      target.showInactive()
-    }
+    target.show()
+    target.focus()
     target.webContents.invalidate()
   }
   if (target.webContents.isLoading()) target.webContents.once('did-finish-load', reveal)
   else reveal()
 }
 
-export function closeSidePanel(): void {
+/** 再次按热键时隐藏，首次加载期间也可取消唤出。 */
+export function toggleSidePanel(): void {
   const window = windows.get('sidePanel')
-  if (!window || window.isDestroyed() || !window.isVisible()) return
+  if (window && !window.isDestroyed() && (window.isVisible() || pendingShow.has(window))) {
+    closeSidePanel()
+  } else {
+    void openSidePanel()
+  }
+}
+
+export function closeSidePanel(): void {
+  if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
+  sidePanelBlurTimer = null
+  const window = windows.get('sidePanel')
+  if (!window || window.isDestroyed()) return
+  pendingShow.delete(window)
+  if (!window.isVisible()) return
   // 保留当前页面与未保存草稿，密码本到期锁定时再通知渲染层清除。
   window.webContents.send(IPC.sidePanelVisibilityChanged, false)
   window.hide()
-  sidePanelHoverArea = null
-  sidePanelEntered = false
   scheduleVaultAutoLock()
   scheduleSummonBlurHide()
 }
 
 export function positionSidePanel(side: 'left' | 'right'): void {
-  if (sidePanelSide !== side) sidePanelAtEdge = false
   sidePanelSide = side
   const window = windows.get('sidePanel')
-  if (window && !window.isDestroyed()) window.setBounds(sidePanelBounds(sidePanelHoverArea ?? sidePanelArea(), side))
+  if (window && !window.isDestroyed()) window.setBounds(sidePanelBounds(sidePanelArea(), side))
 }
 
-/** 鼠标抵达所选侧的屏幕边缘时显示资料窗口，离开窗口与边缘之间的区域时关闭。 */
-export function startSidePanelHover(side: 'left' | 'right'): void {
+/** 启动时仅预加载资料窗口，不监听鼠标位置。 */
+export function prepareSidePanel(side: 'left' | 'right'): void {
   sidePanelSide = side
   createSidePanelWindow(cursorWorkArea())
-  if (sidePanelHoverTimer) return
-  sidePanelHoverTimer = setInterval(() => {
-    const point = screen.getCursorScreenPoint()
-    const area = screen.getDisplayNearestPoint(point).workArea
-    // 只接受所选侧工作区内的边缘带，另一侧或工作区外都不触发。
-    const insideArea = point.x >= area.x && point.x < area.x + area.width &&
-      point.y >= area.y && point.y < area.y + area.height
-    // 触发带取工作区底部 3/4，顶部 1/4 边缘不唤起资料窗口。
-    const inLowerThreeQuarters = point.y >= area.y + area.height / 4
-    const atEdge = insideArea && inLowerThreeQuarters && (sidePanelSide === 'left'
-      ? point.x < area.x + SIDE_PANEL_EDGE_TRIGGER
-      : point.x >= area.x + area.width - SIDE_PANEL_EDGE_TRIGGER)
-    const window = windows.get('sidePanel')
-    if (atEdge && !sidePanelAtEdge && (!window || window.isDestroyed() || !window.isVisible())) {
-      sidePanelHoverArea = area
-      sidePanelEntered = false
-      void openSidePanel('todos', area, false)
-    }
-    sidePanelAtEdge = atEdge
-    if (!window || window.isDestroyed() || !window.isVisible() || !sidePanelHoverArea) return
-    const bounds = window.getBounds()
-    const left = sidePanelSide === 'left' ? sidePanelHoverArea.x : bounds.x
-    const right = sidePanelSide === 'left'
-      ? bounds.x + bounds.width
-      : sidePanelHoverArea.x + sidePanelHoverArea.width
-    const insideWindow = point.x >= bounds.x && point.x < bounds.x + bounds.width &&
-      point.y >= bounds.y && point.y < bounds.y + bounds.height
-    if (insideWindow) {
-      sidePanelEntered = true
-      return
-    }
-    const inApproach = point.x >= left && point.x < right &&
-      point.y >= bounds.y && point.y < bounds.y + bounds.height
-    if (!sidePanelEntered && inApproach) return
-    closeSidePanel()
-  }, SIDE_PANEL_HOVER_INTERVAL)
-}
-
-export function stopSidePanelHover(): void {
-  if (sidePanelHoverTimer) clearInterval(sidePanelHoverTimer)
-  sidePanelHoverTimer = null
 }
 
 // —— 唤出卡（summon）：透明无边框、置顶、不占任务栏，底部居中 ——

@@ -805,7 +805,8 @@ function confirmCommand(index: number): void {
   if (commandPanel.state.trigger === '@') {
     const at = message.value.lastIndexOf('@')
     if (at < 0) return
-    const next = `${message.value.slice(0, at)}@${entry.name} `
+    // 多留一个空格，让光标落在引用背景的右侧。
+    const next = `${message.value.slice(0, at)}@${entry.name}  `
     setInputText(next)
     commandPanel.dismiss(next)
     composerInput.value?.focus()
@@ -1001,11 +1002,16 @@ async function executeCommand(name: string, argument: string): Promise<void> {
   }
 }
 
-/** 清空当前会话并新开一个，与 /clear 共用同一操作。 */
+/** 清空当前会话并新开一个；Bot 对话清空后返回主对话，与 /clear 共用同一操作。 */
 async function clearCurrentContext(): Promise<void> {
+  const clearedEntityKey = chat.state.activeEntityKey
+  const returnToAgent = chat.activeEntity.kind === 'bot'
   await chat.clearContext()
   attachmentStore.clear()
   message.value = ''
+  if (returnToAgent && chat.state.activeEntityKey === clearedEntityKey) {
+    await chat.switchEntity({ kind: 'agent' })
+  }
   showToast('上下文已清空', 'success', 1500)
 }
 

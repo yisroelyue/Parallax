@@ -18,7 +18,7 @@
 - Task 不参与一小时空闲清空；主 Agent 沿用原规则。
 - 一次性 Bot 每次生成独立 UUID 执行，不创建 Task、不复用历史；诊断数据在 `sessions/once/<executionId>/<时间戳>/`（`PARALLAX_PATHS.onceDir`），包含原文、轨迹、日志及附件。完成、失败与取消都通过 `bot.result` 推送一条 `BotResultNotice`，不写主 Agent 内部通知、不唤醒主 Agent；`notify_agent` 在一次性执行内不送达。
 - 一次性结果由渲染层独立展示态消费，按执行 ID 去重；只在消息卡展示，隐藏后丢弃，不写主对话记录、不从磁盘恢复展示。`agentVisible` 不改变这一规则。
-- 用户入口：输入框开头 `@Bot名称 内容` 直接调用 Bot，不先送入主 Agent；资料窗口默认展示任务页，卡片显示 Bot 头像、名称与功能标签、创建时间、任务正文及完整任务 ID，点击主体后打开继续，右下角垃圾桶图标经卡片内二次确认后调用 `tasks.delete`；对话卡的任务详情也显示同一个任务 ID。任务卡片不显示状态。任务页先订阅再加载列表，并在 `task.changed` 事件后更新，不定时轮询；任务存储在持久任务创建或删除落盘后统一通知，由运行时转发，覆盖直聊、Agent 委托和定时任务入口，一次性执行不触发列表变更。`bots.prepare(botId, title)` 预创建任务或执行实体，`tasks.list/delete/open` 管理 Task，新增 IPC 仍经 `toPlain()` 约定传参。
+- 用户入口：输入框开头 `@Bot名称 内容` 直接调用 Bot，不先送入主 Agent；资料窗口默认展示待办页，任务页卡片显示 Bot 头像、名称与功能标签、创建时间、任务正文及完整任务 ID，点击主体后打开继续，右下角垃圾桶图标经卡片内二次确认后调用 `tasks.delete`；对话卡的任务详情也显示同一个任务 ID。任务卡片不显示状态。任务页先订阅再加载列表，并在 `task.changed` 事件后更新，不定时轮询；任务存储在持久任务创建或删除落盘后统一通知，由运行时转发，覆盖直聊、Agent 委托和定时任务入口，一次性执行不触发列表变更。`bots.prepare(botId, title)` 预创建任务或执行实体，`tasks.list/delete/open` 管理 Task，新增 IPC 仍经 `toPlain()` 约定传参。
 - Agent 入口：`delegate_to_bot({ botId, task, taskId?, context?, wakeAgent? })` 返回委托 ID、任务类型及持续性任务的 `taskId`；`list_tasks` 列出可见 Bot 的任务，`read_task({ botId, taskId, limit? })` 读取完整消息。旧 `read_bot_session` 移除。
 - 删除 Task 先取消并等待在途回合、回收 CLI、等待日志与轨迹落盘，再在会话写锁内删除目录与指针，防止晚写重建。删除用户 Bot 前核对其所有执行是否空闲，并删除所属 Task。
 

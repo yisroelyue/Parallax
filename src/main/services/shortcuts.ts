@@ -1,6 +1,6 @@
 import { globalShortcut } from 'electron'
 import { IPC } from '../../shared/channels'
-import { getWindow, showSummon, toggleSummon } from '../windows/manager'
+import { getWindow, toggleSidePanel, showSummon, toggleSummon } from '../windows/manager'
 import { readClipboardAttachment } from './attachments'
 import { logWarn } from './logs'
 
@@ -8,6 +8,7 @@ import { logWarn } from './logs'
  * 全局热键（Windows）。
  *
  * - `Ctrl+\``      切换唤出卡（底部居中的助手卡片）
+ * - `Win+\``       切换资料窗口显示与隐藏，保留上次页面
  * - `Shift+Ctrl+V` 剪贴板取附件：读到图片/文件就唤起卡片并推给输入框
  *
  * 注意：Shift+Ctrl+V 是系统级注册，按下时前台应用收不到该组合键。
@@ -22,6 +23,7 @@ interface Hotkey {
 
 const HOTKEYS: Hotkey[] = [
   { accelerator: 'Control+`', label: 'summon', handler: toggleSummon },
+  { accelerator: 'Super+`', label: 'side-panel', handler: toggleSidePanel },
   {
     accelerator: 'Control+Shift+V',
     label: 'clipboard-attachment',

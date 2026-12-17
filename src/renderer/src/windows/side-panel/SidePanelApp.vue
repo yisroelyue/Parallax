@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 资料侧窗：页面只在此窗口展示，唤出卡保持纯对话。 */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TaskPage from './TaskPage.vue'
 import TodoPage from '../menu/pages/TodoPage.vue'
 import MemoryPage from '../menu/pages/MemoryPage.vue'
@@ -17,7 +17,8 @@ import parallaxIcon from '@assets/logo.svg'
 import { IconSubtask, IconWaveSawTool, IconFilter2, IconArchive, IconKey, IconSettings, IconDeviceAnalytics, IconColorSwatchOff, IconColorSwatch } from '@tabler/icons-vue'
 
 type Page = 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings' | 'usage'
-const page = ref<Page>('task')
+const page = ref<Page>('todos')
+const navigationElement = ref<HTMLElement | null>(null)
 const visible = ref(false)
 const vaultVisited = ref(false)
 // 切页和隐藏都保留组件与草稿，离开密码本后统一由主进程计时锁定。
@@ -43,14 +44,15 @@ async function toggleTheme(): Promise<void> {
   }
 }
 const side = ref<'left' | 'right'>('left')
-const validPages: readonly Page[] = ['task', 'todos', 'memory', 'artifacts', 'vault', 'settings']
 const navigation: { id: Page; label: string; icon: typeof IconSubtask }[] = [
-  { id: 'task', label: '任务', icon: IconSubtask },
   { id: 'todos', label: '待办', icon: IconWaveSawTool },
+  { id: 'task', label: '任务', icon: IconSubtask },
   { id: 'memory', label: '记忆', icon: IconFilter2 },
   { id: 'artifacts', label: '成品', icon: IconArchive },
   { id: 'vault', label: '密码本', icon: IconKey },
 ]
+/** 上下键只切换窗口内页面，顺序与导航栏一致，跳过主题与外部应用。 */
+const pageOrder: readonly Page[] = [...navigation.map(item => item.id), 'usage', 'settings']
 /** 底部入口按从上到下排列，设置固定在最底部。 */
 const applications = [
   { id: 'photo', label: '图片应用', icon: photoAppIcon, channel: IPC.photoLaunch },
@@ -70,7 +72,7 @@ async function launchApplication(app: typeof applications[number]): Promise<void
   }
 }
 const stopNavigate = window.parallax.sidePanel.onNavigate((value) => {
-  if (validPages.includes(value as Page)) page.value = value as Page
+  if (pageOrder.includes(value as Page)) page.value = value as Page
 })
 const stopVisibilityChanged = window.parallax.sidePanel.onVisibilityChanged((value) => {
   visible.value = value
@@ -83,6 +85,17 @@ const stopSettingsChanged = window.parallax.onSettingsChanged((settings) => {
 function closePanel(): void { void window.parallax.sidePanel.close() }
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && !event.defaultPrevented && page.value !== 'settings') closePanel()
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+  // 编辑、选择控件与模态窗口保留自己的方向键操作。
+  const target = event.target
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], [role="combobox"], [role="spinbutton"], [role="slider"], [role="listbox"], [role="menu"], [role="tree"], [role="grid"]'))) return
+  if (document.querySelector('dialog[open], [aria-modal="true"]')) return
+  event.preventDefault()
+  const offset = event.key === 'ArrowDown' ? 1 : -1
+  page.value = pageOrder[(pageOrder.indexOf(page.value) + offset + pageOrder.length) % pageOrder.length]
+  // 焦点跟随当前导航项，避免留在即将卸载的页面控件上。
+  void nextTick(() => navigationElement.value?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus())
 }
 onMounted(() => {
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -103,7 +116,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="side-shell" :class="{ 'side-shell-right': side === 'right' }">
-    <nav class="side-nav" aria-label="资料导航">
+    <nav ref="navigationElement" class="side-nav" aria-label="资料导航">
       <img class="side-nav-logo parallax-logo" :src="parallaxIcon" alt="Parallax"/>
       <button type="button" :disabled="themeSwitching"
               :aria-label="themeDark ? '切换到浅色主题' : '切换到深色主题'" @click="toggleTheme">

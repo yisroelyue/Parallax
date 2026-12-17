@@ -157,15 +157,32 @@ test('主 Agent 仅常驻六个工具，执行和业务工具可按需加载', a
   } finally { await f.stop() }
 })
 
-test('未点名、仅提及、否定和指定其他 Bot 均不能委托', async () => {
+test('点名与委托意图仅由提示词约束，执行层不解析用户原文', async () => {
   for (const message of ['检查页面', '介绍 wake-one', '@wake-one 不要执行', '不要让 wake-one 检查', '@wake-two 检查页面']) {
-    const f = await fixture((_, index) => index === 0 ? { calls: [delegate()] } : { content: '自行处理' })
+    const f = await fixture((kind, index) => kind === 'agent' && index === 0 ? { calls: [delegate('wake-one', false)] } : { content: '完成' })
     try {
       f.start('agent', message)
       await f.done()
-      assert.equal(f.counts.bot, 0)
+      await until(() => f.counts.bot === 1)
     } finally { await f.stop() }
   }
+})
+
+test('不可见 Bot 不进入清单，但执行层允许按 id 委托', async () => {
+  const dir = join(home, 'bots', 'hidden-bot')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'bot.json'), JSON.stringify({
+    name: 'HiddenBot', tag: '隐藏测试', description: '不注入清单', interactionType: 'task', agentVisible: false, tools: [],
+  }), 'utf8')
+  const f = await fixture((kind, index) => kind === 'agent' && index === 0
+    ? { calls: [delegate('hidden-bot', false)] }
+    : { content: '完成' })
+  try {
+    f.start('agent', '检查页面')
+    await f.done()
+    await until(() => f.counts.bot === 1)
+    assert.ok(!f.requests[0].body.messages[0].content.includes('HiddenBot'))
+  } finally { await f.stop(); await rm(dir, { recursive: true, force: true }) }
 })
 
 test('委托默认唤醒：通知仅保存一次，后台答复推送给界面', async () => {
@@ -273,17 +290,18 @@ test('后台回合可以按实体停止，清空后旧回合的结束写入不�
   } finally { wake.release(); await f.stop() }
 })
 
-test('自动回合无法派生委托', async () => {
+test('自动回合开放委托工具并可派生委托', async () => {
   const f = await fixture((kind, index) => {
     if (kind === 'bot') return { content: '完成' }
     if (index === 0) return { calls: [delegate()] }
-    if (index === 2) return { calls: [delegate('wake-two')] }
+    if (index === 2) return { calls: [delegate('wake-two', false)] }
     return { content: index === 1 ? '已委托' : 'NO_ACTION' }
   })
   try {
     f.start(); await f.done()
     await until(() => f.counts.agent === 4)
-    assert.equal(f.counts.bot, 1)
+    await until(() => f.counts.bot === 2)
+    assert.ok(f.requests.filter(item => item.kind === 'agent')[2].body.tools.some(tool => tool.function.name === 'delegate_to_bot'))
   } finally { await f.stop() }
 })
 

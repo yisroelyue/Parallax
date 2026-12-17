@@ -207,7 +207,6 @@ export class AgentRuntime {
               requestId: '',
               parentTurn: turn,
               automaticTurn: origin === 'internal',
-              userMessage: origin === 'user' ? message : undefined,
               wakeSignal: options.wakeSignal,
               askUser,
               undo: this.undo,

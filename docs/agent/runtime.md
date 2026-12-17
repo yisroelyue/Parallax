@@ -42,7 +42,7 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 - 执行层用 `ToolContext.availableTools` 兜底：未激活的 lazy 工具直接报错，防止模型凭空调用；
 - `activatedTools` 不落盘；`/clear`、`/retry`、重启后重新按需加载；
 - Bot 作用域不启用 lazy：`definitionsForBot()` 全量注入；主 Agent 的自动/内部回合（Bot 委托唤醒、定时任务）与用户回合使用同一套工具，lazy 工具同样经 `load_tools` 按需加载，仅按可见性过滤 `internalOnly` 与 `userTurnOnly`（后者只在用户回合暴露）；
-- 核心工具常驻：read、web_search、ask_user_question、list_memories、load_tools 和仅用户回合可用的 delegate_to_bot。
+- 核心工具常驻：read、web_search、ask_user_question、list_memories、load_tools 和 delegate_to_bot；委托条件仅由提示词约束。
 - 执行工具 write、edit、delete、grep、execute_command、web_fetch 与业务工具（记忆写入、任务、定时、通知、交付等）均按需加载。
 
 ## 联网搜索与网页读取

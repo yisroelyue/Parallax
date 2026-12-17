@@ -27,7 +27,7 @@
   position: relative;
 }
 
-/* Bot 引用高亮层：叠在 textarea 上方但不拦鼠标，排版与 textarea 完全一致，只负责给 @Bot 引用上色。 */
+/* Bot 引用高亮层：位于 textarea 下方且不拦鼠标，与输入层保持相同排版。 */
 .composer-highlight {
   position: absolute;
   inset: 0;
@@ -51,12 +51,15 @@
   color: var(--composer-mention-fg);
   background: var(--composer-mention-bg);
   border-radius: var(--radius-tag);
-  /* 用同色外扩代替 padding，避免撑动字符宽度导致上下两层错位 */
-  box-shadow: 0 0 0 2px var(--composer-mention-bg);
+  /* 背景左右留白，负外边距抵消额外占位，保持文字与原生光标、选区对齐。 */
+  padding-inline: 4px;
+  margin-inline: -4px;
 }
 
-/* 高亮层接管文字显示时，textarea 只保留光标与选区 */
+/* 输入层置于高亮层上方，让原生光标与选区不被引用背景遮住。 */
 .composer textarea.composer-input-masked {
+  position: relative;
+  z-index: 2;
   color: transparent;
   caret-color: var(--body);
 }

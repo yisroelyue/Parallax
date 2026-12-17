@@ -16,8 +16,6 @@ export interface ToolContext {
   parentTurn?: number;
   /** 自动回合派生的委托默认不再次唤醒；停止/清空后使旧委托的唤醒资格失效。 */
   automaticTurn?: boolean;
-  /** 仅本轮用户原文，内部通知不提供。 */
-  userMessage?: string;
   wakeSignal?: AbortSignal;
   /** 当前会话实体与当前会话目录（截图/临时文件写这里） */
   entity?: SessionEntity;

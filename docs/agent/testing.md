@@ -6,6 +6,8 @@
 
 ## 自动化测试（AI 迭代契约）
 
+`node --test testing/side-panel-navigation.spec.cjs` 运行资料窗口真实组件脚本、窗口管理与全局热键注册逻辑，以 DOM／窗口替身验证导航顺序、方向键循环与焦点跟随、编辑和模态状态避让、热键切换、失焦隐藏、重新聚焦与 DevTools 豁免，以及首次加载期间取消唤出。
+
 `node --test testing/stream-paragraph.spec.cjs` 直接运行渲染层 chat store，验证执行期间按轮次分段、普通 Bot 工具后的正文分段，以及同轮增量连续、纯工具轮次不产生空段。
 
 `npm run test:bot-mention` 直接运行渲染层 chat store，以 IPC 替身验证单独 `@Bot` 不导航、不创建回合、正文剥除引用后进入目标上下文、后续消息续原任务、会话型与一次性分流、引用边界、忙时拒绝排队和附件默认说明；不调用外部模型。
