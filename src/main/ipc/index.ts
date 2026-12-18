@@ -102,6 +102,7 @@ import {
   hideSummon,
   placeWindow,
   resizeSummon,
+  dragSummonConversation,
   setSummonExpanded,
   getSummonPinned,
   setSummonPinned,
@@ -386,15 +387,21 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.prefsSaveMenuLayout, (_event, layout: unknown) => saveMenuLayout(layout))
 
   // 唤出卡只接受自身窗口的调用，避免其他渲染窗口误改卡片几何/可见性
-  ipcMain.handle(IPC.summonResize, (event, height: unknown) => {
+  ipcMain.handle(IPC.summonResize, (event, height: unknown, composerHeight: unknown) => {
     if (senderWindow(event) !== getWindow('summon')) return
-    resizeSummon(typeof height === 'number' ? height : Number(height))
+    resizeSummon(typeof height === 'number' ? height : Number(height), typeof composerHeight === 'number' ? composerHeight : undefined)
   })
   ipcMain.handle(IPC.summonHide, (event) => {
     if (senderWindow(event) === getWindow('summon')) hideSummon()
   })
-  ipcMain.handle(IPC.summonSetExpanded, (event, expanded: unknown) => {
-    if (senderWindow(event) === getWindow('summon')) setSummonExpanded(expanded === true)
+  ipcMain.handle(IPC.summonSetExpanded, (event, expanded: unknown, helpOpen: unknown) => {
+    if (senderWindow(event) === getWindow('summon')) setSummonExpanded(expanded === true, helpOpen === true)
+  })
+  ipcMain.handle(IPC.summonDragConversation, (event, phase: unknown, x: unknown, y: unknown) => {
+    if (senderWindow(event) !== getWindow('summon')) return
+    if (typeof phase === 'string' && typeof x === 'number' && typeof y === 'number') {
+      dragSummonConversation(phase, x, y)
+    }
   })
   ipcMain.handle(IPC.summonSetPinned, (event, pinned: unknown) => {
     if (senderWindow(event) !== getWindow('summon')) return false

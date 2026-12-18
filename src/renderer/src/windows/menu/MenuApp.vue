@@ -21,23 +21,17 @@ import {
   type SummonMetrics,
 } from '@shared/summon'
 import parallaxIcon from '@assets/logo.svg'
-import sendUpActiveIcon from '@assets/svg/send_up_active.svg'
 import artifactsRailIcon from '@assets/svg/制品仓库.svg'
 import viewerAppIcon from '@assets/svg/markdown.svg'
 import photoAppIcon from '@assets/svg/照片.svg'
 import {
   IconArrowLeft as backToAgentIcon,
   IconCreditCard as contextIcon,
-  IconMessage2 as expandCardIcon,
   IconMaximize as maximizeIcon,
   IconMinus as minimizeIcon,
   IconDeviceAnalytics as usageIcon,
   IconSettings as settingIcon,
   IconX as closeIcon,
-  IconMoodSmile,
-  IconHelpHexagon,
-  IconPin,
-  IconPinFilled,
   IconCalendarMonth as todoComposerIcon,
   IconSun as sunIcon,
   IconMoon as moonIcon,
@@ -201,7 +195,7 @@ async function setHelpOpen(open: boolean): Promise<void> {
     modelPickerOpen.value = false
   }
   await nextTick()
-  await window.parallax?.summon.setExpanded(open || cardExpanded.value)
+  await window.parallax?.summon.setExpanded(open || cardExpanded.value, open)
   if (!open) scheduleCardResize()
   composerInput.value?.focus()
 }
@@ -217,29 +211,37 @@ function prepareHelpBot(name: string): void {
   fillComposer(`@${name}  `)
   commandPanel.dismiss(message.value)
 }
-const cardPinned = ref(false)
-const cardPinPending = ref(true)
-
-/** 主进程确认后更新按钮，避免固定状态与失焦行为不一致。 */
-async function toggleCardPinned(): Promise<void> {
-  const api = window.parallax
-  if (!api || cardPinPending.value) return
-  cardPinPending.value = true
-  try {
-    cardPinned.value = await api.summon.setPinned(!cardPinned.value)
-  } catch {
-    showToast('切换固定状态失败，请重试')
-  } finally {
-    cardPinPending.value = false
-  }
-}
 /** 当前显示器下的消息卡尺寸上限，由主进程下发。 */
 const cardMetrics = ref<SummonMetrics | null>(null)
 /** 卡片布局容器，测量消息区、输入区与间距的总高度。 */
 const cardFrame = ref<HTMLElement | null>(null)
 /** 输入卡与独立提示框共同参与窗口高度测量。 */
 const composerDock = ref<HTMLElement | null>(null)
-const composerDockHeight = ref(140)
+const composerDockHeight = ref(38)
+let conversationDragPointer: number | null = null
+
+/** 仅标题空白处参与拖动，按钮、正文选区与输入框保留原交互。 */
+function startConversationDrag(event: PointerEvent): void {
+  if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+  const target = event.currentTarget as HTMLElement
+  event.preventDefault()
+  conversationDragPointer = event.pointerId
+  target.setPointerCapture(event.pointerId)
+  void window.parallax?.summon.dragConversation('start', event.screenX, event.screenY)
+}
+
+function moveConversationDrag(event: PointerEvent): void {
+  if (conversationDragPointer !== event.pointerId) return
+  void window.parallax?.summon.dragConversation('move', event.screenX, event.screenY)
+}
+
+function endConversationDrag(event: PointerEvent): void {
+  if (conversationDragPointer !== event.pointerId) return
+  conversationDragPointer = null
+  void window.parallax?.summon.dragConversation('end', event.screenX, event.screenY)
+  const target = event.currentTarget as HTMLElement
+  if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId)
+}
 let cardResizeFrame = 0
 let cardResizeObserver: ResizeObserver | null = null
 
@@ -250,6 +252,15 @@ const cardStyle = computed<Record<string, string>>(() => {
     '--summon-padding-y': `${SUMMON_PADDING_Y}px`,
   }
   if (cardMetrics.value) {
+    const layout = cardMetrics.value.conversationLayout
+    if (layout) {
+      for (const [name, rect] of Object.entries(layout)) {
+        for (const [key, value] of Object.entries(rect)) style[`--summon-${name}-${key}`] = `${value}px`
+      }
+    }
+    style['--summon-composer-width'] = `${cardMetrics.value.messageCardWidth}px`
+    style['--summon-message-width'] = `${cardMetrics.value.messageCardWidth}px`
+    style['--summon-conversation-width'] = `${cardMetrics.value.conversationCardWidth}px`
     style['--card-compact-max'] = `${cardMetrics.value.compactMaxCardHeight}px`
     // 消息正文之外还需容纳输入卡、12px 间距及消息卡的边框与内边距。
     style['--card-message-max'] = `${Math.max(0, Math.min(234, cardMetrics.value.compactMaxCardHeight - composerDockHeight.value - 42))}px`
@@ -257,14 +268,14 @@ const cardStyle = computed<Record<string, string>>(() => {
   return style
 })
 
-/** 消息卡按卡片自然高度上报窗口高度；对话卡高度由主进程决定，不上报。 */
+/** 消息卡上报自然高度；对话态仅同步输入区高度，保持多行输入的底边锚点。 */
 function scheduleCardResize(): void {
-  if (cardExpanded.value || helpOpen.value || cardResizeFrame) return
+  if (cardResizeFrame) return
   cardResizeFrame = requestAnimationFrame(() => {
     cardResizeFrame = 0
-    if (cardExpanded.value || helpOpen.value || !cardFrame.value) return
+    if (!cardFrame.value) return
     const height = cardFrame.value.offsetHeight + SUMMON_PADDING_Y * 2
-    void window.parallax?.summon.resize(height)
+    void window.parallax?.summon.resize(height, composerDock.value?.offsetHeight)
   })
 }
 
@@ -340,9 +351,14 @@ const compactKey = computed(() => {
   return 'assistant-draft'
 })
 
-/** 隐藏窗口时清掉当前展示；会话记录保留，后续新回复正常显示。 */
+/** 隐藏窗口或消息卡失焦时清掉当前展示；会话记录保留，后续新回复正常显示。 */
 const dismissedMessage = ref<ChatMessage | null>(null)
 const dismissedWaiting = ref(false)
+function dismissCurrentMessage(): void {
+  dismissedMessage.value = compactView.value.message
+  dismissedWaiting.value = compactView.value.waiting
+  void nextTick(scheduleCardResize)
+}
 watch(() => compactView.value.waiting, (waiting) => {
   if (!waiting) dismissedWaiting.value = false
 })
@@ -931,12 +947,6 @@ function handleTab(event: KeyboardEvent): void {
   }
 }
 
-/** 发送按钮：用户或后台回合执行中转为停止。 */
-function handleSendButton(): void {
-  if (chat.busy) chat.cancel()
-  else submitFromInput()
-}
-
 /** Esc 级联：命令面板 → 模型浮层 → 性格菜单 → 待办目标 → 提问 → 取消发送 */
 function handleComposerEsc(): void {
   if (commandPanel.state.visible) {
@@ -1141,13 +1151,6 @@ onMounted(async () => {
   settings.value = await api.getSettings()
   applyUserProfile(settings.value)
   cardMetrics.value = await api.summon.getMetrics().catch(() => null)
-  try {
-    cardPinned.value = await api.summon.getPinned()
-  } catch {
-    showToast('读取固定状态失败，请重试')
-  } finally {
-    cardPinPending.value = false
-  }
   // 渲染层重载后本地状态从消息卡开始，同时把主进程的对话卡标志复位。
   void api.summon.setExpanded(false)
   cleanup.push(
@@ -1171,14 +1174,17 @@ onMounted(async () => {
         composerInput.value?.focus()
         void api.notification.setInputContext(chat.state.question?.entityKey ?? chat.state.activeEntityKey)
       }),
+      api.summon.onToggleExpanded(() => { void toggleCardExpanded() }),
+      api.summon.onDismissMessage(() => {
+        if (!cardExpanded.value && !helpOpen.value) dismissCurrentMessage()
+      }),
       // 显示、隐藏保留对话卡展开状态；隐藏时清掉消息卡当前展示。
       api.summon.onReset((hidden) => {
         if (hidden) {
           if (helpOpen.value) void setHelpOpen(false)
           chat.transient.message = null
           if (!cardExpanded.value) {
-            dismissedMessage.value = compactView.value.message
-            dismissedWaiting.value = compactView.value.waiting
+            dismissCurrentMessage()
           }
         }
         void nextTick(scheduleCardResize)
@@ -1240,7 +1246,8 @@ function closeWindow(): void {
 
 <template>
   <div class="menu-window" :data-frame-glow="frameGlow" data-card
-       :data-expanded="cardExpanded || helpOpen ? 'true' : 'false'" :data-help="helpOpen ? 'true' : undefined" :style="cardStyle">
+       :data-expanded="cardExpanded || helpOpen ? 'true' : 'false'" :data-help="helpOpen ? 'true' : undefined"
+       :data-detached-conversation="cardExpanded && !helpOpen && cardMetrics?.conversationLayout ? 'true' : undefined" :style="cardStyle">
     <div ref="cardFrame" class="menu-frame">
       <header class="agent-topbar drag-region">
         <div class="window-actions no-drag">
@@ -1289,7 +1296,9 @@ function closeWindow(): void {
                       @close="setHelpOpen(false)" @command="prepareHelpCommand" @bot="prepareHelpBot"/>
             <section v-show="!helpOpen && (cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting)))"
                      class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
-            <div v-if="cardExpanded" class="card-conversation-tools" :class="{ 'card-welcome-header': !chatMode }">
+            <div v-if="cardExpanded" class="card-conversation-tools card-conversation-drag" :class="{ 'card-welcome-header': !chatMode }"
+                 @pointerdown="startConversationDrag" @pointermove="moveConversationDrag"
+                 @pointerup="endConversationDrag" @pointercancel="endConversationDrag" @lostpointercapture="endConversationDrag">
               <button v-if="chat.activeEntity.kind === 'bot'" type="button" class="card-back-to-agent" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
                 <component :is="backToAgentIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
@@ -1318,6 +1327,9 @@ function closeWindow(): void {
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
               <button type="button" title="查看上下文" aria-label="查看上下文" @click="openConversationDetail">
                 <component :is="contextIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+              <button type="button" title="清空当前会话" aria-label="清空当前会话" @click="clearCurrentContext">
+                <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
             </div>
             <div v-if="cardExpanded && conversationDetailOpen" class="card-context-layer">
@@ -1361,12 +1373,6 @@ function closeWindow(): void {
               />
               <QuestionCard class="composer-question"/>
             <div class="composer-dock">
-              <button type="button" class="card-pin" :aria-pressed="cardPinned" :disabled="cardPinPending"
-                      :title="cardPinned ? '取消固定' : '固定输入卡，失焦时保持显示'"
-                      :aria-label="cardPinned ? '取消固定' : '固定输入卡，失焦时保持显示'"
-                      @click="toggleCardPinned">
-                <component :is="cardPinned ? IconPinFilled : IconPin" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-              </button>
               <div v-if="todoQuickOpen" class="bot-target" role="status">
                 <component :is="todoComposerIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
                 <strong class="bot-target-name">添加待办事项</strong>
@@ -1383,8 +1389,9 @@ function closeWindow(): void {
                   @open="openAttachment"
               />
               <form class="composer" @submit.prevent="submitFromInput">
+                <img class="composer-logo parallax-logo" :src="parallaxIcon" alt="Parallax" draggable="false"/>
               <div class="composer-input-wrap">
-                <div v-if="!message && !composerComposing" class="composer-hint" aria-hidden="true">输入<span class="composer-hint-command">/</span>快速使用命令，<span class="composer-hint-bot">@</span>Bot调用机器人完成任务。</div>
+                <div v-if="!message && !composerComposing" class="composer-hint" aria-hidden="true">问问Parallax...</div>
                 <!-- 引用高亮层：排版与 textarea 完全一致，只负责给 @Bot 引用上色 -->
                 <div v-if="mentionHighlightVisible" class="composer-highlight" aria-hidden="true">
                   <div class="composer-highlight-inner" :style="{ transform: `translateY(-${composerHighlightOffset}px)` }">
@@ -1411,41 +1418,16 @@ function closeWindow(): void {
                   @keydown.tab.exact="handleTab($event)"
               />
               </div>
-                <div class="composer-footer">
-                  <div class="card-composer-actions" role="group" aria-label="卡片操作">
-                    <button type="button" :aria-label="cardExpanded ? '收起对话卡' : '打开对话卡'"
-                            :title="cardExpanded ? '收起对话卡' : '打开对话卡'" :aria-expanded="cardExpanded"
-                            @click="toggleCardExpanded">
-                      <component :is="expandCardIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <button type="button" title="清空当前会话" aria-label="清空当前会话"
-                            @click="clearCurrentContext">
-                      <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                    <div v-if="chat.state.activeEntityKey === 'agent'" ref="personalityMenuWrap" class="personality-menu-wrap">
-                      <button type="button" class="personality-trigger" :aria-expanded="personalityMenuOpen"
-                              :aria-label="`选择性格，当前${PERSONALITY_LABELS[personality]}`"
-                              :title="`选择性格，当前${PERSONALITY_LABELS[personality]}`"
-                              @click="personalityMenuOpen = !personalityMenuOpen">
-                        <IconMoodSmile :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                      </button>
-                    </div>
-                    <button type="button" title="帮助" aria-label="帮助" :aria-pressed="helpOpen"
-                            @click="setHelpOpen(!helpOpen)">
-                      <IconHelpHexagon :size="17" :stroke-width="1.8" aria-hidden="true"/>
-                    </button>
-                  </div>
+                <div v-if="!cardMode || chat.busy" class="composer-footer">
                   <div class="agent-composer-tools">
                     <button type="button" title="添加待办" aria-label="添加待办"
                             @click="toggleTodoQuick">
                       <component :is="todoComposerIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
                     </button>
                   </div>
-                  <button class="send" :class="{ stop: chat.busy }" type="button"
-                          :aria-label="chat.busy ? '停止' : '发送'"
-                          :title="chat.busy ? '停止' : '发送'" @click="handleSendButton">
-                    <span v-if="chat.busy" class="stop-square"/>
-                    <img v-else :src="sendUpActiveIcon" alt="" aria-hidden="true"/>
+                  <button v-if="chat.busy" class="send stop" type="button"
+                          aria-label="停止" title="停止" @click="chat.cancel()">
+                    <span class="stop-square"/>
                   </button>
                 </div>
               </form>

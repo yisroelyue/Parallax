@@ -111,7 +111,7 @@ watch(
   min-width: 0;
 }
 .identity.with-tag {
-  width: 220px;
+  width: 150px;
   max-width: 60%;
 }
 .name {
@@ -132,8 +132,8 @@ watch(
   overflow: hidden;
   padding: 1px 3px;
   border-radius: var(--radius-tag);
-  background: var(--info);
-  color: var(--on-info);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
   font-size: var(--font-size-bot-hint-tag);
   font-weight: 400;
   line-height: 1.3;

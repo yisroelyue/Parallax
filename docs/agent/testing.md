@@ -6,6 +6,10 @@
 
 ## 自动化测试（AI 迭代契约）
 
+`node --test testing/summon-drag.spec.cjs` 验证对话卡独立拖动、连续拖动时原生窗口不移动／缩放且输入卡局部坐标与命中区域不变、输入卡任务栏锚点、定时校准、隐藏／收起／帮助页往返的位置保持、重启重置、多行输入底边与标题防丢失边界；通过窗口替身运行真实窗口管理逻辑。
+
+`node --test testing/taskbar-layer.spec.cjs` 验证输入卡 owner 绑定、重复绑定不写入、副屏任务栏选择、DPI 坐标转换、原生接口暂不可用后的重试，以及销毁窗口保护。实际验收需在不启用补救轮询的情况下反复提升任务栏，检查原生命中窗口与焦点；单独检查 `isVisible()` 无法发现遮挡。owner 销毁恢复可在隔离实例中用临时窗口模拟，不重启用户的 Explorer；退出后不得重建输入卡。
+
 `node --import tsx --test testing/fs-edit.spec.ts testing/context-images.spec.ts` 验证真实文件缩进容错、歧义保护、中文和 CRLF，以及本地模型接口替身下压缩后连续预览与 PNG 视觉载荷。`testing/stream-paragraph.spec.cjs` 同时覆盖连续取消后快照刷新时的轮次位置。
 
 `node --test testing/side-panel-navigation.spec.cjs` 运行资料窗口真实组件脚本、窗口管理与全局热键注册逻辑，以 DOM／窗口替身验证导航顺序、方向键循环与焦点跟随、编辑和模态状态避让、热键切换、失焦隐藏、重新聚焦与 DevTools 豁免，以及首次加载期间取消唤出。

@@ -285,12 +285,16 @@ const api: ParallaxApi = {
     saveMenuLayout: (layout: MenuLayout) => invoke(IPC.prefsSaveMenuLayout, layout) as Promise<void>,
   },
   summon: {
-    resize: (height: number) => invoke(IPC.summonResize, height),
+    resize: (height: number, composerHeight?: number) => invoke(IPC.summonResize, height, composerHeight),
     hide: () => invoke(IPC.summonHide),
-    setExpanded: (expanded: boolean) => invoke(IPC.summonSetExpanded, expanded),
+    setExpanded: (expanded: boolean, helpOpen?: boolean) => invoke(IPC.summonSetExpanded, expanded, helpOpen),
+    dragConversation: (phase: 'start' | 'move' | 'end', x: number, y: number) =>
+      invoke(IPC.summonDragConversation, phase, x, y),
     setPinned: (pinned: boolean) => invoke(IPC.summonSetPinned, pinned) as Promise<boolean>,
     getPinned: () => invoke(IPC.summonGetPinned) as Promise<boolean>,
     onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
+    onToggleExpanded: (listener: () => void) => subscribe(IPC.summonToggleExpanded, listener),
+    onDismissMessage: (listener: () => void) => subscribe(IPC.summonDismissMessage, listener),
     onMetrics: (listener: (metrics: SummonMetrics) => void) =>
       subscribe(IPC.summonMetrics, listener),
     onReset: (listener: (hidden: boolean) => void) => subscribe(IPC.summonReset, listener),

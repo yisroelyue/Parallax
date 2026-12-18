@@ -376,8 +376,8 @@
   --glass-tint: rgba(245, 246, 248, 0.98);
   /* 浅色消息／对话卡与命令提示框共用抬升表面。 */
   --summon-card-bg: var(--agent-raised);
-  /* 浅色输入卡沿用资料窗口内容区的灰色背景 --sunken。 */
-  --summon-composer-bg: var(--sunken);
+  /* 浅色输入卡使用白色背景，提高亮度。 */
+  --summon-composer-bg: #ffffff;
   --summon-composer-line: rgba(31, 42, 68, 0.16);
   --shadow-summon-composer: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(31, 42, 68, 0.12), 0 12px 28px -8px rgba(31, 42, 68, 0.3);
   --line: #e3e3e3;

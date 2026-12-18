@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
   inset: 0;
   display: flex;
   align-items: stretch;
-  padding: 12px;
+  padding: 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

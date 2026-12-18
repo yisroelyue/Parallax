@@ -9,16 +9,18 @@ import {
   SUMMON_COLLAPSED_HEIGHT,
   SUMMON_COMPACT_MAX_RATIO,
   SUMMON_EXPANDED_TOP_OFFSET,
-  SUMMON_MIN_CARD_WIDTH,
+  SUMMON_CONVERSATION_WIDTH_RATIO,
+  SUMMON_MESSAGE_WIDTH_RATIO,
   SUMMON_PADDING_X,
   SUMMON_PADDING_Y,
-  SUMMON_WIDTH_RATIO,
   type SummonMetrics,
 } from '../../shared/summon'
 import { APP_REGISTRY } from '../apps/registry'
 import { ipcNamespaceArguments } from '../apps/types'
 import { focusHandle, foregroundHandle } from '../agent-runtime/tools/desktop/native/windows'
 import { lockVault, scheduleVaultAutoLock } from '../services/vault'
+import { bindTaskbarOwner, taskbarBounds } from './taskbar'
+import { conversationLayout, clampConversationPosition, type SummonPosition } from './summon-layout'
 
 const windows = new Map<WindowName, BrowserWindow>()
 let notificationCount = 0
@@ -29,6 +31,7 @@ let appQuitting = false
 /** before-quit 时调用，允许常驻窗口真正关闭。 */
 export function markAppQuitting(): void {
   appQuitting = true
+  if (summonRecoveryTimer) clearTimeout(summonRecoveryTimer)
 }
 
 const PAGE_BY_NAME: Record<WindowName, string> = {
@@ -292,10 +295,10 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     console.error('资料窗口加载失败', error)
     window.destroy()
   })
-  // 从侧窗切到其他应用时，消息卡仍应按原规则失焦收起。
+  // 资料窗口独立处理失焦，任务栏输入条继续常驻。
   window.on('blur', () => {
     scheduleSidePanelBlurHide()
-    scheduleSummonBlurHide()
+    scheduleSummonMessageBlurHide()
   })
   window.on('closed', () => {
     powerMonitor.removeListener('resume', repaint)
@@ -303,12 +306,11 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
     sidePanelBlurTimer = null
     void lockVault()
-    scheduleSummonBlurHide()
   })
   return window
 }
 
-/** 资料窗口沿用输入卡的失焦延迟，短暂失焦后重新聚焦则保留。 */
+/** 资料窗口短暂失焦后重新聚焦则保留，不影响常驻输入条。 */
 function scheduleSidePanelBlurHide(): void {
   if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
   sidePanelBlurTimer = setTimeout(() => {
@@ -362,7 +364,6 @@ export function closeSidePanel(): void {
   window.webContents.send(IPC.sidePanelVisibilityChanged, false)
   window.hide()
   scheduleVaultAutoLock()
-  scheduleSummonBlurHide()
 }
 
 export function positionSidePanel(side: 'left' | 'right'): void {
@@ -383,30 +384,38 @@ export function prepareSidePanel(side: 'left' | 'right'): void {
 let summonCollapsedHeight = SUMMON_COLLAPSED_HEIGHT
 /** 当前是否为对话卡；隐藏与唤起保留该状态，只由右上角关闭按钮收起。 */
 let summonExpanded = false
+/** 对话卡位置只驻留内存，隐藏、收起与窗口重建均保留，退出后自然重置。 */
+let summonConversationPosition: SummonPosition | null = null
+let summonHelpOpen = false
+let summonComposerHeight = SUMMON_COLLAPSED_CARD_HEIGHT
+let summonConversationDrag: { pointer: SummonPosition; origin: SummonPosition } | null = null
 /** 固定状态只驻留主进程内存，隐藏与重新唤起时保留。 */
 let summonPinned = false
 /** 卡片出现时锁定的显示器工作区；展开/收起不会跟着鼠标跨屏。 */
 let summonArea: Rectangle | null = null
-/** 首次唤起后沿用窗口当前位置，隐藏不重置拖动位置。 */
+/** 首次唤起后沿用所在显示器，每次布局重新对齐任务栏中心。 */
 let summonPositioned = false
-let summonBlurTimer: ReturnType<typeof setTimeout> | null = null
 /** 透明窗口首帧遮罩：show 后等一两帧再显现，避免重排/合成闪烁。 */
 let summonRevealTimer: ReturnType<typeof setTimeout> | null = null
 /** 唤起卡片前的前台窗口句柄；热键收起时把焦点还给原应用。 */
 let summonPreviousForeground: string | null = null
 let summonRestoreTimer: ReturnType<typeof setTimeout> | null = null
+/** 系统销毁附属窗口后重建；显式隐藏不触发自动显示。 */
+let summonRecoveryTimer: ReturnType<typeof setTimeout> | null = null
+let summonExplicitlyHidden = false
+let summonMessageBlurTimer: ReturnType<typeof setTimeout> | null = null
 
-/** 两种卡片共用失焦检查，焦点留在资料侧窗时豁免。 */
-function scheduleSummonBlurHide(): void {
-  if (summonBlurTimer) clearTimeout(summonBlurTimer)
-  summonBlurTimer = setTimeout(() => {
-    summonBlurTimer = null
-    if (summonPinned) return
+/** 焦点离开卡片与资料窗口后，仅收起消息展示，输入条继续常驻。 */
+function scheduleSummonMessageBlurHide(): void {
+  if (summonMessageBlurTimer) clearTimeout(summonMessageBlurTimer)
+  summonMessageBlurTimer = setTimeout(() => {
+    summonMessageBlurTimer = null
     const window = windows.get('summon')
     if (!window || window.isDestroyed() || !window.isVisible() || window.isFocused()) return
-    if (window.webContents.isDevToolsOpened()) return
-    if (windows.get('sidePanel')?.isFocused()) return
-    hideSummon()
+    if (summonExpanded || window.webContents.isDevToolsOpened()) return
+    const sidePanel = windows.get('sidePanel')
+    if (sidePanel && !sidePanel.isDestroyed() && sidePanel.isFocused()) return
+    window.webContents.send(IPC.summonDismissMessage)
   }, 120)
 }
 
@@ -418,19 +427,15 @@ export function getSummonPinned(): boolean {
   return summonPinned
 }
 
-/** 固定时取消已排队的失焦隐藏；取消固定后重新检查当前焦点。 */
+/** 保留旧固定状态接口兼容；常驻输入条不再按此状态自动隐藏。 */
 export function setSummonPinned(pinned: boolean): boolean {
   summonPinned = pinned
-  if (summonBlurTimer) {
-    clearTimeout(summonBlurTimer)
-    summonBlurTimer = null
-  }
-  if (!pinned) scheduleSummonBlurHide()
   return summonPinned
 }
 
 /** 唤起前记住当前前台窗口；卡片已经聚焦时前台就是自己，不覆盖原记录。 */
 function rememberSummonForeground(window: BrowserWindow): void {
+  if (window.isDestroyed()) return
   if (process.platform !== 'win32') return
   if (window.isVisible() && window.isFocused()) return
   try {
@@ -489,19 +494,20 @@ function clampCompactWindowHeight(height: number, area: Rectangle): number {
   return Math.max(SUMMON_COLLAPSED_HEIGHT, Math.min(Math.round(height), max))
 }
 
-function summonBounds(area: Rectangle = summonArea ?? primaryWorkArea()): WindowBounds {
+function defaultSummonBounds(area: Rectangle): Rectangle {
+  const bar = taskbarBounds(area)
+  // 输入条在任务栏中垂直居中，消息、附件和多行输入只向上生长。
+  const bottom = Math.round(bar.y + (bar.height + SUMMON_COLLAPSED_CARD_HEIGHT) / 2) + SUMMON_PADDING_Y
+  const layoutArea = { ...area, height: bottom - area.y }
   const height = summonExpanded
-    ? expandedWindowHeight(area)
+    ? expandedWindowHeight(layoutArea)
     : clampCompactWindowHeight(summonCollapsedHeight, area)
-  // 卡片占屏幕宽度的 40%，窗口另外留出左右阴影区
   const cardWidth = Math.max(
-    Math.min(area.width, SUMMON_MIN_CARD_WIDTH),
-    Math.round(area.width * SUMMON_WIDTH_RATIO),
+    summonCardWidth(area, SUMMON_MESSAGE_WIDTH_RATIO),
+    summonCardWidth(area, SUMMON_CONVERSATION_WIDTH_RATIO),
   )
   const width = Math.min(area.width, cardWidth + SUMMON_PADDING_X * 2)
-  const y = summonExpanded
-    ? area.y + SUMMON_EXPANDED_TOP_OFFSET
-    : area.y + area.height - height - SUMMON_BOTTOM_OFFSET
+  const y = bottom - height
   return {
     x: area.x + Math.round((area.width - width) / 2),
     y,
@@ -510,8 +516,41 @@ function summonBounds(area: Rectangle = summonArea ?? primaryWorkArea()): Window
   }
 }
 
+function expandedConversationLayout(area: Rectangle) {
+  const width = summonCardWidth(area, SUMMON_CONVERSATION_WIDTH_RATIO)
+  return conversationLayout(
+    defaultSummonBounds(area), summonComposerHeight,
+    summonCardWidth(area, SUMMON_MESSAGE_WIDTH_RATIO),
+    width,
+    summonConversationPosition ? clampConversationPosition(summonConversationPosition, area, width) : null,
+    area,
+  )
+}
+
+function hasDetachedConversation(): boolean {
+  return summonExpanded && !summonHelpOpen
+}
+
+function summonBounds(area: Rectangle = summonArea ?? primaryWorkArea()): WindowBounds {
+  return hasDetachedConversation() ? expandedConversationLayout(area).bounds : defaultSummonBounds(area)
+}
+
+/** 上方卡片按所在屏幕宽度独立计算，小屏钳制到工作区可用宽度。 */
+function summonCardWidth(area: Rectangle, ratio: number): number {
+  const display = screen.getDisplayMatching(area)
+  return Math.max(1, Math.min(
+    area.width - SUMMON_PADDING_X * 2,
+    Math.round(display.bounds.width * ratio),
+  ))
+}
+
 function metricsForArea(area: Rectangle): SummonMetrics {
-  return { compactMaxCardHeight: compactMaxCardHeight(area) }
+  return {
+    conversationLayout: hasDetachedConversation() ? expandedConversationLayout(area).layout : null,
+    compactMaxCardHeight: compactMaxCardHeight(area),
+    messageCardWidth: summonCardWidth(area, SUMMON_MESSAGE_WIDTH_RATIO),
+    conversationCardWidth: summonCardWidth(area, SUMMON_CONVERSATION_WIDTH_RATIO),
+  }
 }
 
 /** 几何是否已经一致（1px 内视为一致，避免 DPI 取整造成反复 setBounds）。 */
@@ -519,34 +558,36 @@ function sameBounds(a: Rectangle, b: Rectangle): boolean {
   return a.x === b.x && a.y === b.y && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1
 }
 
+/** 缓存窗口形状，避免每秒校准时重复调用原生接口。 */
+const summonShapeKeys = new WeakMap<BrowserWindow, string>()
+
 /** 只在几何真正变化时改窗口，避免唤起后被渲染层的高度上报重复 resize 一次。 */
-function applySummonBounds(window: BrowserWindow, area: Rectangle, resetPosition = false): void {
+function applySummonBounds(window: BrowserWindow, area: Rectangle): void {
   if (window.isDestroyed()) return
   const target = boundsToRectangle(summonBounds(area))
+  bindTaskbarOwner(window, area)
   const current = window.getBounds()
-  if (!resetPosition) {
-    // 内容增高或切换卡片时锚定输入卡底边，保留用户拖动后的位置。
-    const bottom = current.y + current.height
-    if (summonExpanded) {
-      target.height = Math.min(target.height, Math.max(
-        SUMMON_COLLAPSED_HEIGHT,
-        bottom - area.y - SUMMON_EXPANDED_TOP_OFFSET,
-      ))
+  const changed = !sameBounds(current, target)
+  if (changed) window.setBounds(target)
+  // 两张卡片拉开后，中间透明区域仍允许点击桌面，阴影范围保留在各自形状内。
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    const layout = hasDetachedConversation() ? expandedConversationLayout(area).layout : null
+    const shape = layout ? Object.values(layout).map(rect => ({
+      x: rect.x - SUMMON_PADDING_X, y: rect.y - SUMMON_PADDING_Y,
+      width: rect.width + SUMMON_PADDING_X * 2, height: rect.height + SUMMON_PADDING_Y * 2,
+    })) : [{ x: 0, y: 0, width: target.width, height: target.height }]
+    const key = JSON.stringify(shape)
+    if (summonShapeKeys.get(window) !== key) {
+      window.setShape(shape)
+      summonShapeKeys.set(window, key)
     }
-    target.x = current.x
-    target.y = bottom - target.height
   }
-  if (sameBounds(current, target)) return
-  window.setBounds(target)
+  if (changed) window.webContents.send(IPC.summonMetrics, metricsForArea(area))
 }
 
 /** 显示前的最后一步：定位、聚焦并通知渲染层同步尺寸，保留当前消息卡/对话卡状态。 */
 function revealSummon(window: BrowserWindow, area: Rectangle): void {
   if (window.isDestroyed()) return
-  if (summonBlurTimer) {
-    clearTimeout(summonBlurTimer)
-    summonBlurTimer = null
-  }
   summonArea = area
   summonCollapsedHeight = clampCompactWindowHeight(summonCollapsedHeight, area)
   const wasVisible = window.isVisible()
@@ -556,7 +597,7 @@ function revealSummon(window: BrowserWindow, area: Rectangle): void {
     if (summonRevealTimer) clearTimeout(summonRevealTimer)
     window.setOpacity(0)
   }
-  applySummonBounds(window, area, !summonPositioned)
+  applySummonBounds(window, area)
   summonPositioned = true
   window.show()
   // show() 本身已经会聚焦；只有系统没给焦点时才补一次，避免重复激活造成闪烁。
@@ -580,7 +621,7 @@ export function createSummonWindow(): BrowserWindow {
 
   summonPositioned = false
   const window = new BrowserWindow({
-    ...boundsToRectangle(summonBounds(primaryWorkArea())),
+    ...boundsToRectangle(summonBounds(summonArea ?? primaryWorkArea())),
     show: false,
     title: 'Parallax',
     frame: false,
@@ -600,7 +641,17 @@ export function createSummonWindow(): BrowserWindow {
   })
   window.setAlwaysOnTop(true, 'pop-up-menu')
   windows.set('summon', window)
+  bindTaskbarOwner(window, summonArea ?? primaryWorkArea())
   loadRenderer(window, 'summon')
+
+  // 跟随任务栏高度、显示器和缩放变化，位置始终锁在所在屏幕中间。
+  const positionTimer = setInterval(() => {
+    if (window.isDestroyed() || !window.isVisible()) return
+    const area = screen.getDisplayMatching(summonArea ?? window.getBounds()).workArea
+    summonArea = area
+    applySummonBounds(window, area)
+    window.webContents.send(IPC.summonMetrics, metricsForArea(area))
+  }, 1000)
 
   window.on('close', (event) => {
     if (appQuitting) return
@@ -613,30 +664,46 @@ export function createSummonWindow(): BrowserWindow {
     if (pendingShow.has(window)) {
       pendingShow.delete(window)
       revealSummon(window, summonArea ?? cursorWorkArea())
+    } else {
+      // 启动即常驻任务栏，不抢走用户当前应用的键盘焦点。
+      summonArea ??= primaryWorkArea()
+      summonPositioned = true
+      applySummonBounds(window, summonArea)
+      if (!summonExplicitlyHidden) window.showInactive()
     }
   })
-  // 失焦收起：走短延迟，给输入法候选框、右键菜单等系统浮层留出反应时间。
-  // 失焦一律收起；运行中的回合留在主进程后台继续执行。
+  // 失焦时仅隐藏消息卡，并记录前台应用，供显式关闭时恢复焦点。
   window.on('blur', () => {
+    scheduleSummonMessageBlurHide()
     // 用户切到了别的应用：立刻记住它，热键收起时把焦点还给它而不是更早的应用。
     setTimeout(() => rememberSummonForeground(window), 50)
-    scheduleSummonBlurHide()
   })
   window.on('closed', () => {
+    clearInterval(positionTimer)
+    if (summonMessageBlurTimer) clearTimeout(summonMessageBlurTimer)
+    summonMessageBlurTimer = null
     windows.delete('summon')
+    if (!appQuitting) {
+      // Explorer 销毁任务栏会连带销毁附属窗口；重建后从主进程恢复会话快照。
+      summonRecoveryTimer = setTimeout(() => {
+        summonRecoveryTimer = null
+        if (!appQuitting) createSummonWindow()
+      }, 250)
+    }
   })
   return window
 }
 
-/** 首次在鼠标所在显示器唤起，之后保留窗口位置与消息卡/对话卡状态。 */
+/** 首次在鼠标所在显示器唤起，之后保留所在屏幕与消息卡/对话卡状态。 */
 export function showSummon(): void {
+  summonExplicitlyHidden = false
   if (summonRestoreTimer) {
     clearTimeout(summonRestoreTimer)
     summonRestoreTimer = null
   }
   const window = createSummonWindow()
   summonArea = summonPositioned
-    ? screen.getDisplayMatching(window.getBounds()).workArea
+    ? screen.getDisplayMatching(summonArea ?? window.getBounds()).workArea
     : cursorWorkArea()
   rememberSummonForeground(window)
   if (!readyWindows.has(window)) {
@@ -647,14 +714,11 @@ export function showSummon(): void {
 }
 
 /**
- * 隐藏卡片。`restoreFocus` 只在热键/显式收起时为 true：
- * 失焦自动收起说明用户已经主动切走，不能把焦点抢回来。
+ * 显式隐藏卡片；需要还原此前应用焦点时传入 restoreFocus。
  */
 export function hideSummon(restoreFocus = false): void {
-  if (summonBlurTimer) {
-    clearTimeout(summonBlurTimer)
-    summonBlurTimer = null
-  }
+  summonConversationDrag = null
+  summonExplicitlyHidden = true
   if (summonRevealTimer) {
     clearTimeout(summonRevealTimer)
     summonRevealTimer = null
@@ -668,38 +732,73 @@ export function hideSummon(restoreFocus = false): void {
   if (restoreFocus) restoreSummonForeground()
 }
 
-/** 热键切换：可见就收起并把焦点还给当前原应用，隐藏才唤起。 */
+/** 热键切换上方对话卡，输入条常驻；首次加载完成后再通知渲染层。 */
 export function toggleSummon(): void {
   const window = createSummonWindow()
-  if (window.isVisible()) {
-    // 卡片失焦但还可见（如对话卡）时，当前前台就是用户新切过去应用，先记下它。
-    rememberSummonForeground(window)
-    hideSummon(true)
+  if (readyWindows.has(window)) {
+    showSummon()
+    window.webContents.send(IPC.summonToggleExpanded)
     return
   }
+  window.once('ready-to-show', () => {
+    if (!window.isDestroyed()) window.webContents.send(IPC.summonToggleExpanded)
+  })
   showSummon()
 }
 
 /** 渲染层按内容测量出的消息卡高度；对话卡下忽略，隐藏时只记录。 */
-export function resizeSummon(height: number): void {
+export function resizeSummon(height: number, composerHeight?: number): void {
   if (!Number.isFinite(height)) return
-  if (summonExpanded) return
+  const nextComposerHeight = typeof composerHeight === 'number' && Number.isFinite(composerHeight) && composerHeight > 0
+    ? Math.round(composerHeight) : summonComposerHeight
+  const composerChanged = summonComposerHeight !== nextComposerHeight
+  summonComposerHeight = nextComposerHeight
   const window = windows.get('summon')
   if (!window || window.isDestroyed()) return
   const area = summonArea ?? cursorWorkArea()
-  summonCollapsedHeight = clampCompactWindowHeight(height, area)
+  if (summonExpanded) {
+    if (composerChanged && window.isVisible()) applySummonBounds(window, area)
+    return
+  }
+  const nextHeight = clampCompactWindowHeight(height, area)
+  if (!composerChanged && summonCollapsedHeight === nextHeight) return
+  summonCollapsedHeight = nextHeight
   if (!window.isVisible()) return
   applySummonBounds(window, area)
 }
 
 /** 切换消息卡 / 对话卡：主进程负责窗口高度，渲染层只负责内容。 */
-export function setSummonExpanded(expanded: boolean): void {
+export function setSummonExpanded(expanded: boolean, helpOpen = false): void {
   summonExpanded = expanded
+  summonHelpOpen = helpOpen
+  summonConversationDrag = null
   const window = windows.get('summon')
   if (!window || window.isDestroyed()) return
   const area = summonArea ?? cursorWorkArea()
   if (!window.isVisible()) return
   applySummonBounds(window, area)
+  window.webContents.send(IPC.summonMetrics, metricsForArea(area))
+}
+
+/** 拖动位移只改变对话卡位置，输入卡始终沿用原显示器的任务栏锚点。 */
+export function dragSummonConversation(phase: string, x: number, y: number): void {
+  if (phase === 'end') { summonConversationDrag = null; return }
+  const window = windows.get('summon')
+  if (!window || window.isDestroyed() || !window.isVisible() || !summonExpanded || summonHelpOpen) return
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return
+  const area = summonArea ?? primaryWorkArea()
+  if (phase === 'start') {
+    summonConversationDrag = { pointer: { x, y }, origin: expandedConversationLayout(area).position }
+    return
+  }
+  if (phase !== 'move' || !summonConversationDrag) return
+  const { pointer, origin } = summonConversationDrag
+  summonConversationPosition = clampConversationPosition(
+    { x: origin.x + x - pointer.x, y: origin.y + y - pointer.y },
+    area, summonCardWidth(area, SUMMON_CONVERSATION_WIDTH_RATIO),
+  )
+  applySummonBounds(window, area)
+  window.webContents.send(IPC.summonMetrics, metricsForArea(area))
 }
 
 /** 当前显示器下的消息卡尺寸上限。 */

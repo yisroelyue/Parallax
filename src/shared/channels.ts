@@ -120,9 +120,13 @@ export const IPC = {
   summonResize: 'summon:resize',
   summonHide: 'summon:hide',
   summonSetExpanded: 'summon:set-expanded',
+  summonDragConversation: 'summon:drag-conversation',
   summonSetPinned: 'summon:set-pinned',
   summonGetPinned: 'summon:get-pinned',
   summonFocusInput: 'summon:focus-input',
+  summonToggleExpanded: 'summon:toggle-expanded',
+  /** 失焦时仅隐藏消息卡，输入卡保持常驻。 */
+  summonDismissMessage: 'summon:dismiss-message',
   /** 主进程下发紧凑态尺寸上限（显示/切换显示器时推送）。 */
   summonMetrics: 'summon:metrics',
   /** 主进程拉起卡片时通知渲染层回到紧凑态。 */

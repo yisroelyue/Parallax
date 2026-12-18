@@ -93,7 +93,7 @@ function handleKeydown(event: KeyboardEvent): void {
             </div>
             <div class="shortcut">
               <span class="k"><kbd>Ctrl</kbd><i>+</i><kbd>`</kbd></span>
-              <span>唤出 / 收起输入卡</span>
+              <span>打开／收起对话卡，输入条常驻</span>
             </div>
           </article>
 <article class="slide" :inert="page !== 1" :aria-hidden="page !== 1" :aria-label="titles[1]">

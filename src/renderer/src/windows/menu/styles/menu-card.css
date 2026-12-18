@@ -41,6 +41,11 @@
   height: min(100%, 870px);
 }
 
+/* 帮助卡达到高度上限后，剩余空间留在顶部，输入卡始终贴底。 */
+.menu-window[data-card][data-help='true'] .content {
+  justify-content: flex-end;
+}
+
 .menu-window[data-card] .card-help-surface {
   flex: 1 1 auto;
   min-height: 0;
@@ -107,7 +112,8 @@
   flex-direction: column;
   flex: none;
   gap: 12px;
-  width: 100%;
+  width: min(100%, var(--summon-composer-width, 100%));
+  align-self: center;
 }
 
 .menu-window[data-card] .composer-palette {
@@ -143,10 +149,43 @@
   flex-direction: column;
   flex: none;
   min-height: 0;
+  width: min(100%, var(--summon-message-width, 100%));
+  align-self: center;
 }
 
 .menu-window[data-card][data-expanded='true'] .card-message-surface {
   flex: 1 1 auto;
+  width: min(100%, var(--summon-conversation-width, 100%));
+}
+
+/* 对话态使用固定窗口内的独立坐标，拖动只更新对话卡，输入区始终锚定任务栏。 */
+.menu-window[data-card][data-detached-conversation='true'] .menu-frame {
+  position: absolute;
+  left: var(--summon-composer-x);
+  top: var(--summon-composer-y);
+  width: var(--summon-composer-width);
+  height: auto;
+  flex: none;
+}
+
+.menu-window[data-card][data-detached-conversation='true'] .card-message-surface {
+  position: fixed;
+  left: var(--summon-conversation-x);
+  top: var(--summon-conversation-y);
+  width: var(--summon-conversation-width);
+  height: var(--summon-conversation-height);
+  flex: none;
+}
+
+.menu-window[data-card] .card-conversation-drag {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.menu-window[data-card] .card-conversation-drag button {
+  cursor: pointer;
 }
 
 /* 上下文浮层只占对话卡区域，裁剪任何溢出，避免覆盖下方输入卡。 */
@@ -184,57 +223,82 @@
   flex: none;
 }
 
+/* 单行输入条锁在任务栏中间，附件与多行内容增加时向上扩展。 */
 .menu-window[data-card] .composer-dock {
   position: relative;
   flex: none;
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 0 14px 8px;
+  padding: 0 5px;
   overflow: hidden;
-  /* 输入卡使用独立的描边与双层外投影，顶部内高光保持轻微的受光感。 */
   border-color: var(--summon-composer-line);
+  border-radius: var(--radius-control);
   background: var(--summon-composer-bg);
-  box-shadow: var(--shadow-summon-composer);
-  /* 拖动输入卡空白处移动整个窗口，上方卡片沿用同一布局一起移动。 */
-  -webkit-app-region: drag;
-}
-
-/* 交互区域保留文本选择、按钮点击与附件滚动。 */
-.menu-window[data-card] .composer-dock textarea,
-.menu-window[data-card] .composer-dock button,
-.menu-window[data-card] .composer-dock .strip {
+  box-shadow: var(--shadow-card);
   -webkit-app-region: no-drag;
 }
 
-/* 输入框单独成卡，内部不再使用消息分隔线。 */
 .menu-window[data-card] .composer {
-  padding: 8px 0 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 36px;
+  padding: 3px 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
-/* 输入区在现有高度上再增加 50px，多行内容仍由自动增高逻辑处理。 */
+.menu-window[data-card] .composer-logo {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 3px 0;
+  object-fit: contain;
+}
+
+.menu-window[data-card] .composer-input-wrap {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* 高亮、提示与原生文本统一排版，避免 Bot 引用和光标错位。 */
 .menu-window[data-card] .composer textarea {
-  min-height: calc(2.7em + 50px);
+  min-height: 28px;
+  padding: 2px 0 2px 5px;
+  font-size: var(--font-size-panel-body);
+  line-height: 24px;
 }
-
+.menu-window[data-card] .composer-highlight,
+.menu-window[data-card] .composer-hint {
+  font-size: var(--font-size-panel-body);
+  line-height: 24px;
+}
+.menu-window[data-card] .composer-highlight-inner {
+  padding: 2px var(--composer-scrollbar, 0px) 2px 5px;
+}
+.menu-window[data-card] .composer-hint {
+  padding: 2px 0 2px 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
 .menu-window[data-card] .composer-footer {
-  justify-content: space-between;
-  margin-top: 4px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  margin: 0;
 }
-
-/* 输入框底部左侧的卡片操作行，后续按钮在这里追加。 */
 .menu-window[data-card] .card-composer-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
 }
-
 .menu-window[data-card] .card-composer-actions button,
-.menu-window[data-card] .card-pin {
+.menu-window[data-card] .composer-footer .send {
   display: grid;
   flex: none;
   place-items: center;
@@ -245,50 +309,19 @@
   color: var(--ink2);
   transition: background var(--duration-fast), color var(--duration-fast);
 }
-
-.menu-window[data-card] .card-pin {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  z-index: 1;
-}
-
-/* 为右上角固定按钮留出空间，避免遮挡输入文字和附件。 */
-.menu-window[data-card] .composer-input-wrap,
-.menu-window[data-card] .composer-dock .strip {
-  margin-right: 32px;
-}
-
-.menu-window[data-card] .card-composer-actions button:hover,
-.menu-window[data-card] .card-pin:hover {
+.menu-window[data-card] .card-composer-actions button:hover {
   background: var(--hover);
   color: var(--ink);
 }
-
-.menu-window[data-card] .card-composer-actions .personality-trigger[aria-expanded='true'],
-.menu-window[data-card] .card-pin[aria-pressed='true'] {
+.menu-window[data-card] .card-composer-actions .personality-trigger[aria-expanded='true'] {
   background: var(--hover);
   color: var(--accent);
 }
-
-.menu-window[data-card] .card-composer-actions button:focus-visible,
-.menu-window[data-card] .card-pin:focus-visible {
+.menu-window[data-card] .card-composer-actions button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-/* 底部操作行收紧高度，保留发送按钮的点击区域。 */
-.menu-window[data-card] .composer-footer .send,
-.menu-window[data-card] .composer-footer .send img {
-  width: 28px;
-  height: 28px;
-}
-
-.menu-window[data-card] .composer-footer .send {
-  margin-left: auto;
-}
-
-/* 对话卡顶部收起，底部提供上下文入口。 */
 .menu-window[data-card] .card-conversation-tools {
   display: flex;
   flex: none;
