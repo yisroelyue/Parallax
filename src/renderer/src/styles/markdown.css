@@ -3,6 +3,13 @@
  * 颜色一律取 tokens.css 变量（含 highlight.js token 着色）。
  */
 
+/* 限制正文的固有宽度，表格内容按可用宽度换行。 */
+.markdown-view,
+.md-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .md-body {
   color: var(--body);
   font-size: 15px;
@@ -143,18 +150,26 @@
 
 /* 表格：raised 整表容器 + 表头灰带 + 行间 hairline，无竖线 */
 .md-body .md-table {
+  box-sizing: border-box;
+  max-width: 100%;
   margin: 0.7em 0;
-  overflow-x: auto;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-card);
   background: var(--raised);
 }
-.md-body table { border-collapse: collapse; width: 100%; }
+/* 固定布局配合自动列宽，让所有列平分表格总宽度。 */
+.md-body table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
 .md-body th,
 .md-body td {
+  width: auto;
   padding: 8px 13px;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .md-body th {
   background: var(--tag-bg);

@@ -107,7 +107,7 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   return defaultLinkOpen(tokens, idx, options, env, self)
 }
 
-// 表格外包一层容器：整表圆角 + 独立横向滚动
+// 表格外包一层容器，统一控制整表边框与圆角。
 const defaultTableOpen =
   md.renderer.rules.table_open ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
