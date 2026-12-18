@@ -197,7 +197,15 @@ async function refreshConversation(key: string): Promise<void> {
   }
   view.sessionId = snapshot.sessionId
   view.status = snapshot.status
-  view.messages = [...snapshot.messages.map(decodeStoredMessage), ...locals]
+  const messages = snapshot.messages.map(decodeStoredMessage)
+  for (const local of locals) {
+    const anchor = local.localAfterId ? messages.findIndex(message => message.id === local.localAfterId) : -1
+    if (anchor < 0) { messages.push(local); continue }
+    let end = anchor + 1
+    while (end < messages.length && !messages[end].isUser) end++
+    messages.splice(end, 0, local)
+  }
+  view.messages = messages
   view.logs = logs
   view.draft = null
   view.streaming = false
@@ -629,6 +637,8 @@ async function runTurn(
         toolEvents: [],
         local: true,
         cancelled: true,
+        localAfterId: currentUserMessage.id,
+        at: Date.now(),
       })
     }
   } catch (error) {

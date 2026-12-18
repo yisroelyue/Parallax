@@ -35,6 +35,8 @@ Bot 工具过程上报使用 `BotToolContext.reportProgress`，具体契约见[B
 
 ## 工具按需加载
 
+文件工具 `read` 支持按绝对路径读取 PNG、JPEG、WebP、GIF，以视觉载荷进入模型请求，日志只保存说明；图片上限为 10MB。`edit` 优先精确匹配，失败时容错整行行首缩进差异，保留文件缩进与换行风格；正文仍须一致，多处匹配须显式 `replaceAll`，重叠匹配拒绝修改。
+
 不常用工具（remember/forget、todo 两个、schedule 三个、Bot 规范读写两个、read_task / list_tasks、deliver_artifact、send_notification）标 `ToolDefinition.lazy`：
 
 - 默认不进请求的 `tools` 数组，只在 system 前缀「工具索引」块里出现（`buildToolIndexBlock`，只放 name + 一句话 `summary`）；

@@ -127,6 +127,8 @@ export interface ChatMessage extends Partial<MessageRoute> {
   queued?: boolean
   /** 命令回显等本地消息：不落盘、不进 history */
   local?: boolean
+  /** 本地状态提示归属的用户消息，刷新快照后仍留在对应轮次末尾。 */
+  localAfterId?: string
   /** 用户主动取消本轮的状态提示（纯 UI 态，不落盘、不是错误） */
   cancelled?: boolean
   /** 待办卡片消息：open=未完成，all=全部 */

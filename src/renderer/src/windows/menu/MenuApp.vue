@@ -14,7 +14,7 @@ import type {SessionEntity} from '@shared/session'
 import {parseEntityKey} from '@shared/session'
 import {toPlain} from '@shared/plain'
 import {PERSONALITY_PRESETS, type AgentPersonality} from '@shared/agent-protocol'
-import {defaultPromptFor, type ClipboardAttachmentResult} from '@shared/attachments'
+import {ATTACHMENT_MAX_COUNT, ATTACHMENT_MIME_TYPES, defaultPromptFor, maxBytesForMime, mimeFromPath, type ClipboardAttachmentResult} from '@shared/attachments'
 import {
   SUMMON_PADDING_X,
   SUMMON_PADDING_Y,
@@ -54,6 +54,7 @@ import {showToast} from '../../services/toast'
 import ToastViewport from '../../components/ToastViewport.vue'
 import {chat} from './chat'
 import {matchBotMention, splitMentionSegments} from './composer-mention'
+import {isHistoryBoundary} from './composer-history'
 import {COMMANDS, findExactCommand, matchPrepareCommand} from './commands'
 import {TEST_UI_MESSAGE} from './test-ui-message'
 import {createPanel} from './panel'
@@ -620,6 +621,10 @@ async function pasteTextIntoInput(): Promise<boolean> {
 /** 读取到的附件加入附件条；忙时只提示不加入。 */
 async function addClipboardAttachment(result: ClipboardAttachmentResult): Promise<void> {
   if (!result) return
+  if (result.kind === 'files') {
+    for (const item of result.items) await addClipboardAttachment(item)
+    return
+  }
   if (result.kind !== 'file' && result.kind !== 'bitmap') {
     await attachmentStore.add(result) // add 内部给出不支持/超限提示
     return
@@ -651,12 +656,46 @@ async function pasteIntoInput(): Promise<void> {
     attachmentStore.showHint(`读取剪贴板失败：${error instanceof Error ? error.message : String(error)}`)
     return
   }
-  if (result?.kind === 'file' || result?.kind === 'bitmap') {
+  if (result?.kind === 'file' || result?.kind === 'bitmap' || result?.kind === 'files') {
     await addClipboardAttachment(result)
     return
   }
   const pasted = await pasteTextIntoInput()
   if (!pasted && result) await attachmentStore.add(result)
+}
+
+/** 原生粘贴事件优先提取全部文件，兼容网页多图与右键粘贴；无文件时走系统剪贴板回退。 */
+async function handleComposerPaste(event: ClipboardEvent): Promise<void> {
+  event.preventDefault()
+  const files = Array.from(event.clipboardData?.files ?? [])
+  if (!files.length) { await pasteIntoInput(); return }
+  // Chromium 对资源管理器多选有时只暴露一个 File，此时补读原生完整列表。
+  if (files.length === 1) {
+    const native = await window.parallax.attachments.readClipboard().catch(() => null)
+    if (native?.kind === 'files') { await addClipboardAttachment(native); return }
+  }
+  for (const file of files.slice(0, ATTACHMENT_MAX_COUNT + 1)) {
+    try {
+      const mimeType = mimeFromPath(file.name) ?? (ATTACHMENT_MIME_TYPES.some(mime => mime === file.type) ? file.type : null)
+      if (!mimeType) { await addClipboardAttachment({ kind: 'unsupported', fileName: file.name }); continue }
+      if (file.size > maxBytesForMime(mimeType)) {
+        await addClipboardAttachment({ kind: 'too-large', fileName: file.name, limitBytes: maxBytesForMime(mimeType) })
+        continue
+      }
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(file)
+      })
+      await addClipboardAttachment({
+        kind: 'file', fileName: file.name, mimeType,
+        localPath: '', dataBase64, sizeBytes: file.size,
+      })
+    } catch (error) {
+      attachmentStore.showHint(`读取粘贴文件失败：${String(error)}`)
+    }
+  }
 }
 
 /**
@@ -694,14 +733,9 @@ function insertComposerLineBreak(): void {
   })
 }
 
-/** textarea keydown：Ctrl+V 粘贴接管、待办模式 Ctrl+Enter 换行（须先于面板/其它按键分支）。 */
+/** textarea keydown：待办模式 Ctrl+Enter 换行；粘贴统一由原生 paste 事件接管。 */
 function handleComposerKeydown(event: KeyboardEvent): void {
   const withModifier = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-  if (withModifier && event.key.toLowerCase() === 'v') {
-    event.preventDefault()
-    void pasteIntoInput()
-    return
-  }
   // 仅待办目标模式接管：Enter（无修饰键）仍由 @keydown.enter.exact 保存待办
   if (todoQuickOpen.value && withModifier && (event.key === 'Enter' || event.key === 'NumpadEnter')) {
     event.preventDefault()
@@ -850,16 +884,9 @@ function confirmCommand(index: number): void {
     composerInput.value?.focus()
     return
   }
-  // /todo 确认后切换目标，待办内容在主输入框填写。
-  if (entry.name === 'todo') {
-    commandPanel.dismiss(message.value)
-    message.value = ''
-    void executeCommand(entry.name, '')
-    return
-  }
   if (entry.behavior === 'prepareInput') {
     const next = `/${entry.name} `
-    message.value = next
+    setInputText(next)
     // 按补参后的尾段记 dismiss：刚确认的面板不复活，片段再变才恢复
     commandPanel.dismiss(next)
   } else {
@@ -875,18 +902,19 @@ function confirmCommand(index: number): void {
  * ↑↓：命令面板 → 模型浮层 → 输入历史。
  */
 function handleArrow(event: KeyboardEvent, delta: number): void {
-  // 待办内容含换行时 ↑↓ 交还原生光标移动，否则多行待办无法在行间移动
-  if (todoQuickOpen.value && message.value.includes('\n')) return
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
   if (commandPanel.state.visible) {
     event.preventDefault()
     commandPanel.move(delta)
   } else if (modelPickerOpen.value && modelPickerRef.value) {
     event.preventDefault()
     modelPickerRef.value.move(delta)
-  } else if (delta < 0) {
+  } else if (!isHistoryBoundary(composerInput.value, delta)) {
+    return
+  } else if (delta < 0 && inputHistory.length) {
     event.preventDefault()
     showPreviousInput()
-  } else {
+  } else if (delta > 0 && historyIndex !== -1) {
     event.preventDefault()
     showNextInput()
   }
@@ -968,6 +996,7 @@ async function executeCommand(name: string, argument: string): Promise<void> {
         }
         await local('正在压缩对话上下文…')
         await agentClient.compact()
+        chat.conversation(chat.state.activeEntityKey).revision++
         await local('已压缩对话上下文')
         return
       case 'status': {
@@ -999,7 +1028,11 @@ async function executeCommand(name: string, argument: string): Promise<void> {
       }
       case 'todo': {
         if (argument.trim()) await addTodo(argument)
-        else await window.parallax.sidePanel.open('todos')
+        else {
+          setInputText('/todo ')
+          commandPanel.dismiss('/todo ')
+          composerInput.value?.focus()
+        }
         return
       }
       case 'rollback': {
@@ -1365,6 +1398,7 @@ function closeWindow(): void {
                   rows="1"
                   :class="{ 'composer-input-masked': mentionHighlightVisible }"
                   :aria-label="todoQuickOpen ? '待办内容（Enter 保存，Ctrl+Enter 换行）' : '输入任务'"
+                  @paste="handleComposerPaste"
                   spellcheck="false"
                   @scroll="handleComposerScroll"
                   @compositionstart="composerComposing = true"

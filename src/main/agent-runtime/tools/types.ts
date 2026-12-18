@@ -37,14 +37,14 @@ export interface ToolResult { output: unknown; changes?: ToolChange[]; }
 /** 带视觉载荷的工具结果；图片只进入当前 LLM 请求，不写入过程日志。 */
 export interface ImageToolOutput {
   text: string;
-  image: { mediaType: 'image/png' | 'image/jpeg'; data: string };
+  image: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string };
 }
 export function isImageToolOutput(value: unknown): value is ImageToolOutput {
   if (!value || typeof value !== 'object') return false;
   const item = value as Record<string, unknown>;
   if (typeof item.text !== 'string' || !item.image || typeof item.image !== 'object') return false;
   const image = item.image as Record<string, unknown>;
-  return (image.mediaType === 'image/png' || image.mediaType === 'image/jpeg') && typeof image.data === 'string';
+  return ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(String(image.mediaType)) && typeof image.data === 'string';
 }
 export interface ToolDefinition {
   name: string; description: string; parameters: Record<string, unknown>;

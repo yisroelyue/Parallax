@@ -107,6 +107,11 @@ async function decodeImage(item: PendingAttachment): Promise<void> {
 /** 添加剪贴板/热键读到的附件；失败给出提示并返回 false。 */
 async function add(read: ClipboardAttachmentResult): Promise<boolean> {
   if (!read) return false
+  if (read.kind === 'files') {
+    let added = false
+    for (const item of read.items) added = (await add(item)) || added
+    return added
+  }
   if (read.kind === 'unsupported') {
     showHint(`「${read.fileName}」暂不支持作为附件发送（当前支持图片、文本、PDF）`)
     return false

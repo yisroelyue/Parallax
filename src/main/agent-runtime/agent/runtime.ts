@@ -420,30 +420,22 @@ export class AgentRuntime {
 
   async previewMessages(sessionId: string, config: LlmConfig): Promise<SessionMessage[]> {
     const session = this.session(sessionId)
-    const snapshot = () => session.messages.map((message) => ({ ...message }))
-    const hasConversation = () => session.messages.some((message) => message.role !== 'system')
-    if (!hasConversation()) {
-      const stored = await loadSessionMessages(AGENT_ENTITY)
-      const replay = storedMessagesToSessionMessages(stored)
-      if (replay.length) {
-        for (const item of replay) {
-          if (item.role === 'system') continue
-          session.messages.push(item)
-        }
-        session.turn = Math.max(0, ...replay.map((item) => item.turn ?? 0))
-        session.prefixDirty = true
-      }
-    }
-    if (hasConversation()) {
-      return session.runExclusive(async () => {
-        await this.rebuildPrefixIfNeeded(session, config)
-        return snapshot()
-      })
-    }
     return session.runExclusive(async () => {
-      if (hasConversation()) return snapshot()
+      // 回放与压缩共用同一把锁；已有摘要时不能重新载入被压缩的旧原文。
+      if (!session.messages.some(message => message.role !== 'system') && !session.compactSummary) {
+        const stored = await loadSessionMessages(AGENT_ENTITY)
+        const replay = storedMessagesToSessionMessages(stored)
+        if (replay.length) {
+          for (const item of replay) {
+            if (item.role === 'system') continue
+            session.messages.push(item)
+          }
+          session.turn = Math.max(0, ...replay.map((item) => item.turn ?? 0))
+          session.prefixDirty = true
+        }
+      }
       await this.rebuildPrefixIfNeeded(session, config)
-      return snapshot()
+      return session.messages.map(message => ({ ...message }))
     })
   }
 
@@ -468,11 +460,12 @@ export class AgentRuntime {
       )
       const summary = response.content.trim()
       if (!summary) throw new Error('压缩器返回了空摘要')
+      const messageCount = session.messages.length
       session.compactSummary = `以下是此前会话的压缩摘要：\n${summary}`
       session.messages.splice(0, session.messages.length)
       session.prefixDirty = true
       session.prefixSignature = undefined
-      session.append('context/compact', { messageCount: session.messages.length, summary })
+      session.append('context/compact', { messageCount, summary })
       return summary
     })
   }

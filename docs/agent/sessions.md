@@ -24,6 +24,8 @@
 
 ## 共用会话存储
 
+上下文预览的原文回放与压缩共用 runtime 会话锁；存在压缩摘要时不再回放旧原文。压缩完成后刷新已打开的上下文预览。
+
 - 协议与事件：外层 `sessionId` 就是实体 key；`chat.start` 只带消息、`clientMessageId`、附件与 LLM 配置，不带 history，Bot 直聊也走它。共用事件为 `session.changed` / `session.message` / `session.question` / `session.log` / `session.cleared`，另有一次性 `bot.result`、任务管理 `task.changed / task.open` 及 `schedule.fired / schedule.error`。
 - IPC：`session.current(entityKey)`、`session.list()`、`session.trace(entityKey)`、`session.logs(entityKey, limit?)`、`session.clear(entityKey)`、`session.context(entityKey)`（Agent 与 Bot 共用）；`session:save`、`archive:*`、`bots:runs/history/run:events/run:trace` 已删除，`bots:list/delete/rules*` 保留。
 

@@ -1,6 +1,9 @@
 import { promises as fs } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { ToolRegistry, ToolResult } from './types.js';
+import { replaceEditTarget } from './edit-match.js';
+import { maxBytesForMime, mimeFromPath } from '../../../shared/attachments.js';
+import { SUPPORTED_IMAGE_MIME } from '../llm/content-adapter.js';
 
 function absolutePath(input: string) {
   if (!isAbsolute(input)) throw new Error(`需要绝对路径：${input}`);
@@ -26,8 +29,17 @@ async function change(path: string, display: string, operation: 'create'|'edit'|
 
 export function registerFilesystemTools(registry: ToolRegistry) {
   const text = {type:'string'};
-  registry.register({name:'read', description:'Read a UTF-8 text file by absolute path with optional line range.', parameters:params({path:text,startLine:{type:'integer'},endLine:{type:'integer'}},['path']), async execute(args) {
-    const path = absolutePath(String(args.path)); const value = await fs.readFile(path, 'utf8');
+  registry.register({name:'read', description:'Read a UTF-8 text file or view an image (PNG, JPEG, WebP, GIF) by absolute path. Optional line range applies to text only. Images are returned as visual content.', parameters:params({path:text,startLine:{type:'integer'},endLine:{type:'integer'}},['path']), async execute(args) {
+    const path = absolutePath(String(args.path));
+    const mimeType = mimeFromPath(path);
+    if (mimeType && SUPPORTED_IMAGE_MIME.has(mimeType)) {
+      const limit = maxBytesForMime(mimeType);
+      if ((await fs.stat(path)).size > limit) throw new Error(`图片超过 ${limit / 1024 / 1024} MB：${path}`);
+      const data = await fs.readFile(path);
+      if (data.length > limit) throw new Error(`图片超过大小限制：${path}`);
+      return { text: `图片：${path}`, image: { mediaType: mimeType, data: data.toString('base64') } };
+    }
+    const value = await fs.readFile(path, 'utf8');
     const lines = value.split(/\r?\n/); const start = Math.max(1, Number(args.startLine ?? 1)); const end = Math.min(lines.length, Number(args.endLine ?? lines.length));
     // 行号与内容必须用制表符分隔：空格分隔符会被模型并入行首缩进（缩进 +2），构造出的 edit oldString 永远匹配不上
     return lines.slice(start - 1, end).map((line, i) => `${String(start+i).padStart(6)}\t${line}`).join('\n');
@@ -38,14 +50,13 @@ export function registerFilesystemTools(registry: ToolRegistry) {
     await (before === null ? ctx.undo?.recordCreate(path) : ctx.undo?.recordEdit(path));
     return change(path, path, before === null ? 'create' : 'edit', before, async () => { await fs.mkdir(dirname(path), {recursive:true}); await fs.writeFile(path, String(args.content), 'utf8'); });
   }});
-  registry.register({name:'edit', lazy: true, summary: '精确替换文件内容', description:'Replace an exact string in a UTF-8 text file by absolute path.', parameters:params({path:text,oldString:text,newString:text,replaceAll:{type:'boolean'}},['path','oldString','newString']), async execute(args, ctx) {
+  registry.register({name:'edit', lazy: true, summary: '替换文件内容，支持行首缩进容错', description:'Replace a string in a UTF-8 text file by absolute path. Exact match is preferred; if absent, whole-line matching tolerates leading indentation differences and preserves the file indentation. Multiple matches require replaceAll:true.', parameters:params({path:text,oldString:text,newString:text,replaceAll:{type:'boolean'}},['path','oldString','newString']), async execute(args, ctx) {
     const path = absolutePath(String(args.path)); const raw = await fs.readFile(path, 'utf8');
     // read 展示时已把 CRLF 归一化为 LF，模型构造的 oldString 只会含 \n：统一在 LF 视图上匹配，写回时还原文件原换行风格，否则 CRLF 文件的多行替换永远匹配不上
     const crlf = raw.includes('\r\n'); const before = raw.replaceAll('\r\n', '\n'); const old = String(args.oldString).replaceAll('\r\n', '\n'); const replacement = String(args.newString).replaceAll('\r\n', '\n');
-    const count = before.split(old).length - 1;
-    if (count === 0) throw new Error(`Edit target was not found${editHint(before, old)}`);
-    if (count > 1 && !args.replaceAll) throw new Error(`Edit target is ambiguous (${count} occurrences; pass replaceAll:true to replace all)`);
-    const merged = before.replace(args.replaceAll ? new RegExp(old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g') : old, replacement); const after = crlf ? merged.replaceAll('\n', '\r\n') : merged;
+    const merged = replaceEditTarget(before, old, replacement, args.replaceAll === true);
+    if (merged === null) throw new Error(`Edit target was not found${editHint(before, old)}`);
+    const after = crlf ? merged.replaceAll('\n', '\r\n') : merged;
     await ctx.undo?.recordEdit(path);
     await fs.writeFile(path, after, 'utf8'); return diff(path, before, merged, 'edit');
   }});

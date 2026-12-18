@@ -595,7 +595,7 @@ export class BotManager {
             event.running = false
             event.error = Boolean(outcome.error) && !controller.signal.aborted
             if (outcome.error && !controller.signal.aborted) event.errorMessage = outcome.error.message
-            else event.result = outcome.output
+            else event.result = isImageToolOutput(outcome.output) ? outcome.output.text : outcome.output
             if (outcomeChanges.length) event.changes = outcomeChanges
           }
           for (const change of outcomeChanges) {

@@ -4,9 +4,11 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
+  ATTACHMENT_MAX_COUNT,
   maxBytesForMime,
   mimeFromPath,
   type ClipboardAttachmentResult,
+  type ClipboardAttachmentItem,
   type PersistAttachmentInput,
   type PersistedAttachment,
 } from '../../shared/attachments'
@@ -14,6 +16,7 @@ import { parseEntityKey } from '../../shared/session'
 import { activeSessionId, ensureSession } from '../storage/session-store'
 import { sessionAttachmentsDir, sessionDir } from '../storage/paths'
 import { logDebug, logWarn } from './logs'
+import { readWindowsClipboardFiles } from './clipboard-files'
 
 /**
  * 聊天附件主进程服务：剪贴板读取（对齐 Flutter `parallax_clipboard_image`
@@ -24,30 +27,19 @@ import { logDebug, logWarn } from './logs'
 
 /** 从 Windows 剪贴板读附件：文件优先（CF_HDROP），其次位图（截图）。 */
 export async function readClipboardAttachment(): Promise<ClipboardAttachmentResult> {
-  const path = readClipboardFilePath()
-  if (path) {
-    const fileName = basename(path)
-    const mimeType = mimeFromPath(path)
-    if (!mimeType) return { kind: 'unsupported', fileName }
-    try {
-      const info = await stat(path)
-      const limit = maxBytesForMime(mimeType)
-      if (info.size > limit) {
-        return { kind: 'too-large', fileName, limitBytes: limit }
-      }
-      const data = await readFile(path)
-      return {
-        kind: 'file',
-        fileName,
-        mimeType,
-        localPath: path,
-        dataBase64: data.toString('base64'),
-        sizeBytes: data.length,
-      }
-    } catch (error) {
-      logWarn(`[Parallax] 读取剪贴板文件失败：${String(error)}`)
-      return null
+  let paths: string[] = []
+  try { paths = readWindowsClipboardFiles() } catch (error) {
+    logDebug(`[Parallax] 读取原生剪贴板文件列表失败：${String(error)}`)
+  }
+  if (!paths.length) paths = readClipboardFilePaths()
+  if (paths.length) {
+    const items: ClipboardAttachmentItem[] = []
+    // 多取一项，让渲染层沿用现有的附件数量超限提示。
+    for (const path of paths.slice(0, ATTACHMENT_MAX_COUNT + 1)) {
+      const item = await readClipboardFile(path)
+      if (item) items.push(item)
     }
+    return items.length > 1 ? { kind: 'files', items } : items[0] ?? null
   }
   // 位图：截图等。toPNG 在内存完成，无需临时文件。
   const image = clipboard.readImage()
@@ -76,14 +68,14 @@ export async function readClipboardAttachment(): Promise<ClipboardAttachmentResu
 }
 
 /**
- * 取剪贴板里第一个文件路径。
+ * 兼容来源提供的文件路径列表；Windows 多选优先走原生 CF_HDROP。
  *
  * Windows 上复制文件是 CF_HDROP，Electron 暴露为 FileNameW/FileNameA 缓冲区：
  * 常见形态是 UTF-16LE 的路径（\0 分隔），个别版本会带 DROPFILES 头，
  * 因此除了按 \0 切分，还在原始内容里正则搜 `X:\…` 兜底。
  * 最后再试 text/uri-list（部分来源只给 file:// URI）。
  */
-function readClipboardFilePath(): string {
+function readClipboardFilePaths(): string[] {
   for (const format of ['FileNameW', 'FileNameA']) {
     try {
       const buffer = clipboard.readBuffer(format)
@@ -94,30 +86,49 @@ function readClipboardFilePath(): string {
         .split('\0')
         .map((item) => item.trim())
         .filter(Boolean)
-      const direct = parts.find((item) => /^([A-Za-z]:[\\/]|\\\\)/.test(item))
-      if (direct) return direct
+      const direct = parts.filter((item) => /^([A-Za-z]:[\\/]|\\\\)/.test(item))
+      if (direct.length) return direct
       // DROPFILES 头混在内容里时，按驱动器路径模式提取
       const embedded = /[A-Za-z]:\\[^\u0000]*/.exec(raw)
-      if (embedded) return embedded[0].trim()
+      if (embedded) return [embedded[0].trim()]
     } catch (error) {
       logDebug(`[Parallax] 读取剪贴板格式 ${format} 失败：${String(error)}`)
     }
   }
   try {
     const uri = clipboard.read('text/uri-list')
-    const line = uri?.split(/\r?\n/).find((item) => item.startsWith('file://'))
-    if (line) {
+    const paths: string[] = []
+    for (const line of uri?.split(/\r?\n/).filter((item) => item.startsWith('file://')) ?? []) {
       const decoded = decodeURIComponent(line.replace(/^file:\/\//, ''))
       // file:///C:/x → /C:/x → C:\x
       const normalized = decoded.replace(/^\/(?=[A-Za-z]:)/, '')
       if (/^([A-Za-z]:[\\/]|\\\\)/.test(normalized)) {
-        return normalized.replaceAll('/', '\\')
+        paths.push(normalized.replaceAll('/', '\\'))
       }
     }
+    return paths
   } catch {
     // 无 uri-list 或解码失败
   }
-  return ''
+  return []
+}
+
+/** 单个剪贴板文件的类型和大小校验。 */
+async function readClipboardFile(path: string): Promise<ClipboardAttachmentItem | null> {
+  const fileName = basename(path)
+  const mimeType = mimeFromPath(path)
+  if (!mimeType) return { kind: 'unsupported', fileName }
+  try {
+    const info = await stat(path)
+    const limit = maxBytesForMime(mimeType)
+    if (info.size > limit) return { kind: 'too-large', fileName, limitBytes: limit }
+    const data = await readFile(path)
+    if (data.length > limit) return { kind: 'too-large', fileName, limitBytes: limit }
+    return { kind: 'file', fileName, mimeType, localPath: path, dataBase64: data.toString('base64'), sizeBytes: data.length }
+  } catch (error) {
+    logWarn(`[Parallax] 读取剪贴板文件失败：${String(error)}`)
+    return null
+  }
 }
 
 /** 剪贴板纯文本（Ctrl+V 无附件时的手动粘贴回退）。 */

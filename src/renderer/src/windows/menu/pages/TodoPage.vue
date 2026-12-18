@@ -8,7 +8,7 @@
  * 单行 = 圆形勾选框 | 类型图标 | 单行标题 | 星标 | 删除。
  * 已完成沿用「最多直接显示 10 条，其余折成汇总行」。
  */
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { TodoItem, TodoType } from '@shared/types'
 import { TODO_TYPE_DEFAULT } from '@shared/types'
 import { todoStore } from '../../../services/todos'
@@ -83,6 +83,15 @@ const draftImportant = ref(false)
 const editorOpen = ref(false)
 const titleInput = ref<HTMLInputElement | null>(null)
 const contentInput = ref<HTMLTextAreaElement | null>(null)
+
+/** 正文从 200px 起随内容增高，编辑页负责滚动。 */
+function resizeContent(): void {
+  const input = contentInput.value
+  if (!input) return
+  input.style.height = 'auto'
+  input.style.height = `${Math.max(200, input.scrollHeight + input.offsetHeight - input.clientHeight)}px`
+}
+watch([draftContent, editorOpen], () => { void nextTick(resizeContent) })
 
 const editingItem = computed(() => todoStore.state.items.find((item) => item.id === editingId.value) ?? null)
 
@@ -467,7 +476,7 @@ onMounted(() => {
 }
 .editing-page {
   padding: 0;
-  overflow: hidden;
+  overflow-y: auto;
 }
 .editing-page .edit-dialog {
   display: block;
@@ -794,9 +803,10 @@ onMounted(() => {
 }
 .edit-form {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto;
+  align-content: start;
   gap: 12px;
-  height: 100%;
+  min-height: 100%;
   padding: 20px;
 }
 
@@ -857,8 +867,7 @@ onMounted(() => {
 }
 .edit-field {
   width: 100%;
-  /* 多行正文：至少留出几行高度，窗口再矮也不撑破抽屉（min() 兜底） */
-  min-height: min(120px, 100%);
+  min-height: 200px;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -868,8 +877,7 @@ onMounted(() => {
   font: inherit;
   font-size: 14px;
   line-height: 1.6;
-  /* 内容超长时在框内滚动，不撑高表单 */
-  overflow-y: auto;
+  overflow-y: hidden;
   overscroll-behavior: contain;
   resize: none;
 }

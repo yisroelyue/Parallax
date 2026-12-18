@@ -63,7 +63,7 @@ export function mimeFromPath(path: string): string | null {
 }
 
 /** 剪贴板读取结果：主进程 → 渲染层。 */
-export type ClipboardAttachmentResult =
+export type ClipboardAttachmentItem =
   | {
       kind: 'file' | 'bitmap'
       fileName: string
@@ -77,6 +77,10 @@ export type ClipboardAttachmentResult =
     }
   | { kind: 'unsupported'; fileName: string }
   | { kind: 'too-large'; fileName: string; limitBytes: number }
+
+export type ClipboardAttachmentResult =
+  | ClipboardAttachmentItem
+  | { kind: 'files'; items: ClipboardAttachmentItem[] }
   | null
 
 /** 落盘请求项：localPath 可读时直接复制，否则按 dataBase64 写入。 */

@@ -62,3 +62,22 @@ test('连续纯工具轮次和空增量不会重复插入空段', async () => {
   assert.equal(snapshots[5], '准备处理。')
   assert.equal(snapshots.at(-1), '准备处理。\n\n处理完成。')
 })
+
+test('连续取消后刷新快照，提示仍位于对应用户轮次', async () => {
+  const module = { exports: {} }
+  const stored = []
+  const api = { session: {
+    current: async () => ({ sessionId: 'test', messages: [...stored], status: 'idle' }),
+    logs: async () => [],
+  } }
+  new Function('require', 'module', 'exports', 'window', code)(require, module, module.exports, { parallax: api })
+  const { chat, agentClient } = module.exports
+  agentClient.chatStream = async function* (entity, text, options) {
+    stored.push({ id: options.clientMessageId, role: 'user', content: text, turn: stored.length + 1 })
+    yield { type: 'cancelled' }
+  }
+  await chat.send('第一轮')
+  await chat.send('第二轮')
+  await chat.send('第三轮')
+  assert.deepEqual(chat.state.messages.map(message => message.text), ['第一轮', '用户已取消', '第二轮', '用户已取消', '第三轮', '用户已取消'])
+})

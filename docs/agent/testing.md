@@ -6,6 +6,8 @@
 
 ## 自动化测试（AI 迭代契约）
 
+`node --import tsx --test testing/fs-edit.spec.ts testing/context-images.spec.ts` 验证真实文件缩进容错、歧义保护、中文和 CRLF，以及本地模型接口替身下压缩后连续预览与 PNG 视觉载荷。`testing/stream-paragraph.spec.cjs` 同时覆盖连续取消后快照刷新时的轮次位置。
+
 `node --test testing/side-panel-navigation.spec.cjs` 运行资料窗口真实组件脚本、窗口管理与全局热键注册逻辑，以 DOM／窗口替身验证导航顺序、方向键循环与焦点跟随、编辑和模态状态避让、热键切换、失焦隐藏、重新聚焦与 DevTools 豁免，以及首次加载期间取消唤出。
 
 `node --test testing/stream-paragraph.spec.cjs` 直接运行渲染层 chat store，验证执行期间按轮次分段、普通 Bot 工具后的正文分段，以及同轮增量连续、纯工具轮次不产生空段。
