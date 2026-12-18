@@ -35,6 +35,7 @@ import {
   IconSettings as settingIcon,
   IconX as closeIcon,
   IconMoodSmile,
+  IconHelpHexagon,
   IconPin,
   IconPinFilled,
   IconCalendarMonth as todoComposerIcon,
@@ -60,6 +61,7 @@ import {applyUserProfile} from './user-profile'
 import MessageList from './components/MessageList.vue'
 import CompactMessage from './components/CompactMessage.vue'
 import CardWelcome from './components/CardWelcome.vue'
+import HelpCard from './components/HelpCard.vue'
 import WelcomeHero from './components/WelcomeHero.vue'
 import BotWelcome from './components/BotWelcome.vue'
 import QuestionCard from './components/QuestionCard.vue'
@@ -186,6 +188,34 @@ const modelChipWrap = ref<HTMLElement | null>(null)
 const cardMode = true
 /** 当前是否为对话卡；主进程按它切换窗口高度与失焦行为。 */
 const cardExpanded = ref(false)
+const helpOpen = ref(false)
+
+/** 帮助借用展开窗口的可用高度，关闭后恢复原来的卡片模式。 */
+async function setHelpOpen(open: boolean): Promise<void> {
+  if (helpOpen.value === open) return
+  helpOpen.value = open
+  if (open) {
+    commandPanel.dismiss(message.value)
+    personalityMenuOpen.value = false
+    modelPickerOpen.value = false
+  }
+  await nextTick()
+  await window.parallax?.summon.setExpanded(open || cardExpanded.value)
+  if (!open) scheduleCardResize()
+  composerInput.value?.focus()
+}
+
+/** 帮助页点击命令只补入输入框，由用户确认后执行。 */
+function prepareHelpCommand(name: string): void {
+  if (name === 'help') return
+  fillComposer(`/${name} `)
+  commandPanel.dismiss(message.value)
+}
+
+function prepareHelpBot(name: string): void {
+  fillComposer(`@${name}  `)
+  commandPanel.dismiss(message.value)
+}
 const cardPinned = ref(false)
 const cardPinPending = ref(true)
 
@@ -228,10 +258,10 @@ const cardStyle = computed<Record<string, string>>(() => {
 
 /** 消息卡按卡片自然高度上报窗口高度；对话卡高度由主进程决定，不上报。 */
 function scheduleCardResize(): void {
-  if (cardExpanded.value || cardResizeFrame) return
+  if (cardExpanded.value || helpOpen.value || cardResizeFrame) return
   cardResizeFrame = requestAnimationFrame(() => {
     cardResizeFrame = 0
-    if (cardExpanded.value || !cardFrame.value) return
+    if (cardExpanded.value || helpOpen.value || !cardFrame.value) return
     const height = cardFrame.value.offsetHeight + SUMMON_PADDING_Y * 2
     void window.parallax?.summon.resize(height)
   })
@@ -239,6 +269,7 @@ function scheduleCardResize(): void {
 
 /** 展开/收起：先切本地内容，再让主进程调整窗口高度。 */
 async function toggleCardExpanded(): Promise<void> {
+  helpOpen.value = false
   const next = !cardExpanded.value
   cardExpanded.value = next
   await nextTick()
@@ -327,6 +358,11 @@ function toggleDrawer(id: DrawerId): void {
 }
 
 function handleDrawerEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && helpOpen.value && !event.defaultPrevented) {
+    event.preventDefault()
+    void setHelpOpen(false)
+    return
+  }
   if (event.key === 'Escape' && activeDrawer.value) activeDrawer.value = null
 }
 
@@ -748,9 +784,11 @@ function submitFromInput(): void {
   // 按下发送即入历史（命令与普通文本同路，不看后续成败）
   addInputHistory(value)
   if (value.startsWith('/')) {
+    if (findExactCommand(value)?.name !== 'help') void setHelpOpen(false)
     dispatchCommand(value)
     return
   }
+  void setHelpOpen(false)
   if (hasAttachments) {
     void sendWithAttachments(value)
     return
@@ -877,6 +915,10 @@ function handleComposerEsc(): void {
     commandPanel.dismiss(message.value)
     return
   }
+  if (helpOpen.value) {
+    void setHelpOpen(false)
+    return
+  }
   if (modelPickerOpen.value) {
     modelPickerOpen.value = false
     return
@@ -902,8 +944,7 @@ async function executeCommand(name: string, argument: string): Promise<void> {
   try {
     switch (name) {
       case 'help': {
-        const lines = COMMANDS.map((entry) => `- /${entry.name} — ${entry.description}`)
-        await local(`可用命令：\n${lines.join('\n')}`)
+        await setHelpOpen(true)
         return
       }
       case 'palette': {
@@ -1100,6 +1141,7 @@ onMounted(async () => {
       // 显示、隐藏保留对话卡展开状态；隐藏时清掉消息卡当前展示。
       api.summon.onReset((hidden) => {
         if (hidden) {
+          if (helpOpen.value) void setHelpOpen(false)
           chat.transient.message = null
           if (!cardExpanded.value) {
             dismissedMessage.value = compactView.value.message
@@ -1165,7 +1207,7 @@ function closeWindow(): void {
 
 <template>
   <div class="menu-window" :data-frame-glow="frameGlow" data-card
-       :data-expanded="cardExpanded ? 'true' : 'false'" :style="cardStyle">
+       :data-expanded="cardExpanded || helpOpen ? 'true' : 'false'" :data-help="helpOpen ? 'true' : undefined" :style="cardStyle">
     <div ref="cardFrame" class="menu-frame">
       <header class="agent-topbar drag-region">
         <div class="window-actions no-drag">
@@ -1210,7 +1252,9 @@ function closeWindow(): void {
         </aside>
         <div class="main-column">
           <main class="content" :class="{ idle: !chatMode }">
-            <section v-show="cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting))"
+            <HelpCard v-if="helpOpen" class="card-help-surface" :bots="bots"
+                      @close="setHelpOpen(false)" @command="prepareHelpCommand" @bot="prepareHelpBot"/>
+            <section v-show="!helpOpen && (cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting)))"
                      class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
             <div v-if="cardExpanded" class="card-conversation-tools" :class="{ 'card-welcome-header': !chatMode }">
               <button v-if="chat.activeEntity.kind === 'bot'" type="button" class="card-back-to-agent" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
@@ -1352,6 +1396,10 @@ function closeWindow(): void {
                         <IconMoodSmile :size="17" :stroke-width="1.8" aria-hidden="true"/>
                       </button>
                     </div>
+                    <button type="button" title="帮助" aria-label="帮助" :aria-pressed="helpOpen"
+                            @click="setHelpOpen(!helpOpen)">
+                      <IconHelpHexagon :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                    </button>
                   </div>
                   <div class="agent-composer-tools">
                     <button type="button" title="添加待办" aria-label="添加待办"

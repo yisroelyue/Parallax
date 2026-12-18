@@ -35,6 +35,23 @@
   max-height: none;
 }
 
+/* 帮助卡与输入卡共用可用窗口高度，底边沿用输入卡定位。 */
+.menu-window[data-card][data-help='true'] .menu-frame {
+  flex: none;
+  height: min(100%, 870px);
+}
+
+.menu-window[data-card] .card-help-surface {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 720px;
+}
+
+.menu-window[data-card] .card-composer-actions button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}
+
 /* 完整窗口外壳全部隐藏，只留对话列与输入坞。 */
 .menu-window[data-card] .agent-topbar,
 .menu-window[data-card] .side-rail,

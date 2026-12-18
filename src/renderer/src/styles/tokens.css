@@ -449,3 +449,49 @@
   --notice-ink: #3a3f45;
   --notice-tag-ink: #6a7079;
 }
+
+/* 帮助卡插图：深色主题。 */
+:root[data-theme="dark"] {
+  --help-bot-bg: var(--raised);
+  --help-bot-line: var(--line-soft);
+  --help-bot-hover: var(--hover);
+  --help-list-bg: var(--raised);
+  --help-list-line: var(--line-soft);
+  --help-command-bg: transparent;
+  --help-command-line: transparent;
+  --help-command-code-bg: var(--code-inline-bg);
+  --help-command-code-ink: var(--composer-mention-fg);
+  --help-command-hover: var(--hover);
+  --help-module-bg: var(--raised);
+  --help-module-sketch-bg: var(--sunken);
+  --help-module-line: var(--line);
+  --help-mock-well: #252a33;
+  --help-mock-card: #3a3f49;
+  --help-mock-card-line: #5b6270;
+  --help-mock-input-bg: #2b3444;
+  --help-mock-input-line: rgba(140,180,242,.55);
+  --help-mock-line: #6a7281;
+}
+
+/* 帮助卡插图：浅色主题。 */
+:root[data-theme="light"] {
+  --help-bot-bg: var(--help-module-bg);
+  --help-bot-line: var(--help-module-line);
+  --help-bot-hover: var(--hover);
+  --help-list-bg: var(--help-module-sketch-bg);
+  --help-list-line: var(--help-module-line);
+  --help-command-bg: var(--help-module-bg);
+  --help-command-line: var(--help-module-line);
+  --help-command-code-bg: var(--help-module-sketch-bg);
+  --help-command-code-ink: var(--ink);
+  --help-command-hover: var(--hover);
+  --help-module-bg: var(--raised);
+  --help-module-sketch-bg: var(--sunken);
+  --help-module-line: var(--line);
+  --help-mock-well: var(--help-module-sketch-bg);
+  --help-mock-card: var(--help-module-bg);
+  --help-mock-card-line: var(--help-module-line);
+  --help-mock-input-bg: var(--help-module-bg);
+  --help-mock-input-line: var(--help-module-line);
+  --help-mock-line: var(--line-strong);
+}

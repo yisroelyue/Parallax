@@ -31,7 +31,7 @@ export interface CommandEntry extends PaletteItem {
 }
 
 export const COMMANDS: CommandEntry[] = [
-  { name: 'help', description: '查看所有命令', behavior: 'immediate', icon: workbenchHelp },
+  { name: 'help', description: '打开帮助，查看卡片、命令、Bot 与快捷键说明', behavior: 'immediate', icon: workbenchHelp },
   { name: 'todo', description: '添加待办事项，在输入框填写内容（!内容标记重要）', behavior: 'prepareInput', icon: todo },
   {
     name: 'palette',
