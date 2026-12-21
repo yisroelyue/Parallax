@@ -30,12 +30,13 @@ src/
 ├─ shared/                  # 主/渲染共用：channels（IPC 通道名集中定义）、types（AppSettings、
 │  │                        #   ApiProfile、ParallaxApi 等）、agent-protocol、bot-protocol、session（实体 key
 │  │                        #   与会话快照/日志类型）、chat（消息落盘编解码）、attachments、platform（平台预设）、
-│  │                        #   testing-protocol（测试控制协议）
+│  │                        #   capture（桌面采集页协议）、frame-diff（帧差判定共用实现）、testing-protocol（测试控制协议）
 └─ renderer/
    ├─ summon.html              # 唤出卡 HTML 入口（无启动动画，挂载 MenuApp）
    ├─ sidePanel.html           # 资料窗口 HTML 入口
+   ├─ capture.html             # 桌面视频流隐藏采集页入口（无界面，桌面工具按需创建）
    └─ src/
-      ├─ entries/*.ts       # 各窗口入口（summon.ts、conversation.ts、sidePanel.ts）
+      ├─ entries/*.ts       # 各窗口入口（summon.ts、conversation.ts、sidePanel.ts、capture.ts）
       ├─ apps/*/            # 子应用入口（index.html + main.ts + App.vue…），
       │                     #   electron.vite.config.ts 自动扫描进构建，输出保持目录结构
       ├─ services/          # agent-client（渲染层 Agent 客户端，IPC 流式）、markdown、

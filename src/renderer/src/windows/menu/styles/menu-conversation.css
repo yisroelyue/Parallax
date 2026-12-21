@@ -323,6 +323,16 @@
   background: var(--hover);
 }
 
+.card-action-menu .card-position-option {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.card-position-option > svg {
+  color: var(--agent-muted);
+}
+
 .card-action-label {
   color: var(--agent-ink);
   font-size: var(--font-size-panel-meta);

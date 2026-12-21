@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { PERSONALITY_PRESETS, type AgentPersonality } from '../../shared/agent-protocol'
+import type { ConversationPosition } from '../../shared/summon'
 import type { MenuLayout, StartupAnimation, ThemeName } from '../../shared/types'
 import { PARALLAX_PATHS } from '../storage/paths'
 
@@ -8,7 +9,8 @@ import { PARALLAX_PATHS } from '../storage/paths'
  * 个人偏好的小文件持久化：
  * - `setting/personality.json`：`{name}`（紧凑 JSON），默认 humor；
  * - `setting/menu_theme.json`：`{theme:'dark'|'light'}`（2 空格缩进），默认 dark。
- * - `setting/menu_layout.json`：左区隐藏的区块 ID，缺失时默认全部显示。
+ * - `setting/menu_layout.json`：左区隐藏的区块 ID，缺失时默认全部显示；
+ * - `setting/conversation_position.json`：`{position}`，对话卡位置菜单的选择，默认 center。
  *
  * 之所以与 parallax_settings.json 分开，是为了避免两个窗口并发写同一文件。
  * 性格预设的取值与文案统一在 shared/agent-protocol.ts（PERSONALITY_PRESETS）。
@@ -128,4 +130,26 @@ export async function saveMenuLayout(value: unknown): Promise<void> {
   if (!layout) throw new TypeError('无效的左区布局设置')
   await mkdir(dirname(PARALLAX_PATHS.menuLayoutFile), {recursive: true})
   await writeFile(PARALLAX_PATHS.menuLayoutFile, JSON.stringify(layout, null, 2), 'utf8')
+}
+
+const conversationPositions = new Set<ConversationPosition>(['left', 'center', 'right'])
+
+function isConversationPosition(value: unknown): value is ConversationPosition {
+  return typeof value === 'string' && conversationPositions.has(value as ConversationPosition)
+}
+
+export async function loadConversationPosition(): Promise<ConversationPosition> {
+  try {
+    const json = JSON.parse(await readFile(PARALLAX_PATHS.conversationPositionFile, 'utf8')) as { position?: unknown }
+    return isConversationPosition(json.position) ? json.position : 'center'
+  } catch {
+    return 'center'
+  }
+}
+
+export async function saveConversationPosition(position: unknown): Promise<ConversationPosition> {
+  if (!isConversationPosition(position)) throw new TypeError('无效的对话卡位置')
+  await mkdir(dirname(PARALLAX_PATHS.conversationPositionFile), { recursive: true })
+  await writeFile(PARALLAX_PATHS.conversationPositionFile, JSON.stringify({ position }, null, 2), 'utf8')
+  return position
 }

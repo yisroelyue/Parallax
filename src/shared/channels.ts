@@ -117,6 +117,12 @@ export const IPC = {
   prefsGetMenuLayout: 'prefs:get-menu-layout',
   prefsSaveMenuLayout: 'prefs:save-menu-layout',
 
+  /** 桌面视频流采集页：主进程下发命令、渲染页回执与变化事件、页面就绪通知 */
+  captureCommand: 'capture:command',
+  captureReply: 'capture:reply',
+  captureReady: 'capture:ready',
+  captureChanged: 'capture:changed',
+
   /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 显示时聚焦输入框 */
   summonResize: 'summon:resize',
   summonHide: 'summon:hide',
@@ -136,6 +142,8 @@ export const IPC = {
   /** 主进程拉起卡片时通知渲染层回到紧凑态。 */
   summonReset: 'summon:reset',
   summonGetMetrics: 'summon:get-metrics',
+  /** 输入卡上方透明预留区的鼠标穿透开关。 */
+  summonSetMousePassthrough: 'summon:set-mouse-passthrough',
 
   windowPlace: 'window:place',
   windowShow: 'window:show',

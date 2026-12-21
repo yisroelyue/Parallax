@@ -43,6 +43,7 @@ function fixture(platform = 'linux') {
     isVisible() { return this.visible }
     isFocused() { return this.focused }
     setAlwaysOnTop() {}
+    setIgnoreMouseEvents() {}
     setOpacity(value) { this.opacity = value }
     blur() { this.focused = false }
     setBounds(bounds) { this.bounds = bounds; this.boundsWrites++ }
@@ -141,7 +142,7 @@ test('首次加载期间再次按热键取消显示，关闭事件只隐藏对�
 })
 
 test('对话窗打开时多行输入只向上增高，任务栏底边不变', () => {
-  const { manager, window } = fixture()
+  const { manager, window, constants } = fixture()
   const before = window.getBounds()
   manager.toggleSummon()
   const card = manager.getWindow('conversation')
@@ -149,7 +150,7 @@ test('对话窗打开时多行输入只向上增高，任务栏底边不变', ()
   const original = card.getBounds()
   manager.resizeSummon(144)
   const after = window.getBounds()
-  assert.equal(after.height, 144)
+  assert.equal(after.height, 144 + constants.SUMMON_MENU_RESERVE)
   assert.equal(after.y + after.height, before.y + before.height)
   assert.deepEqual(card.getBounds(), original)
 })

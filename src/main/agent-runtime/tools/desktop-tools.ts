@@ -7,7 +7,9 @@ import {
   type CaptureMeta, type CaptureRegion,
 } from './desktop/native/screen.js'
 import { click, drag, moveTo, pressKeys, scroll, typeText } from './desktop/native/input.js'
+import { armCaptureStream, ensureCaptureStream, grabCaptureStream, stopCaptureStream, waitCaptureChange } from './desktop/native/stream.js'
 import { focusWindow, foregroundHandle, listWindows, type WindowInfo } from './desktop/native/windows.js'
+import { CHANGE_TIMEOUT_MS } from '../../../shared/frame-diff.js'
 
 /**
  * Windows 桌面操作工具：注册为懒加载的 `desktop` 工具组，主 Agent 经 load_tools 按需加载，
@@ -19,8 +21,10 @@ import { focusWindow, foregroundHandle, listWindows, type WindowInfo } from './d
  * - 坐标契约：模型给的一切坐标都是**那张截图自己的视觉图像素**（左上角 0,0），
  *   屏幕物理坐标、显示器相对坐标都只在主进程内部出现。越界时按屏幕绝对坐标自动纠错。
  *
- * 动作生效与否不靠模型再看图：动作工具在本地比对前后缩略图、比对窗口状态，
+ * 动作生效与否不靠模型再看图：动作工具在本地比对前后画面、比对窗口状态，
  * 返回「画面是否变化 + 窗口回执 + 操作后的新截图」，模型因此不需要额外截一张图确认。
+ * 采集优先走隐藏采集窗口的视频流（帧差按帧计算、截图直接取当前帧），
+ * 流不可用时回退到 desktopCapturer 的静态缩略图比对与截图。
  */
 export const DESKTOP_EXCLUSIVE_GROUP = 'desktop'
 
@@ -35,8 +39,8 @@ const LEASE_IDLE_MS = 90_000
 const SCREENSHOT_BUDGET = 40
 const DEFAULT_MAX_WIDTH = 1440
 const OBSERVE_MAX_WIDTH = 1440
-/** 动作后本地等待画面变化的时长。 */
-const CHANGE_TIMEOUT_MS = 1_500
+/** 视频流判定画面已变化后，等界面动画基本落定再取新截图（替代原先固定的 waitAfterMs 默认等待）。 */
+const STREAM_SETTLE_MS = 100
 /** 同一物理坐标允许连续点击的次数，第 N+1 次直接拒绝。 */
 const SAME_POINT_LIMIT = 2
 
@@ -69,7 +73,9 @@ export function clearDesktopSession(sessionId: string): void {
 
 /** 只释放自己的租约：任务收尾在会话锁之外执行，必须校验 owner，不能误清下一任务的占用。 */
 function releaseDesktopSession(sessionId: string): void {
-  if (lease?.owner === sessionId) lease = null
+  if (lease?.owner !== sessionId) return
+  lease = null
+  stopCaptureStream()
 }
 
 function acquireLease(ctx: ToolContext): void {
@@ -78,6 +84,8 @@ function acquireLease(ctx: ToolContext): void {
   if (lease && lease.owner !== owner && now - lease.at < LEASE_IDLE_MS) {
     throw new Error('桌面正在被其他任务占用，请等对方结束或稍后重试')
   }
+  // 接管过期租约时顺手停掉旧任务的视频流
+  if (lease && lease.owner !== owner) stopCaptureStream()
   lease = { owner, at: now }
 }
 
@@ -188,28 +196,67 @@ async function baseline(display: number): Promise<NativeImage | undefined> {
   try { return await thumbFor(display) } catch { return undefined }
 }
 
+interface ChangeBaseline { before?: NativeImage; streamToken?: number }
+
+/**
+ * 动作前准备变化基线：优先让采集页把当前视频帧记为基线（几乎零耗时），
+ * 视频流不可用或启动失败时回退到静态缩略图。
+ */
+async function armChange(display: number, point?: { x: number; y: number }): Promise<ChangeBaseline> {
+  const streamToken = await armCaptureStream(display, CHANGE_TIMEOUT_MS, point)
+  if (streamToken !== undefined) return { streamToken }
+  return { before: await baseline(display) }
+}
+
+function optionalWaitAfter(args: Record<string, unknown>): number | undefined {
+  if (args.waitAfterMs === undefined) return undefined
+  return number(args.waitAfterMs, 'waitAfterMs', 0, 3000)
+}
+
 /**
  * 动作执行后的统一收尾：本地比对画面变化 → 拼窗口回执 → 可选返回操作后的新截图。
  * `observe` 关闭时只返回文本，模型需要下一步操作时得自己截图。
+ * 视频流路径下：变化已由采集页按帧确认，默认只等短暂稳定再取图；未显式传 waitAfterMs 时不再固定等待。
  */
 async function afterAction(ctx: ToolContext, options: {
   actionText: string
   observe: boolean
   before?: NativeImage
+  streamToken?: number
   display: number
   windowBefore: WindowSnapshot
-  waitAfterMs: number
+  /** 模型显式传入的 waitAfterMs；未传为 undefined */
+  waitAfterMs?: number
+  /** 静态回退路径（或 observe=false）下的默认等待时长 */
+  fallbackWaitMs: number
   /** 鼠标动作的落点：局部像素比对以它为中心，对勾选/弹窗这类小变化更敏感 */
   point?: { x: number; y: number }
 }): Promise<unknown> {
   let changeText = ''
-  if (options.observe && options.before) {
-    const change = await waitForChange(options.display, options.before, ctx.signal, { timeoutMs: CHANGE_TIMEOUT_MS, point: options.point })
-    changeText = change.changed
-      ? `画面已变化（${change.waitedMs}ms 内）`
-      : `画面 ${CHANGE_TIMEOUT_MS}ms 内无变化：可能没点中、控件无响应或变化不在截屏范围内。不要重复点同一位置，先确认元素位置或换键盘/其他方法`
+  let settleMs = 0
+  if (options.observe) {
+    let change: { changed: boolean; waitedMs: number } | undefined
+    if (options.streamToken !== undefined) {
+      try {
+        change = await waitCaptureChange(options.streamToken, CHANGE_TIMEOUT_MS, ctx.signal)
+      } catch (error) {
+        // 任务取消照常向上抛；采集页中途异常只当作「变化未知」，继续走截图回退
+        if (ctx.signal?.aborted) throw error
+        change = undefined
+      }
+      if (options.waitAfterMs === undefined && change?.changed) settleMs = STREAM_SETTLE_MS
+    } else if (options.before) {
+      change = await waitForChange(options.display, options.before, ctx.signal, { timeoutMs: CHANGE_TIMEOUT_MS, point: options.point })
+    }
+    if (change) {
+      changeText = change.changed
+        ? `画面已变化（${change.waitedMs}ms 内）`
+        : `画面 ${CHANGE_TIMEOUT_MS}ms 内无变化：可能没点中、控件无响应或变化不在截屏范围内。不要重复点同一位置，先确认元素位置或换键盘/其他方法`
+    }
   }
-  if (options.waitAfterMs > 0) await waitMs(options.waitAfterMs, ctx.signal)
+  const streamSettle = options.observe && options.streamToken !== undefined
+  const waitAfterMs = options.waitAfterMs ?? (streamSettle ? settleMs : options.fallbackWaitMs)
+  if (waitAfterMs > 0) await waitMs(waitAfterMs, ctx.signal)
   const receipt = windowReceipt(options.windowBefore)
   const text = [options.actionText, changeText, receipt].filter(Boolean).join('；')
   if (!options.observe) return `${text}；旧截图已失效，继续操作前请重新截图`
@@ -229,7 +276,7 @@ async function observeShot(ctx: ToolContext, text: string, display: number): Pro
   }
 }
 
-/** 截图并记账：单任务预算、序号自增、元信息入表都由这里统一处理。 */
+/** 截图并记账：单任务预算、序号自增、元信息入表都由这里统一处理；优先取视频流当前帧。 */
 async function captureForState(ctx: ToolContext, options: {
   display?: number
   region?: CaptureRegion
@@ -246,14 +293,26 @@ async function captureForState(ctx: ToolContext, options: {
   }
   const display = options.display ?? displayForHwnd(target)
   const windowRect = options.windowRect === undefined ? windowRectFor(target) : options.windowRect ?? undefined
-  const result = await capture({
+  const id = s.nextId++
+  const maxWidth = options.maxWidth ?? DEFAULT_MAX_WIDTH
+  const streamed = await grabCaptureStream({
+    displayId: display,
+    region: options.region,
+    windowRect,
+    viewOnly: options.viewOnly === true,
+    maxWidth,
+    dataDir: ctx.sessionDir ?? '',
+    id,
+    actionSeq: s.actionSeq,
+  })
+  const result = streamed ?? await capture({
     display,
     region: options.region,
     viewOnly: options.viewOnly,
     windowRect,
-    maxWidth: options.maxWidth ?? DEFAULT_MAX_WIDTH,
+    maxWidth,
     dataDir: ctx.sessionDir ?? '',
-    id: s.nextId++,
+    id,
     actionSeq: s.actionSeq,
   })
   s.captures.set(result.meta.id, result.meta)
@@ -294,17 +353,19 @@ export const desktopTools: ToolDefinition[] = [
     return { displays: listDisplays(), windows: windows.map(item => ({ ...item, display: displayForRect(item.rect) })) }
   }),
 
-  desktopTool('focus_window', '按标题或窗口句柄聚焦目标窗口；之后所有操作与截图都以这个窗口为准。', object({ title: { type: 'string' }, hwnd: { type: 'string' } }), async (args, ctx) => {
+  desktopTool('focus_window', '按标题或窗口句柄聚焦目标窗口；截图与所有键鼠操作前必须先调用它，之后操作与截图都以这个窗口为准。', object({ title: { type: 'string' }, hwnd: { type: 'string' } }), async (args, ctx) => {
     const result = focusWindow(typeof args.title === 'string' ? args.title : undefined, typeof args.hwnd === 'string' ? args.hwnd : undefined)
     const s = state(ctx)
     s.target = result.hwnd
     s.actionSeq++
     s.captures.clear()
     s.lastClick = undefined
+    // 聚焦时预热目标显示器所在视频流（失败会自动回退静态采集，不影响聚焦结果）
+    await ensureCaptureStream(displayForRect(result.rect))
     return result
   }),
 
-  desktopTool('screenshot', '截取目标窗口（默认）或指定显示器，返回可点击的画面。region 只用于放大查看指定区域，返回的图不能用于点击。', object({
+  desktopTool('screenshot', '截取目标窗口（默认）或指定显示器，返回可点击的画面；必须先 focus_window 聚焦目标窗口。region 只用于放大查看指定区域，返回的图不能用于点击。', object({
     display: { type: 'number', description: '目标显示器 id（见 list_windows 的 displays）；缺省截目标窗口所在显示器' },
     region: object({ x: { type: 'number', description: '相对显示器左上角' }, y: { type: 'number', description: '相对显示器左上角' }, width: { type: 'number' }, height: { type: 'number' } }, ['x', 'y', 'width', 'height']),
     full: { type: 'boolean', description: 'true 时截整块显示器而不是目标窗口' },
@@ -312,11 +373,13 @@ export const desktopTools: ToolDefinition[] = [
     delayMs: { type: 'number', minimum: 0, maximum: 3000 },
   }), async (args, ctx) => {
     const target = requireTarget(ctx)
-    await waitMs(number(args.delayMs, 'delayMs', 0, 3000, 250), ctx.signal)
     const s = state(ctx)
     const display = args.display === undefined ? displayForHwnd(target) : number(args.display, 'display', 1, Number.MAX_SAFE_INTEGER)
     const bounds = displayBounds(display)
     if (!bounds) throw new Error('找不到显示器')
+    // 视频流本身就是实时帧，默认不再等待渲染；静态回退仍保留 250ms 渲染等待
+    const streamReady = await ensureCaptureStream(display)
+    await waitMs(number(args.delayMs, 'delayMs', 0, 3000, streamReady ? 0 : 250), ctx.signal)
     let region: CaptureRegion | undefined
     if (args.region && typeof args.region === 'object') {
       const raw = args.region as Record<string, unknown>
@@ -345,14 +408,15 @@ export const desktopTools: ToolDefinition[] = [
     if (typeof args.text !== 'string' || args.text.length > 10000) throw new Error('text 必须为不超过 10000 字符的字符串')
     const context = actionContext(ctx)
     resetRepeatClick(ctx)
-    const before = await baseline(context.display)
+    const observe = args.observe !== false
+    const change = observe ? await armChange(context.display) : {}
     typeText(args.text, ctx.signal)
     if (args.enterAfter === true) pressKeys(['enter'], ctx.signal)
     action(ctx)
     return afterAction(ctx, {
       actionText: `已输入 ${args.text.length} 个字符${args.enterAfter === true ? '并按回车' : ''}`,
-      observe: args.observe !== false, before, display: context.display, windowBefore: context.snapshot,
-      waitAfterMs: number(args.waitAfterMs, 'waitAfterMs', 0, 3000, 200),
+      observe, ...change, display: context.display, windowBefore: context.snapshot,
+      waitAfterMs: optionalWaitAfter(args), fallbackWaitMs: 200,
     })
   }),
 
@@ -363,13 +427,14 @@ export const desktopTools: ToolDefinition[] = [
     if (!Array.isArray(args.keys) || args.keys.length < 1 || args.keys.length > 4 || !args.keys.every(item => typeof item === 'string')) throw new Error('keys 必须是 1 到 4 个键名')
     const context = actionContext(ctx)
     resetRepeatClick(ctx)
-    const before = await baseline(context.display)
+    const observe = args.observe !== false
+    const change = observe ? await armChange(context.display) : {}
     pressKeys(args.keys as string[], ctx.signal)
     action(ctx)
     return afterAction(ctx, {
       actionText: `已按下 ${args.keys.join('+')}`,
-      observe: args.observe !== false, before, display: context.display, windowBefore: context.snapshot,
-      waitAfterMs: number(args.waitAfterMs, 'waitAfterMs', 0, 3000, 200),
+      observe, ...change, display: context.display, windowBefore: context.snapshot,
+      waitAfterMs: optionalWaitAfter(args), fallbackWaitMs: 200,
     })
   }),
 
@@ -386,14 +451,15 @@ export const desktopTools: ToolDefinition[] = [
     moveTo(at)
     // 先落点再静止片刻取基线：否则悬停效果会在点击前生效，被误判成「点击有变化」
     await waitMs(80, ctx.signal)
-    const before = await baseline(context.display)
+    const observe = args.observe !== false
+    const change = observe ? await armChange(context.display, at) : {}
     click(button, clicks, ctx.signal)
     action(ctx)
     recordClick(ctx, at)
     return afterAction(ctx, {
       actionText: context.snapshot.title ? `已在屏幕坐标 ${at.x},${at.y} 点击（目标窗口「${context.snapshot.title}」）${note ? '；' + note : ''}` : `已在屏幕坐标 ${at.x},${at.y} 点击${note ? '；' + note : ''}`,
-      observe: args.observe !== false, before, display: context.display, windowBefore: context.snapshot, point: at,
-      waitAfterMs: number(args.waitAfterMs, 'waitAfterMs', 0, 3000, 300),
+      observe, ...change, display: context.display, windowBefore: context.snapshot, point: at,
+      waitAfterMs: optionalWaitAfter(args), fallbackWaitMs: 300,
     })
   }),
 
@@ -412,13 +478,14 @@ export const desktopTools: ToolDefinition[] = [
     const to = point(args, 'toX', 'toY', ctx)
     const context = actionContext(ctx)
     resetRepeatClick(ctx)
-    const before = await baseline(context.display)
+    const observe = args.observe !== false
+    const change = observe ? await armChange(context.display) : {}
     await drag(from.at, to.at, ctx.signal)
     action(ctx)
     return afterAction(ctx, {
       actionText: `已从 ${from.at.x},${from.at.y} 拖到 ${to.at.x},${to.at.y}${from.note ? '；' + from.note : ''}`,
-      observe: args.observe !== false, before, display: context.display, windowBefore: context.snapshot,
-      waitAfterMs: number(args.waitAfterMs, 'waitAfterMs', 0, 3000, 300),
+      observe, ...change, display: context.display, windowBefore: context.snapshot,
+      waitAfterMs: optionalWaitAfter(args), fallbackWaitMs: 300,
     })
   }),
 
@@ -430,13 +497,14 @@ export const desktopTools: ToolDefinition[] = [
     resetRepeatClick(ctx)
     moveTo(at)
     await waitMs(80, ctx.signal)
-    const before = await baseline(context.display)
+    const observe = args.observe !== false
+    const change = observe ? await armChange(context.display, at) : {}
     scroll(number(args.amount, 'amount', -20, 20))
     action(ctx)
     return afterAction(ctx, {
       actionText: `已滚动 ${number(args.amount, 'amount', -20, 20)} 格${note ? '；' + note : ''}`,
-      observe: args.observe !== false, before, display: context.display, windowBefore: context.snapshot, point: at,
-      waitAfterMs: number(args.waitAfterMs, 'waitAfterMs', 0, 3000, 200),
+      observe, ...change, display: context.display, windowBefore: context.snapshot, point: at,
+      waitAfterMs: optionalWaitAfter(args), fallbackWaitMs: 200,
     })
   }),
 

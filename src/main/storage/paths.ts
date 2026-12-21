@@ -22,6 +22,7 @@ export const PARALLAX_PATHS = {
   uiSettingsFile: join(PARALLAX_HOME, 'setting', 'ui_settings.json'),
   panelRecentItemsFile: join(PARALLAX_HOME, 'setting', 'panel_recent_items.json'),
   personalityFile: join(PARALLAX_HOME, 'setting', 'personality.json'),
+  conversationPositionFile: join(PARALLAX_HOME, 'setting', 'conversation_position.json'),
   vaultFile: join(PARALLAX_HOME, 'setting', 'parallax_vault.json'),
   /** 唯一会话根：主对话、持续任务、一次性任务统一分类存放。 */
   sessionsDir: SESSIONS_DIR,

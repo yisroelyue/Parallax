@@ -24,6 +24,8 @@
 
 通知正文窗口同样使用独立入口 `notificationContent.html` 与 `entries/notificationContent.ts`，主进程通过 `notification:content` 按请求窗口提供正文快照；交互见[桌面消息通知](./ui.md#桌面消息通知)。
 
+桌面自动化另有隐藏采集页 `capture.html` + `entries/capture.ts` + `services/desktop-capture.ts`，不算常规界面窗口：由 `agent-runtime/tools/desktop/native/stream.ts` 按需创建与销毁，负责桌面视频流、帧差与取图，见[桌面与浏览器自动化](./automation.md)。
+
 ```powershell
 npm install                 # 安装全部依赖（含 unpdf）
 npm run dev                 # 开发

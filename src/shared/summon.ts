@@ -17,6 +17,11 @@ export const SUMMON_PADDING_Y = 8
 export const SUMMON_COLLAPSED_CARD_HEIGHT = 38
 /** 消息卡无消息时的窗口高度。 */
 export const SUMMON_COLLAPSED_HEIGHT = SUMMON_COLLAPSED_CARD_HEIGHT + SUMMON_PADDING_Y * 2
+/**
+ * 输入卡上方为「更多」横向菜单预留的透明空间：菜单高度 40 + 与输入卡的间距 12。
+ * 常驻预留，展开菜单时无需改变窗口尺寸，避免透明窗口 setBounds 闪烁。
+ */
+export const SUMMON_MENU_RESERVE = 52
 /** 消息卡高度上限占工作区高度的比例。 */
 export const SUMMON_COMPACT_MAX_RATIO = 0.55
 /** 对话卡窗口顶部与工作区顶部的距离。 */

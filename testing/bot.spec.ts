@@ -551,6 +551,29 @@ test('桌面工具截图坐标换算包含裁剪原点和缩放', async () => {
   assert.throws(() => mapVisualPoint(meta, 1280, 0), /超出视觉图/)
 })
 
+test('桌面帧差：局部与整屏比例共用阈值，聚焦矩形按物理落点和缩放换算', async () => {
+  const { DIFF_LOCAL_RATIO, diffRatiosPixels, focusRectForPoint, isChangeSignificant } = await import('../src/shared/frame-diff')
+  const bounds = { x: -1920, y: 0, width: 1920, height: 1080 }
+  const width = 640
+  const height = 360
+  const focus = focusRectForPoint({ x: -960, y: 540 }, bounds, width, height)
+  assert.deepEqual(focus, { x: 247, y: 107, width: 147, height: 147 })
+  const base = new Uint8Array(width * height * 4)
+  const same = diffRatiosPixels(base, new Uint8Array(base.length), width, height, focus)
+  assert.deepEqual(same, { global: 0, local: 0 })
+  assert.equal(isChangeSignificant(same), false)
+  const changed = new Uint8Array(base)
+  for (let row = Math.round(focus.y); row < Math.round(focus.y + focus.height); row++) {
+    for (let col = Math.round(focus.x); col < Math.round(focus.x + focus.width); col++) {
+      const i = (row * width + col) * 4
+      changed[i] = 255
+    }
+  }
+  const ratios = diffRatiosPixels(base, changed, width, height, focus)
+  assert.ok(ratios.local > DIFF_LOCAL_RATIO, `局部变化比例 ${ratios.local} 应超过阈值`)
+  assert.equal(isChangeSignificant(ratios), true)
+})
+
 test('Bot 规范：默认规范 + 用户补充拼接，保存/重置与校验', async () => {
   const lingo = await service.findBot('lingo')
   assert.ok(lingo)

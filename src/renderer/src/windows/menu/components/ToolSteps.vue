@@ -53,7 +53,6 @@ onDeactivated(closeDetails)
 onBeforeUnmount(closeDetails)
 
 const anyRunning = computed(() => props.events.some((event) => event.running))
-const failedCount = computed(() => props.events.filter((event) => event.error).length)
 const latestProgress = computed(() => {
   const event = [...props.events].reverse().find(item => item.running && item.progress)
   return event?.progress?.split('\n\n').at(-1)?.split('\n')[0] ?? ''
@@ -122,7 +121,6 @@ function collapseTool(event: MouseEvent): void {
             <span class="tag-count">{{ tool.count }}</span>
           </span>
         </span>
-        <span v-if="failedCount" class="failed">{{ failedCount }} 失败</span>
       </span>
       <IconChevronRight class="chevron" :size="14" :stroke-width="2.4" aria-hidden="true" />
     </button>
@@ -142,7 +140,7 @@ function collapseTool(event: MouseEvent): void {
                 <span class="title">
                   {{ toolRowTitle(event) }}<template v-if="toolSummary(event)">：{{ toolSummary(event) }}</template>
                 </span>
-                <span v-if="event.error && !event.running" class="failed">失败</span>
+                <span v-if="event.error && !event.running" class="not-succeeded">未成功</span>
                 <IconChevronRight class="row-chevron" :size="14" aria-hidden="true" />
               </summary>
               <p v-if="event.error && event.errorMessage" class="error" :class="{ muted: event.errorMessage.includes('提问已搁置') }">
@@ -213,7 +211,8 @@ function collapseTool(event: MouseEvent): void {
 .tag-icon { flex: none; }
 .tag-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tag-count { flex: none; color: var(--ink3); font-variant-numeric: tabular-nums; }
-.failed { flex: none; color: var(--danger); font-size: 12px; font-weight: 400; }
+/* 未成功只用中性色标注，不标红。 */
+.not-succeeded { flex: none; color: var(--ink3); font-size: 12px; font-weight: 400; }
 /* 弹窗固定页头，调用列表独立滚动，长输出自动换行。 */
 .tool-dialog { box-sizing: border-box; width: min(max(820px, 50vw), calc(100vw - 48px)); height: 80vh; max-width: none; max-height: calc(100vh - 48px); padding: 0; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius-card); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); font-family: var(--font-ui); }
 .tool-dialog[open] { display: flex; flex-direction: column; }
@@ -261,7 +260,7 @@ function collapseTool(event: MouseEvent): void {
 .title { flex: 1; min-width: 0; overflow: hidden; color: var(--body); white-space: nowrap; text-overflow: ellipsis; }
 .tool-call[open] > .tool-row { align-items: flex-start; }
 .tool-call[open] > .tool-row .title { white-space: pre-wrap; overflow-wrap: anywhere; }
-.error { margin: 2px 0 2px 8px; color: var(--danger); font-size: 12px; }
+.error { margin: 2px 0 2px 8px; color: var(--ink2); font-size: 12px; }
 .error.muted { color: var(--ink3); }
 .tool-output { min-width: 0; margin: 5px 0 5px 8px; color: var(--ink2); }
 .tool-output > summary { cursor: pointer; }

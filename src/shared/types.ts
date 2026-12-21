@@ -501,6 +501,8 @@ export interface ParallaxApi {
     onReset(listener: (hidden: boolean) => void): () => void
     /** 主动读取当前显示器下的尺寸上限（首次挂载时使用）；非卡片窗口返回 null */
     getMetrics(): Promise<SummonMetrics | null>
+    /** 输入卡上方透明预留区不拦截鼠标，事件继续转发给渲染层判断命中。 */
+    setMousePassthrough(ignore: boolean): Promise<void>
   }
   window: {
     place(bounds: WindowBounds): Promise<void>

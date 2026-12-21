@@ -40,6 +40,7 @@ import {
   saveStartupAnimation,
   saveMenuLayout,
   savePersonality,
+  saveConversationPosition,
 } from '../services/preferences'
 import {
   clearEntitySession,
@@ -104,7 +105,7 @@ import {
   placeWindow,
   resizeSummon,
   toggleSummon,
-  hideConversation, showConversation, moveConversation, setSummonHelp,
+  hideConversation, showConversation, moveConversation, setSummonHelp, setSummonMousePassthrough,
   getSummonPinned,
   setSummonPinned,
   resizeNotification,
@@ -400,15 +401,20 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.summonHelp, (event, open) => {
     if (senderWindow(event) === getWindow('summon')) setSummonHelp(open === true)
   })
+  ipcMain.handle(IPC.summonSetMousePassthrough, (event, ignore) => {
+    if (senderWindow(event) === getWindow('summon')) setSummonMousePassthrough(ignore === true)
+  })
   ipcMain.handle(IPC.conversationOpen, event => {
     if (senderWindow(event) === getWindow('summon')) showConversation()
   })
   ipcMain.handle(IPC.conversationToggle, event => {
     if (senderWindow(event) === getWindow('summon')) toggleSummon()
   })
-  ipcMain.handle(IPC.conversationMove, (event, position: unknown) => {
+  ipcMain.handle(IPC.conversationMove, async (event, position: unknown) => {
     if (senderWindow(event) !== getWindow('conversation')) return
-    if (position === 'left' || position === 'center' || position === 'right') moveConversation(position)
+    if (position !== 'left' && position !== 'center' && position !== 'right') return
+    moveConversation(position)
+    await saveConversationPosition(position)
   })
   // 仅允许两个聊天窗口互发，隐藏时停止传输展示快照。
   ipcMain.handle(IPC.conversationBridge, (event, value) => {

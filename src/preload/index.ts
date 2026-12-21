@@ -303,6 +303,7 @@ const api: ParallaxApi = {
       subscribe(IPC.summonMetrics, listener),
     onReset: (listener: (hidden: boolean) => void) => subscribe(IPC.summonReset, listener),
     getMetrics: () => invoke(IPC.summonGetMetrics) as Promise<SummonMetrics | null>,
+    setMousePassthrough: (ignore: boolean) => invoke(IPC.summonSetMousePassthrough, ignore),
   },
   window: {
     place: (bounds: WindowBounds) => invoke(IPC.windowPlace, bounds),

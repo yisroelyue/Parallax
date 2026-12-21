@@ -2,6 +2,7 @@ import { desktopCapturer, screen, type Display, type NativeImage } from 'electro
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ImageToolOutput } from '../../types.js'
+import { CHANGE_TIMEOUT_MS, diffRatiosPixels, focusRectForPoint, isChangeSignificant } from '../../../../../shared/frame-diff.js'
 import { waitMs } from './queue.js'
 import { foregroundHandle, listWindows } from './windows.js'
 
@@ -66,13 +67,66 @@ export function mapVisualPoint(meta: CaptureMeta, x: number, y: number): { x: nu
   if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= meta.visual.width || y >= meta.visual.height) throw new Error('坐标超出视觉图')
   return { x: Math.round(meta.region.x + x * meta.region.width / meta.visual.width), y: Math.round(meta.region.y + y * meta.region.height / meta.visual.height) }
 }
-function intersect(a: CaptureRegion, b: CaptureRegion): CaptureRegion | undefined {
+export function intersectRegions(a: CaptureRegion, b: CaptureRegion): CaptureRegion | undefined {
   const x = Math.max(a.x, b.x)
   const y = Math.max(a.y, b.y)
   const right = Math.min(a.x + a.width, b.x + b.width)
   const bottom = Math.min(a.y + a.height, b.y + b.height)
   if (right <= x || bottom <= y) return undefined
   return { x, y, width: right - x, height: bottom - y }
+}
+
+export interface CaptureFinishInput {
+  id: number
+  actionSeq: number
+  displayId: number
+  /** 这张图覆盖的显示器绝对物理区域 */
+  region: CaptureRegion
+  displayBounds: CaptureRegion
+  /** 视觉图（发给模型）的尺寸 */
+  visual: { width: number; height: number }
+  /** 仅窗口图记录当时的窗口矩形，用于判断操作期间窗口是否移动 */
+  windowRect?: CaptureRegion
+  viewOnly: boolean
+  /** 是否由 screenshot.region 指定的放大查看图（只影响标题文案） */
+  hasRegion: boolean
+  clipped?: boolean
+  /** 落盘用的 JPEG（原分辨率裁剪） */
+  fileJpeg: Buffer
+  /** 发给模型的 JPEG（视觉尺寸） */
+  modelJpeg: Buffer
+  dataDir: string
+  foreground: string
+  displaySignature: string
+}
+
+/**
+ * 截图落盘与元信息/文案拼装的唯一入口：
+ * desktopCapturer 静态截图与采集页视频帧取图都从这里产出同样格式的结果。
+ */
+export async function finishCapture(input: CaptureFinishInput): Promise<{ output: ImageToolOutput; meta: CaptureMeta }> {
+  const dir = join(input.dataDir, 'screenshots')
+  await mkdir(dir, { recursive: true })
+  const path = join(dir, `${String(input.id).padStart(3, '0')}.jpg`)
+  await writeFile(path, input.fileJpeg)
+  const meta: CaptureMeta = {
+    id: input.id, region: input.region, visual: input.visual,
+    displayBounds: input.displayBounds, displayId: input.displayId,
+    ...(input.windowRect ? { windowRect: input.windowRect } : {}),
+    viewOnly: input.viewOnly,
+    displaySignature: input.displaySignature, foreground: input.foreground, actionSeq: input.actionSeq,
+  }
+  const kind = meta.viewOnly ? '放大查看图·不可点击' : input.hasRegion ? '区域图·可点击' : input.windowRect ? '窗口图·可点击' : '显示器图·可点击'
+  const clipped = input.clipped === true
+  const text = [
+    `[截图 #${meta.id}｜${kind}] 本图 ${input.visual.width}×${input.visual.height}，坐标取 (0,0)–(${input.visual.width - 1},${input.visual.height - 1}) 的像素`,
+    `覆盖屏幕物理区域 x=${input.region.x},y=${input.region.y},w=${input.region.width},h=${input.region.height}｜显示器 ${displayOrdinal(input.displayId)}`,
+    `动作序号 ${input.actionSeq}｜前台窗口 ${meta.foreground}`,
+    clipped ? '窗口部分超出显示器，超出的部分没有截入' : '',
+    meta.viewOnly ? '这张图只用于看清细节，点击请用最近一张可点击截图' : '',
+    `已存 ${path}`,
+  ].filter(Boolean).join('｜')
+  return { output: { text, image: { mediaType: 'image/jpeg', data: input.modelJpeg.toString('base64') } }, meta }
 }
 async function sourceFor(display: Display, thumbnailSize: { width: number; height: number }) {
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize })
@@ -99,7 +153,7 @@ export async function capture(options: {
   const bounds = physicalBounds(display)
   let windowRect: CaptureRegion | undefined
   if (options.windowRect) {
-    windowRect = intersect(options.windowRect, bounds)
+    windowRect = intersectRegions(options.windowRect, bounds)
     if (!windowRect) throw new Error('目标窗口不在这块显示器上，请用 list_windows 确认 display 后重试')
   }
   const requested = options.region ?? windowRect ?? bounds
@@ -112,28 +166,20 @@ export async function capture(options: {
   const crop = source.thumbnail.crop({ x: requested.x - bounds.x, y: requested.y - bounds.y, width: requested.width, height: requested.height })
   const visual = requested.width > options.maxWidth ? crop.resize({ width: options.maxWidth, quality: 'good' }) : crop
   const visualSize = visual.getSize()
-  const dir = join(options.dataDir, 'screenshots')
-  await mkdir(dir, { recursive: true })
-  const path = join(dir, `${String(options.id).padStart(3, '0')}.jpg`)
-  await writeFile(path, crop.toJPEG(80))
-  const meta: CaptureMeta = {
-    id: options.id, region: requested, visual: visualSize,
-    displayBounds: bounds, displayId: display.id,
-    ...(options.windowRect && !options.region ? { windowRect: options.windowRect } : {}),
+  const clipped = Boolean(windowRect && options.windowRect && (windowRect.width < options.windowRect.width || windowRect.height < options.windowRect.height))
+  return finishCapture({
+    id: options.id, actionSeq: options.actionSeq, displayId: display.id,
+    region: requested, displayBounds: bounds, visual: visualSize,
+    windowRect: options.windowRect && !options.region ? options.windowRect : undefined,
     viewOnly: options.viewOnly === true,
-    displaySignature: displaySignature(), foreground: foregroundHandle(), actionSeq: options.actionSeq,
-  }
-  const kind = meta.viewOnly ? '放大查看图·不可点击' : options.region ? '区域图·可点击' : options.windowRect ? '窗口图·可点击' : '显示器图·可点击'
-  const clipped = windowRect && options.windowRect && (windowRect.width < options.windowRect.width || windowRect.height < options.windowRect.height)
-  const text = [
-    `[截图 #${meta.id}｜${kind}] 本图 ${visualSize.width}×${visualSize.height}，坐标取 (0,0)–(${visualSize.width - 1},${visualSize.height - 1}) 的像素`,
-    `覆盖屏幕物理区域 x=${requested.x},y=${requested.y},w=${requested.width},h=${requested.height}｜显示器 ${displayOrdinal(display.id)}`,
-    `动作序号 ${options.actionSeq}｜前台窗口 ${meta.foreground}`,
-    clipped ? '窗口部分超出显示器，超出的部分没有截入' : '',
-    meta.viewOnly ? '这张图只用于看清细节，点击请用最近一张可点击截图' : '',
-    `已存 ${path}`,
-  ].filter(Boolean).join('｜')
-  return { output: { text, image: { mediaType: 'image/jpeg', data: visual.toJPEG(65).toString('base64') } }, meta }
+    hasRegion: options.region !== undefined,
+    clipped,
+    fileJpeg: crop.toJPEG(80),
+    modelJpeg: visual.toJPEG(65),
+    dataDir: options.dataDir,
+    foreground: foregroundHandle(),
+    displaySignature: displaySignature(),
+  })
 }
 
 const THUMB_WIDTH = 640
@@ -153,57 +199,40 @@ export function diffRatio(a: NativeImage, b: NativeImage, rect?: CaptureRegion):
   const sa = a.getSize()
   const sb = b.getSize()
   if (!sa.width || !sa.height || sa.width !== sb.width || sa.height !== sb.height) return 1
-  const x0 = rect ? Math.max(0, rect.x) : 0
-  const y0 = rect ? Math.max(0, rect.y) : 0
-  const x1 = rect ? Math.min(sa.width, rect.x + rect.width) : sa.width
-  const y1 = rect ? Math.min(sa.height, rect.y + rect.height) : sa.height
-  if (x1 <= x0 || y1 <= y0) return 0
-  const ba = a.toBitmap()
-  const bb = b.toBitmap()
-  let changed = 0
-  let total = 0
-  for (let row = y0; row < y1; row += 2) {
-    for (let column = x0; column < x1; column += 2) {
-      const i = (row * sa.width + column) * 4
-      if (i + 3 >= ba.length) continue
-      total++
-      if (Math.abs(ba[i] - bb[i]) > 12 || Math.abs(ba[i + 1] - bb[i + 1]) > 12 || Math.abs(ba[i + 2] - bb[i + 2]) > 12) changed++
-    }
-  }
-  return total ? changed / total : 0
+  const ratios = diffRatiosPixels(a.toBitmap(), b.toBitmap(), sa.width, sa.height, rect)
+  return rect ? ratios.local : ratios.global
 }
 
 /**
- * 动作后在本进程内轮询画面，判断操作是否让界面发生了变化。
+ * desktopCapturer 回退路径：动作后在本进程内轮询缩略图，判断操作是否让界面发生了变化。
  * 这是「不把截图交给模型判断生效与否」的替代通道：结果只是一句话，不产生图片。
  * 既看动作点附近的局部变化（对勾选、弹窗等高敏感），也看整屏变化（兜底：点菜单导致远端区域变化）。
+ * 视频流可用时由采集页按帧完成同样的判定（见 stream.ts）。
  */
 export async function waitForChange(displayId: number, before: NativeImage, signal: AbortSignal | undefined, options?: { timeoutMs?: number; point?: { x: number; y: number }; radius?: number }): Promise<{ changed: boolean; waitedMs: number }> {
-  const timeoutMs = options?.timeoutMs ?? 1500
+  const timeoutMs = options?.timeoutMs ?? CHANGE_TIMEOUT_MS
   const start = Date.now()
   signal?.throwIfAborted()
   const display = screen.getAllDisplays().find(item => item.id === displayId)
   const size = before.getSize()
   let focus: CaptureRegion | undefined
   if (display && options?.point && size.width > 0) {
-    const bounds = physicalBounds(display)
-    const scale = size.width / Math.max(1, bounds.width)
-    const radius = options.radius ?? 220
-    focus = {
-      x: Math.round((options.point.x - bounds.x - radius) * scale),
-      y: Math.round((options.point.y - bounds.y - radius) * scale),
-      width: Math.round(radius * 2 * scale),
-      height: Math.round(radius * 2 * scale),
-    }
+    focus = focusRectForPoint(options.point, physicalBounds(display), size.width, size.height, options.radius)
   }
+  const baseline = before.toBitmap()
   while (Date.now() - start < timeoutMs) {
     await waitMs(150, signal)
     try {
       const next = await thumbFor(displayId)
       if (!next) continue
-      const local = focus ? diffRatio(before, next, focus) : 0
-      const global = diffRatio(before, next)
-      if (local > 0.012 || global > 0.0005) return { changed: true, waitedMs: Date.now() - start }
+      const nextSize = next.getSize()
+      if (nextSize.width !== size.width || nextSize.height !== size.height) {
+        if (nextSize.width > 0 && nextSize.height > 0) return { changed: true, waitedMs: Date.now() - start }
+        continue
+      }
+      if (isChangeSignificant(diffRatiosPixels(baseline, next.toBitmap(), size.width, size.height, focus))) {
+        return { changed: true, waitedMs: Date.now() - start }
+      }
     } catch { /* 截图瞬时失败忽略，继续等到超时 */ }
   }
   return { changed: false, waitedMs: timeoutMs }

@@ -9,6 +9,7 @@ import {
   SUMMON_COLLAPSED_HEIGHT,
   SUMMON_COMPACT_MAX_RATIO,
   SUMMON_EXPANDED_TOP_OFFSET,
+  SUMMON_MENU_RESERVE,
   SUMMON_CONVERSATION_WIDTH_RATIO,
   SUMMON_COMPOSER_WIDTH_RATIO,
   SUMMON_MESSAGE_WIDTH_RATIO,
@@ -381,8 +382,8 @@ export function prepareSidePanel(side: 'left' | 'right'): void {
 
 // —— 唤出卡（summon）：透明无边框、置顶、不占任务栏，底部居中 ——
 
-/** 消息卡窗口高度：渲染层测量后上报，隐藏期间也保留。 */
-let summonCollapsedHeight = SUMMON_COLLAPSED_HEIGHT
+/** 消息卡窗口高度（含菜单预留区）：渲染层测量后上报，隐藏期间也保留。 */
+let summonCollapsedHeight = SUMMON_COLLAPSED_HEIGHT + SUMMON_MENU_RESERVE
 let summonHelpOpen = false
 /** 固定状态只驻留主进程内存，隐藏与重新唤起时保留。 */
 let summonPinned = false
@@ -477,16 +478,17 @@ function expandedWindowHeight(area: Rectangle): number {
   )
 }
 
-/** 消息卡窗口高度：上下留白加到卡片上限上，并确保不顶出工作区。 */
+/** 消息卡窗口高度：上下留白与菜单预留区加到卡片上限上，并确保不顶出工作区。 */
 function clampCompactWindowHeight(height: number, area: Rectangle): number {
+  const min = SUMMON_COLLAPSED_HEIGHT + SUMMON_MENU_RESERVE
   const max = Math.max(
-    SUMMON_COLLAPSED_HEIGHT,
+    min,
     Math.min(
-      compactMaxCardHeight(area) + SUMMON_PADDING_Y * 2,
+      compactMaxCardHeight(area) + SUMMON_PADDING_Y * 2 + SUMMON_MENU_RESERVE,
       area.height - SUMMON_BOTTOM_OFFSET - SUMMON_EXPANDED_TOP_OFFSET,
     ),
   )
-  return Math.max(SUMMON_COLLAPSED_HEIGHT, Math.min(Math.round(height), max))
+  return Math.max(min, Math.min(Math.round(height), max))
 }
 
 function defaultSummonBounds(area: Rectangle): Rectangle {
@@ -545,6 +547,16 @@ function applySummonBounds(window: BrowserWindow, area: Rectangle): void {
   if (changed) window.webContents.send(IPC.summonMetrics, metricsForArea(area))
 }
 
+/** 显现时按指针位置初始化鼠标穿透：位于输入卡上方透明预留区则放开，其余保持捕获。 */
+function applyInitialSummonMousePassthrough(window: BrowserWindow): void {
+  const cursor = screen.getCursorScreenPoint()
+  const bounds = window.getBounds()
+  const inTopReserve = !summonHelpOpen &&
+    cursor.x >= bounds.x && cursor.x < bounds.x + bounds.width &&
+    cursor.y >= bounds.y && cursor.y < bounds.y + SUMMON_MENU_RESERVE + SUMMON_PADDING_Y
+  window.setIgnoreMouseEvents(inTopReserve, {forward: true})
+}
+
 /** 显示前的最后一步：定位、聚焦并通知渲染层同步尺寸，保留当前消息卡/对话卡状态。 */
 function revealSummon(window: BrowserWindow, area: Rectangle): void {
   if (window.isDestroyed()) return
@@ -559,6 +571,7 @@ function revealSummon(window: BrowserWindow, area: Rectangle): void {
   }
   applySummonBounds(window, area)
   summonPositioned = true
+  applyInitialSummonMousePassthrough(window)
   window.show()
   // show() 本身已经会聚焦；只有系统没给焦点时才补一次，避免重复激活造成闪烁。
   if (!window.isFocused()) window.focus()
@@ -629,7 +642,10 @@ export function createSummonWindow(): BrowserWindow {
       summonArea ??= primaryWorkArea()
       summonPositioned = true
       applySummonBounds(window, summonArea)
-      if (!summonExplicitlyHidden) window.showInactive()
+      if (!summonExplicitlyHidden) {
+        applyInitialSummonMousePassthrough(window)
+        window.showInactive()
+      }
     }
   })
   // 失焦时仅隐藏消息卡，并记录前台应用，供显式关闭时恢复焦点。
@@ -695,6 +711,20 @@ export function hideSummon(restoreFocus = false): void {
 let conversationWanted = false
 let previousApp: string | null = null
 let conversationRevealTimer: ReturnType<typeof setTimeout> | null = null
+/** 位置菜单选中的对齐方式，跨重启持久化。 */
+let conversationPosition: ConversationPosition = 'center'
+
+/** 启动时恢复上次保存的对话卡位置。 */
+export function prepareConversationPosition(position: ConversationPosition): void {
+  conversationPosition = position
+}
+
+/** 在给定工作区内按位置菜单水平对齐。 */
+function conversationAlignedX(area: Rectangle, width: number, position: ConversationPosition): number {
+  const available = Math.max(0, area.width - width)
+  const offset = position === 'left' ? 0 : position === 'center' ? Math.round(available / 2) : available
+  return area.x + offset
+}
 
 function cancelConversationReveal(): void {
   if (conversationRevealTimer === null) return
@@ -731,7 +761,7 @@ export function showConversation(): void {
     const width = Math.min(area.width, summonCardWidth(area, SUMMON_CONVERSATION_WIDTH_RATIO) + 2 * SUMMON_PADDING_X)
     const height = expandedWindowHeight(area)
     const card = new BrowserWindow({
-      x: area.x + Math.round((area.width - width) / 2), y: area.y + SUMMON_EXPANDED_TOP_OFFSET,
+      x: conversationAlignedX(area, width, conversationPosition), y: area.y + SUMMON_EXPANDED_TOP_OFFSET,
       width, height, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
       thickFrame: false, resizable: false, minimizable: false, maximizable: false,
       fullscreenable: false, skipTaskbar: true, icon: windowIcon,
@@ -780,13 +810,12 @@ export function toggleSummon(): void {
 
 /** 在对话卡当前所在的显示器内横向对齐，保留垂直位置。 */
 export function moveConversation(position: ConversationPosition): void {
+  conversationPosition = position
   const win = windows.get('conversation')
   if (!win?.isVisible()) return
   const bounds = win.getBounds()
   const area = screen.getDisplayMatching(bounds).workArea
-  const available = Math.max(0, area.width - bounds.width)
-  const offset = position === 'left' ? 0 : position === 'center' ? Math.round(available / 2) : available
-  const x = area.x + offset
+  const x = conversationAlignedX(area, bounds.width, position)
   if (x !== bounds.x) win.setBounds({ ...bounds, x })
 }
 
@@ -797,7 +826,7 @@ export function resizeSummon(height: number): void {
   if (!window || window.isDestroyed()) return
   const area = summonArea ?? cursorWorkArea()
   if (summonHelpOpen) return
-  const nextHeight = clampCompactWindowHeight(height, area)
+  const nextHeight = clampCompactWindowHeight(height + SUMMON_MENU_RESERVE, area)
   if (summonCollapsedHeight === nextHeight) return
   summonCollapsedHeight = nextHeight
   if (!window.isVisible()) return
@@ -809,6 +838,16 @@ export function setSummonHelp(open: boolean): void {
   summonHelpOpen = open
   const win = windows.get('summon')
   if (win?.isVisible()) applySummonBounds(win, summonArea ?? primaryWorkArea())
+}
+
+/**
+ * 输入卡上方预留的透明区不拦截鼠标，事件转发给渲染层继续判断是否落在卡片上。
+ * 落在卡片或菜单上时由渲染层恢复捕获。
+ */
+export function setSummonMousePassthrough(ignore: boolean): void {
+  const win = windows.get('summon')
+  if (!win || win.isDestroyed()) return
+  win.setIgnoreMouseEvents(ignore, {forward: true})
 }
 
 /** 当前显示器下的消息卡尺寸上限。 */
