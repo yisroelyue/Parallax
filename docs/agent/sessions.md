@@ -26,12 +26,12 @@
 
 上下文预览的原文回放与压缩共用 runtime 会话锁；存在压缩摘要时不再回放旧原文。压缩完成后刷新已打开的上下文预览。
 
-- 协议与事件：外层 `sessionId` 就是实体 key；`chat.start` 只带消息、`clientMessageId`、附件与 LLM 配置，不带 history，Bot 直聊也走它。共用事件为 `session.changed` / `session.message` / `session.question` / `session.log` / `session.cleared`，另有一次性 `bot.result`、任务管理 `task.changed / task.open` 及 `schedule.fired / schedule.error`。
-- IPC：`session.current(entityKey)`、`session.list()`、`session.trace(entityKey)`、`session.logs(entityKey, limit?)`、`session.clear(entityKey)`、`session.context(entityKey)`（Agent 与 Bot 共用）；`session:save`、`archive:*`、`bots:runs/history/run:events/run:trace` 已删除，`bots:list/delete/rules*` 保留。
+- 协议与事件：外层 `sessionId` 就是实体 key；`chat.start` 只带消息、`clientMessageId`、附件与 LLM 配置，不带 history，Bot 直聊也走它。共用事件为 `session.changed` / `session.message` / `session.question` / `session.log` / `session.cleared`；手动恢复历史使用独立的 `session.restored` 事件，渲染层丢弃旧代次、草稿与排队并重读原会话快照（不改变清空事件语义），另有一次性 `bot.result`、任务管理 `task.changed / task.open` 及 `schedule.fired / schedule.error`。
+- IPC：`session.current(entityKey)`、`session.list()`、`session.trace(entityKey)`、`session.logs(entityKey, limit?)`、`session.clear(entityKey)`、`session.context(entityKey)`（Agent 与 Bot 共用）；`session.agentHistory()` 列出主 Agent 非空历史，`session.restoreAgent(sessionId)` 手动恢复；`session:save`、`archive:*`、`bots:runs/history/run:events/run:trace` 已删除，`bots:list/delete/rules*` 保留。
 
 - 所有会话统一保存在 `sessions/` 下：主对话在 `chat/`、持续任务在 `task/`、一次性任务在 `once/`；Task 与一次性任务的下层结构见上节。实体目录下直接是时间戳会话目录 `<YYYYMMDD-HHmmss-SSS>/`（同一毫秒冲突时追加 `-2`、`-3`），没有 `current/` / `history/` 包装层。
 - 会话目录内容：
-  - `meta.json`：`{ version, id, entity, startedAt, endedAt?, endReason? }`；清空时给旧会话写 `endedAt` 与 `endReason: 'manual' | 'idle'`；
+  - `meta.json`：`{ version, id, entity, startedAt, endedAt?, endReason? }`；清空或切换历史时给旧会话写 `endedAt` 与 `endReason: 'manual' | 'idle' | 'switch'`；
   - `conversation.json`：`{ version, sessionId, messages }` 全量原文，消息带绝对 `turn`，不裁剪；
     CLI 用户消息可带 `cliRequest`，用于保存真实工作目录与转发正文，具体契约见 [Bot 文档](./bots.md#工具执行过程)；原始 `content` 仍保留用户输入。
   - `requests.jsonl`：该会话每次 LLM 请求/回复，一行一条，沿用 TraceRecord 的脱敏与单条 4MB 上限；
@@ -42,7 +42,7 @@
 - 渲染层 `chat.ts` 按实体 key 隔离消息、日志、状态与提问；`chat.state` 仍代理当前实体，消息列表通过自身的实体 key 读取各自状态。已加载实体的后台事件更新对应缓存，清空使对应视图代次失效；切换读取捕获目标 key，乱序响应不改变最新选择，读取期间有会话事件时重读，避免旧快照覆盖新消息。消息列表缓存与切换交互见 [主界面布局与交互](./ui.md)。
 - 附件：`persistAttachments(entityKey, items)` 写当前会话 `attachments/`，消息只存相对路径；主进程 `resolveSessionAsset(entityKey, localPath)` 统一解析（缩略图、原始内容、打开文件都走它），附件相关 IPC 均带 entityKey。发送时渲染层先落盘、`chat.start` 随后把同一附件再写一次，写入统一用「临时文件 + rename」原子替换，避免缩略图/读原图请求读到被截断的半成品。
 - 清空 = 旧目录原地保留 + 立即新建一个时间戳目录：先取消该实体在途请求、提问与排队，再写旧 `meta.json`、建新目录，最后推 `session.cleared`。`/clear` 与输入坞清空按钮同一条链路；空闲清空同样走这里，只是 `endReason: 'idle'`。CLI Bot 在新建会话目录前回收旧客户端；重启恢复 Task 与原生 CLI 新连接的边界见 [CLI 代理分工与结果返回](./bots.md#cli-代理分工与结果返回)。
-- 只有主 Agent 挂内存空闲计时（不落盘时间戳）：用户消息（`chat.start`、`user.answer`）后重新计时，满 1 小时且当前 `idle` 就新建会话；自动回合不计；忙碌或等待回答时改为每 5 分钟复查（`PARALLAX_SESSION_IDLE_MS` 可缩短，测试用）。主 Agent 重启后不恢复旧会话；Task 的恢复见上节。
+- 只有主 Agent 挂内存空闲计时（不落盘时间戳）：用户消息（`chat.start`、`user.answer`）后重新计时，满 1 小时且当前 `idle` 就新建会话；自动回合不计；忙碌或等待回答时改为每 5 分钟复查（`PARALLAX_SESSION_IDLE_MS` 可缩短，测试用）。主 Agent 重启后默认不自动恢复旧会话；用户可在主对话底部点击「打开会话历史」，按标题或 ID 搜索并选择一条旧会话恢复续聊。空记录与损坏记录不进入列表；恢复只在主 Agent 空闲且无在途回合或通知写入时进行，否则提示先等待或停止。恢复沿用原会话目录，附件、日志、轨迹和后续消息继续归属原会话；重置 runtime 缓存，从落盘原文重建上下文，压缩摘要与按需工具激活状态不恢复。恢复后重新开始一小时空闲计时。Task 的恢复见上节。
 - 实体状态只有 `idle` / `running` / `waiting_user`，供联系人面板与当次会话展示；重启后状态回到 `idle`。
 - Bot 回合收尾时，在 `idle` 状态事件之前通过 `session.message` 推送本轮已落盘的助手消息（包括工具步骤与失败结果），直聊和后台委托共用该链路；渲染层按消息 ID 合并，后台结果无需再次发送消息即可显示。推送前核对当前会话与本轮用户消息，清空后的旧回合不更新新视图。
 - 请求形态恒为「system 前缀 + 按时间顺序追加的完整对话」：system 前缀固定顺序为 内置提示词 → 系统信息 → 工具索引 → 自定义（用户版系统提示词）→ `/compact` 摘要 → Bot 清单 → 偏好块（全量）；按「变化频率 ÷ 体积」从低到高排列，由签名控制重建，段内保持稳定。`previewMessages` 返回当前消息快照，保证「查看上下文」与实际请求一致。**Bot 清单常驻前缀**（`buildBotCatalogBlock`，只含可见 Bot 的 id、去重名称、简短标签（无标签时取描述）和一次性标记，不含工具与运行状态）；**Bot 状态不注入前缀**，需要时由 `read_task` 按需读取。

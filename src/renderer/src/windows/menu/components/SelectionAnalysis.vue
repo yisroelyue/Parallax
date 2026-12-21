@@ -6,6 +6,7 @@ import MarkdownView from '../../../components/MarkdownView.vue'
 const props = defineProps<{ entityKey: string }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 const selected = ref('')
+const question = ref('')
 const result = ref('')
 const error = ref('')
 const loading = ref(false)
@@ -25,28 +26,35 @@ async function openMenu(event: MouseEvent): Promise<void> {
     const analyze = await window.parallax.session.selectionMenu(text)
     if (!analyze || current !== generation) return
     selected.value = text
+    question.value = ''
     result.value = ''
     error.value = ''
-    loading.value = true
-    const id = crypto.randomUUID()
-    requestId = id
+    loading.value = false
     await nextTick()
     if (current !== generation) return
     dialog.value?.showModal()
     window.addEventListener('keydown', onKeydown, true)
-    try {
-      const response = await window.parallax.session.analyze(props.entityKey, text, id)
-      if (requestId === id) result.value = response || '模型未返回文本内容。'
-    } catch (cause) {
-      if (requestId === id) error.value = cause instanceof Error ? cause.message : String(cause)
-    } finally {
-      if (requestId === id) {
-        loading.value = false
-        requestId = ''
-      }
-    }
   } catch (cause) {
     console.error('打开选区菜单失败', cause)
+  }
+}
+
+async function analyze(): Promise<void> {
+  if (loading.value || !question.value.trim()) return
+  const id = crypto.randomUUID()
+  requestId = id
+  result.value = error.value = ''
+  loading.value = true
+  try {
+    const response = await window.parallax.session.analyze(props.entityKey, selected.value, id, question.value)
+    if (requestId === id) result.value = response || '模型未返回文本内容。'
+  } catch (cause) {
+    if (requestId === id) error.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    if (requestId === id) {
+      loading.value = false
+      requestId = ''
+    }
   }
 }
 
@@ -56,7 +64,7 @@ function close(): void {
   requestId = ''
   if (id) void window.parallax.session.cancelAnalysis(id).catch(() => {})
   loading.value = false
-  selected.value = result.value = error.value = ''
+  selected.value = question.value = result.value = error.value = ''
   window.removeEventListener('keydown', onKeydown, true)
   if (dialog.value?.open) dialog.value.close()
 }
@@ -87,16 +95,21 @@ defineExpose({ openMenu })
         <div>
           <h2>分析选中内容</h2>
         </div>
-        <button type="button" aria-label="关闭分析" autofocus @click="close"><IconX :size="18" /></button>
+        <button type="button" aria-label="关闭分析" @click="close"><IconX :size="18" /></button>
       </header>
       <div class="analysis-body" :aria-busy="loading">
-        <details class="analysis-source">
-          <summary>选中内容</summary>
+        <section class="analysis-source" aria-label="选中内容">
+          <div>选中内容</div>
           <pre>{{ selected }}</pre>
-        </details>
+        </section>
+        <form class="analysis-form" @submit.prevent="analyze">
+          <label for="analysis-question">你想了解什么？</label>
+          <textarea id="analysis-question" v-model="question" rows="3" placeholder="例如：我想知道为什么：" autofocus :disabled="loading" />
+          <button class="analysis-submit" type="submit" :disabled="loading || !question.trim()">{{ loading ? '正在分析…' : '开始分析' }}</button>
+        </form>
         <p v-if="loading" role="status">正在分析…</p>
         <p v-else-if="error" class="analysis-error" role="alert">分析失败：{{ error }}</p>
-        <MarkdownView v-else :text="result" />
+        <MarkdownView v-else-if="result" :text="result" />
       </div>
     </dialog>
   </Teleport>
@@ -110,10 +123,15 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 h2 { margin: 0 0 6px; font-size: var(--font-size-chat-list); font-weight: 600; }
 button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink2); cursor: pointer; }
 button:hover { background: var(--sunken); color: var(--ink); }
-button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .analysis-body { flex: 1; min-height: 0; padding: 20px; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .analysis-source { margin-bottom: 20px; color: var(--ink2); }
-summary { cursor: pointer; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: 12px; background: var(--sunken); border-radius: var(--radius-control); }
 .analysis-error { color: var(--danger); }
+.analysis-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 20px; }
+textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; resize: vertical; border: 1px solid var(--line-soft); border-radius: var(--radius-control); background: var(--sunken); color: var(--ink); font: inherit; }
+textarea::placeholder { color: var(--ink2); }
+textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.analysis-submit { width: auto; height: auto; padding: 8px 14px; background: var(--sunken); color: var(--ink); }
+button:disabled { opacity: 0.5; cursor: default; }
 </style>

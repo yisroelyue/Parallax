@@ -7,6 +7,7 @@ import type {
   PersistedAttachment,
 } from '../shared/attachments'
 import type {
+  AgentSessionHistoryItem,
   EntitySessionSnapshot,
   SessionLogEntry,
   SessionSummary,
@@ -167,13 +168,15 @@ const api: ParallaxApi = {
       invoke(IPC.sessionCurrent, entityKey) as Promise<EntitySessionSnapshot>,
     context: (entityKey) => invoke(IPC.sessionContext, entityKey) as Promise<ContextSnapshot>,
     selectionMenu: (text) => invoke(IPC.sessionSelectionMenu, text) as Promise<boolean>,
-    analyze: (entityKey, text, requestId) => invoke(IPC.sessionAnalyze, entityKey, text, requestId) as Promise<string>,
+    analyze: (entityKey, text, requestId, question) => invoke(IPC.sessionAnalyze, entityKey, text, requestId, question) as Promise<string>,
     cancelAnalysis: (requestId) => invoke(IPC.sessionAnalyzeCancel, requestId),
     trace: (entityKey: string) =>
       invoke(IPC.sessionTrace, entityKey) as Promise<TraceRecord[]>,
     logs: (entityKey: string, limit?: number) =>
       invoke(IPC.sessionLogs, entityKey, limit) as Promise<SessionLogEntry[]>,
     list: () => invoke(IPC.sessionList) as Promise<SessionSummary[]>,
+    agentHistory: () => invoke(IPC.sessionAgentHistory) as Promise<AgentSessionHistoryItem[]>,
+    restoreAgent: (sessionId) => invoke(IPC.sessionAgentRestore, sessionId) as Promise<void>,
     clear: (entityKey: string) =>
       invoke(IPC.sessionClear, entityKey) as Promise<string>,
   },

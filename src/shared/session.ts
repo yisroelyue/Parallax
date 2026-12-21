@@ -50,6 +50,16 @@ export interface SessionSummary {
   lastMessageAt?: number
 }
 
+/** 主 Agent 的历史会话，点击后可恢复原目录继续聊天。 */
+export interface AgentSessionHistoryItem {
+  sessionId: string
+  title: string
+  startedAt: string
+  updatedAt: number
+  messageCount: number
+  current: boolean
+}
+
 /** 清空会话后主进程推给渲染层的新会话信息。 */
 export interface SessionClearedEvent {
   entity: SessionEntity

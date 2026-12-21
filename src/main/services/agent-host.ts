@@ -127,6 +127,18 @@ export async function listSessions(): Promise<SessionSummary[]> {
   return service.listSessions()
 }
 
+export async function listAgentHistory() {
+  const current = await ensureAgentStarted()
+  if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
+  return service.agentHistory()
+}
+
+export async function restoreAgentHistory(sessionId: string) {
+  const current = await ensureAgentStarted()
+  if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
+  await service.restoreAgentSession(sessionId)
+}
+
 export async function prepareBotExecution(botId: string, title: string) {
   const current = await ensureAgentStarted()
   if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
@@ -172,10 +184,10 @@ export async function getSessionContext(entityKey: string): Promise<ContextSnaps
 }
 
 /** 旁路分析与正常回合各自持有取消信号。 */
-export async function analyzeSelection(entityKey: string, text: string, signal: AbortSignal): Promise<string> {
+export async function analyzeSelection(entityKey: string, text: string, signal: AbortSignal, question?: string): Promise<string> {
   const current = await ensureAgentStarted()
   if (!service) throw new Error(current.message ?? 'Agent 服务不可用')
-  return service.analyzeSelection(entityKey, text, signal)
+  return service.analyzeSelection(entityKey, text, signal, question)
 }
 
 export async function stopRuntime(): Promise<void> {

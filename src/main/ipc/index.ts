@@ -49,6 +49,8 @@ import {
   getRuntimeStatus,
   getSessionSnapshot,
   listSessions,
+  listAgentHistory,
+  restoreAgentHistory,
   prepareBotExecution,
   listTasks,
   deleteTask,
@@ -178,7 +180,7 @@ export function registerIpcHandlers(): void {
     })
   })
   const analyses = new Map<string, AbortController>()
-  ipcMain.handle(IPC.sessionAnalyze, async (event, entityKey: unknown, text: unknown, requestId: unknown) => {
+  ipcMain.handle(IPC.sessionAnalyze, async (event, entityKey: unknown, text: unknown, requestId: unknown, question: unknown) => {
     const key = `${event.sender.id}:${asString(requestId)}`
     if (analyses.has(key)) throw new Error('分析请求已存在')
     const controller = new AbortController()
@@ -187,7 +189,7 @@ export function registerIpcHandlers(): void {
     event.sender.once('destroyed', cancel)
     const timeout = setTimeout(cancel, 120_000)
     try {
-      return await analyzeSelection(asString(entityKey), asString(text), controller.signal)
+      return await analyzeSelection(asString(entityKey), asString(text), controller.signal, asString(question))
     } finally {
       clearTimeout(timeout)
       event.sender.removeListener('destroyed', cancel)
@@ -207,6 +209,8 @@ export function registerIpcHandlers(): void {
     ),
   )
   ipcMain.handle(IPC.sessionList, () => listSessions())
+  ipcMain.handle(IPC.sessionAgentHistory, () => listAgentHistory())
+  ipcMain.handle(IPC.sessionAgentRestore, (_event, sessionId: unknown) => restoreAgentHistory(asString(sessionId)))
   ipcMain.handle(IPC.botsPrepare, (_event, botId: string, title: string) => prepareBotExecution(String(botId), String(title)))
   ipcMain.handle(IPC.tasksList, () => listTasks())
   ipcMain.handle(IPC.tasksDelete, (_event, taskId: string) => deleteTask(String(taskId)))

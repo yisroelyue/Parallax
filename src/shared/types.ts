@@ -7,7 +7,7 @@ import type {
   PersistedAttachment,
 } from './attachments'
 import type { BotCard, BotRulesSnapshot, BotWelcomePage } from './bot-protocol'
-import type { EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
+import type { AgentSessionHistoryItem, EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
 import type { ConversationPosition, SummonMetrics } from './summon'
 
 export type ApiProtocol = 'openai' | 'anthropic'
@@ -357,7 +357,7 @@ export interface ParallaxApi {
     context(entityKey: string): Promise<ContextSnapshot>
     /** 原生选区菜单：复制由主进程完成，返回是否选择了分析。 */
     selectionMenu(text: string): Promise<boolean>
-    analyze(entityKey: string, text: string, requestId: string): Promise<string>
+    analyze(entityKey: string, text: string, requestId: string, question?: string): Promise<string>
     cancelAnalysis(requestId: string): Promise<void>
     /** 查看该实体的请求报文，合并 logs 里的错误（输入坞「查看轨迹」） */
     trace(entityKey: string): Promise<TraceRecord[]>
@@ -365,6 +365,8 @@ export interface ParallaxApi {
     logs(entityKey: string, limit?: number): Promise<SessionLogEntry[]>
     /** 会话摘要：主 Agent + 所有持久任务 */
     list(): Promise<SessionSummary[]>
+    agentHistory(): Promise<AgentSessionHistoryItem[]>
+    restoreAgent(sessionId: string): Promise<void>
     /** 清空当前会话：旧目录保留，立即新建会话；返回新会话 id */
     clear(entityKey: string): Promise<string>
   }

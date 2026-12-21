@@ -24,14 +24,14 @@
 隔离范围：测试模式隔离 userData 与数据根（`PARALLAX_TEST_HOME`），fixture 会复制成一次性用例目录；跳过全局热键注册，单实例锁因 userData 不同自然绕过。文件和命令工具仍可访问整个磁盘，用例须通过 `${caseDir}` 指向一次性目录。无测试开关时零行为变化；`testing/` 不进打包产物。**agent-runtime 内部数据路径必须走 `PARALLAX_PATHS`**，否则隔离写穿。
 
 - **LLM 策略**：全真实调用。凭据零配置：直接读用户配置（`~/.parallax/setting/parallax_settings.json`）的当前 profile，与生产 `withLlmConfig` 同一来源同一语义 → 经 `settings.provision` 写入隔离数据根 → app 侧仍走生产读设置链路；apiKey 不进用例、报告与事件记录。
-- **确定性检查（不依赖 LLM）**：`npm run test:session`（会话目录布局、清空换目录、写入守卫与旧会话丢弃）、`npm run test:bot`（Bot 定义、用户目录加载、会话执行、状态与工具权限）、`npm run test:trace`（请求报文脱敏、内联载荷省略、单条 4MB、错误合并、换会话后的文件）。
+- **确定性检查（不依赖 LLM）**：`npm run test:session`（会话目录布局、清空换目录、写入守卫与旧会话丢弃，以及主 Agent 历史的冷启动读取、恢复续聊、上下文隔离、原目录续写、无效路径与损坏记录拒绝）、`npm run test:bot`（Bot 定义、用户目录加载、会话执行、状态与工具权限）、`npm run test:trace`（请求报文脱敏、内联载荷省略、单条 4MB、错误合并、换会话后的文件）。
 - **Office 脚本检查**：`npm run test:office`，通过三个独立文档工具启动真实 Python，在独立临时目录覆盖中文创建、读取、另存修改、公式保留、范围限制、原件保护、损坏文件、取消与进程启动失败，以及跨格式参数拒绝、PPT 宽屏绘制、渐变、透明度、中文字体、图片和失败时不发布半成品。运行前使用目标 Python 安装 `src/main/agent-runtime/bots/office/scripts/requirements.txt`，需要独立解释器时设置 `PARALLAX_OFFICE_PYTHON` 为其绝对路径；默认使用 PATH 中的 python，不跳过缺依赖的测试。真实模型链路使用 `bot-office.yaml`，构建后执行 `npm run test:e2e:nobuild -- --filter bot-office`，覆盖三类文件制作和同任务继续修改。
 - **联网工具确定性检查**：`npm run test:web-tools`，使用隔离设置目录和接口替身，覆盖独立密钥保存／清除、请求格式、结果来源、空搜索、正文截断、无效参数、服务错误、响应大小限制和取消，不消耗真实搜索额度。
 - **Bot 后台检查**：`npm run test:bot-background`，隔离数据根，覆盖 CJS/ESM、动态新增与自动热重载、空闲及业务文件变更不扫描、失败版本隔离、定时器与监听清理、删除前中止与等待、资讯配置修改、每日触发、跨重载去重、暂停、无订阅不设定时器、恢复重算、错过跳过、多订阅隔离及清空对话保留订阅；`test:bot` 同时验证后台续原 Task、单独取消排队唤醒、跨 Bot 与已删除 Task 拒绝发送。不访问真实搜索或外部模型。
 - **Task 与一次性检查**：`test:bot` 覆盖必填字段、可见清单过滤、同 Bot 多 Task 隔离、冷启动读取与继续、删除、CLI 历史重放；`test:wake` 覆盖一次性成功／失败／取消仅发送一次结果、不写主 Agent 通知、不唤醒，以及诊断保留。真实模型委托用例用 `expect.botResult` 等待消息卡事件，具体写法见 [测试指南](../../testing/README.md)。
 - **常驻 CLI 检查**：`test:bot` 中的 `codex-bot.spec.ts` 使用 `cli-fixture.ts` 启动真实本地协议替身，验证两种客户端跨轮 PID 不变、切换目录后新开、中文跨字节解码、完成前正文增量、协议中断后的连接复用、超时兜底回收、崩溃重连、配置变化及销毁；不启动真实模型调用，不读取真实 CLI 历史。Bot 集成用例同时断言无代理模型调用和工具事件，结果直接保存为助手正文；会话边界用例覆盖清空、执行中切换与持久 Task 重载，确认清空事件、消息隔离、已存历史重放及不使用 resume／旧映射。
 - **密码库确定性检查**：`npm run test:vault`，覆盖自由文本加密落盘、换行与空格保留、错误 PIN 与锁定访问限制、离开密码本五分钟自动锁定、返回取消计时及连续切页不延长倒计时、手动锁定清理旧计时、旧 CBC 条目字段合并兼容、编辑与空白正文校验、写盘失败回滚及损坏文件保护；数据根使用独立临时目录。
-- **选区分析确定性检查**：`npm run test:selection`，通过本地 HTTP 服务检查单次无工具请求、原样追加解释问题、携带当前历史、分析前后会话／上下文／日志／轨迹及事件不变，以及取消和空白选区不发起模型请求；数据根使用独立临时目录。
+- **选区分析确定性检查**：`npm run test:selection`，通过本地 HTTP 服务检查单次无工具请求、原样追加默认解释问题或用户自定义问题与选区、携带当前历史、分析前后会话／上下文／日志／轨迹及事件不变，以及取消和空白选区不发起模型请求；数据根使用独立临时目录。
 - **断言两层**：硬断言（确定性：agent.done / 工具调用子序列 / 文件终态 equals·contains·matches / frozen 冻结哨兵 / maxToolCalls / 命令应答 resultPaths·resultEquals·resultNear）+ 软断言（`judge:` 自然语言标准，复用生产 `llm/client.ts` 判定，输出 pass/reason/evidence）。
 - **判定分流**：断言失败 = 产品问题（exit 1）；LLM 网络/凭据/judge 故障 = 环境失败（YAML 用例自动重试 1 次，quick 默认不重试，可 `--retry`；仍失败则 exit 2）。重试通过标记 `[重试后]` 不算产品失败。
 - **即席测试（日常迭代首选）**：`npm run t -- "<消息>" [选项]` 不写 YAML 直接测一句话——`--fixture <名称>` / `-d <目录>` 一次性用例目录，`-t <工具名>` / `-f <路径:contains=…>` / `-j <自然语言标准>` 断言，`--send` 多轮，`--json` 机器读，`--save <name>` 固化成 `testing/cases/<name>.yaml`。完整参数见 [testing/README.md](../../testing/README.md)。

@@ -356,8 +356,11 @@ function handleServerEvent(event: AgentServerMessage): void {
     if (questionId && Array.isArray(questions)) offerQuestion(questionId, questions, key)
     return
   }
-  if (event.type === 'session.cleared') {
-    if (view) resetConversation(view, typeof payload.sessionId === 'string' ? payload.sessionId : null)
+  if (event.type === 'session.cleared' || event.type === 'session.restored') {
+    if (view) {
+      resetConversation(view, typeof payload.sessionId === 'string' ? payload.sessionId : null)
+      if (event.type === 'session.restored') void refreshConversation(key)
+    }
     return
   }
   if (event.type === 'schedule.fired') {

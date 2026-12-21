@@ -56,6 +56,45 @@ test('会话实体只接受 Agent 与合法 Bot，未知实体类型直接拒绝
   }
 })
 
+test('主会话历史可冷启动恢复、沿用原目录并阻止旧会话晚写', async () => {
+  const first = await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [message('history-u1', '之前讨论的中文问题', 1)])
+  const second = await store.clearSession(agent, 'manual')
+  await store.appendSessionMessages(agent, [message('history-u2', '另一条会话', 1)])
+  store.resetSessionMemoryForTest()
+  assert.equal(store.activeSessionId(agent), null)
+  const items = await store.listAgentSessionHistory()
+  assert.equal(items.length, 2)
+  assert.equal(items.find(item => item.sessionId === first)?.title, '之前讨论的中文问题')
+  await store.restoreAgentSession(first)
+  assert.equal(store.activeSessionId(agent), first)
+  assert.equal((await store.loadSessionMessages(agent))[0].content, '之前讨论的中文问题')
+  await store.appendSessionMessages(agent, [message('late', '不应串入旧会话', 2)], second)
+  assert.equal((await store.loadSessionMessages(agent)).length, 1)
+  await store.appendSessionMessages(agent, [message('continued', '恢复后继续', 2)], first)
+  assert.equal((await store.loadSessionMessages(agent)).length, 2)
+  assert.deepEqual(await store.listSessionDirs(agent), [first, second].sort())
+  const restoredMeta = await readJsonFile<import('../src/main/storage/session-store').SessionMeta>(paths.sessionMetaFile(agent, first))
+  assert.equal(restoredMeta.endedAt, undefined)
+})
+
+test('历史恢复拒绝无效路径、损坏记录和忙碌会话，失败不改变活动指针', async () => {
+  const first = await store.ensureSession(agent)
+  await store.appendSessionMessages(agent, [message('history', '有效历史', 1)])
+  const current = await store.clearSession(agent, 'manual')
+  for (const id of ['../outside', '', '20260101-000000-000']) {
+    await assert.rejects(store.restoreAgentSession(id))
+    assert.equal(store.activeSessionId(agent), current)
+  }
+  store.setSessionStatus(agent, 'running')
+  await assert.rejects(store.restoreAgentSession(first), /停止/)
+  store.setSessionStatus(agent, 'idle')
+  await writeFile(paths.sessionConversationFile(agent, first), '{损坏', 'utf8')
+  await assert.rejects(store.restoreAgentSession(first), /损坏/)
+  assert.equal(store.activeSessionId(agent), current)
+  assert.deepEqual(await store.listAgentSessionHistory(), [])
+})
+
 test('ensureSession 创建会话目录、meta 与空对话，重复调用复用同一 id', async () => {
   const id = await store.ensureSession(agent)
   assert.match(id, /^\d{8}-\d{6}-\d{3}/)

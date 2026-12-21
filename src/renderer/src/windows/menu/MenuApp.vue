@@ -31,6 +31,7 @@ import {
   IconArrowLeft as backToAgentIcon,
   IconCreditCard as contextIcon,
   IconMessageDots,
+  IconHistory,
   IconPerspective,
   IconLayoutAlignCenter,
   IconLayoutAlignLeft,
@@ -68,6 +69,7 @@ import {TEST_UI_MESSAGE} from './test-ui-message'
 import {createPanel} from './panel'
 import {applyUserProfile} from './user-profile'
 import MessageList from './components/MessageList.vue'
+import SessionHistoryDialog from './components/SessionHistoryDialog.vue'
 import CompactMessage from './components/CompactMessage.vue'
 import CardWelcome from './components/CardWelcome.vue'
 import HelpCard from './components/HelpCard.vue'
@@ -91,6 +93,7 @@ import BotInfoDialog from './components/BotInfoDialog.vue'
 import type {PendingAttachment} from '../../services/attachments'
 
 const runtime = ref<RuntimeStatus>({state: 'starting', pid: null})
+const sessionHistoryOpen = ref(false)
 const frameGlowColors = ['violet', 'coral', 'cyan', 'amber', 'blue'] as const
 type FrameGlowColor = (typeof frameGlowColors)[number]
 const frameGlow = ref<FrameGlowColor>('violet')
@@ -1510,6 +1513,9 @@ function closeWindow(): void {
                             class="conversation conversation-filled"/>
             <p v-else-if="!cardExpanded && messageCardVisible" class="compact-empty">暂无回复</p>
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
+              <button v-if="chat.state.activeEntityKey === 'agent'" type="button" title="打开会话历史" aria-label="打开会话历史" @click="sessionHistoryOpen = true">
+                <IconHistory :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
               <button type="button" title="查看上下文" aria-label="查看上下文" @click="openConversationDetail">
                 <component :is="contextIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
@@ -1732,6 +1738,7 @@ function closeWindow(): void {
     />
     <BotInfoDialog v-if="infoBot" :bot="infoBot" @close="infoBot = null"
                    @use="useInfoBot" @deleted="refreshBotsAfterDelete"/>
+    <SessionHistoryDialog v-if="sessionHistoryOpen" @close="sessionHistoryOpen = false"/>
     <SettingsDialog v-if="settingsOpen" @close="settingsOpen = false"/>
     <UsageDialog v-if="usageOpen" @close="usageOpen = false"/>
     <ColorPaletteDialog v-if="colorPaletteOpen" @close="colorPaletteOpen = false"/>

@@ -22,6 +22,7 @@ import {
   type SessionEntity,
   type SessionStatus,
   type SessionSummary,
+  type AgentSessionHistoryItem,
 } from '../../shared/session'
 import type { AgentQuestion } from '../../shared/agent-protocol'
 import type { StoredConversation, StoredMessage } from '../../shared/chat'
@@ -40,7 +41,7 @@ export interface SessionMeta {
   entity: SessionEntity
   startedAt: string
   endedAt?: string
-  endReason?: 'manual' | 'idle'
+  endReason?: 'manual' | 'idle' | 'switch'
 }
 
 interface Preview {
@@ -234,7 +235,7 @@ export function sessionSummary(entity: SessionEntity): SessionSummary {
   }
 }
 
-async function markEnded(entity: SessionEntity, sessionId: string, reason: 'manual' | 'idle'): Promise<void> {
+async function markEnded(entity: SessionEntity, sessionId: string, reason: 'manual' | 'idle' | 'switch'): Promise<void> {
   const file = sessionMetaFile(entity, sessionId)
   const meta = await readJson<SessionMeta>(file)
   if (!meta) return
@@ -408,7 +409,7 @@ export async function sessionSnapshot(entity: SessionEntity): Promise<EntitySess
   }
 }
 
-/** 列出实体目录下的会话目录名（测试 / 未来历史 UI 用）。 */
+/** 列出实体目录下的会话目录名，供历史列表与测试使用。 */
 export async function listSessionDirs(entity: SessionEntity): Promise<string[]> {
   try {
     const entries = await readdir(sessionEntityDir(entity), { withFileTypes: true })
@@ -419,6 +420,69 @@ export async function listSessionDirs(entity: SessionEntity): Promise<string[]> 
   } catch {
     return []
   }
+}
+
+const AGENT_ENTITY: SessionEntity = { kind: 'agent' }
+const SESSION_ID_PATTERN = /^\d{8}-\d{6}-\d{3}(?:-\d+)?$/
+
+/** 列表与恢复共用校验；拒绝路径穿越、损坏文件和不属于主 Agent 的目录。 */
+async function readAgentHistory(sessionId: string) {
+  if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error('无效的历史会话 ID')
+  const [meta, conversation] = await Promise.all([
+    readJson<SessionMeta>(sessionMetaFile(AGENT_ENTITY, sessionId)),
+    readJson<StoredConversation>(sessionConversationFile(AGENT_ENTITY, sessionId)),
+  ])
+  if (!meta || meta.version !== 1 || meta.id !== sessionId || meta.entity?.kind !== 'agent'
+    || !Number.isFinite(Date.parse(meta.startedAt)) || !conversation || conversation.version !== 1
+    || conversation.sessionId !== sessionId || !Array.isArray(conversation.messages)
+    || conversation.messages.some(message => !message || typeof message.content !== 'string'
+      || !['user', 'assistant'].includes(message.role))) {
+    throw new Error('历史会话不存在或记录已损坏')
+  }
+  return { meta, conversation }
+}
+
+/** 空会话不进入历史列表；每次打开时读取磁盘，重启后仍可选择旧会话。 */
+export function listAgentSessionHistory(): Promise<AgentSessionHistoryItem[]> {
+  return enqueue('agent', async () => {
+    const items: AgentSessionHistoryItem[] = []
+    for (const sessionId of await listSessionDirs(AGENT_ENTITY)) {
+      if (!SESSION_ID_PATTERN.test(sessionId)) continue
+      let stored: Awaited<ReturnType<typeof readAgentHistory>>
+      try { stored = await readAgentHistory(sessionId) } catch { continue }
+      const messages = stored.conversation.messages
+      if (!messages.length) continue
+      const title = messages.find(message => message.role === 'user' && !message.internalEvent)?.content.trim()
+      items.push({
+        sessionId,
+        title: title?.slice(0, 120) || '未命名会话',
+        startedAt: stored.meta.startedAt,
+        updatedAt: messages.reduce((at, message) => Math.max(at, Number.isFinite(message.at) ? message.at! : 0), Date.parse(stored.meta.startedAt)),
+        messageCount: messages.length,
+        current: activeSessionId(AGENT_ENTITY) === sessionId,
+      })
+    }
+    return items.sort((a, b) => b.updatedAt - a.updatedAt || b.sessionId.localeCompare(a.sessionId))
+  })
+}
+
+/** 上层先阻止新回合并确认空闲；沿用旧目录、附件和写入守卫，不复制消息。 */
+export function restoreAgentSession(sessionId: string): Promise<void> {
+  return enqueue('agent', async () => {
+    if (getSessionStatus(AGENT_ENTITY) !== 'idle') throw new Error('请先等待主 Agent 完成或停止当前回合')
+    const { meta, conversation } = await readAgentHistory(sessionId)
+    const previous = activeSessionId(AGENT_ENTITY)
+    if (previous === sessionId) return
+    if (previous) await markEnded(AGENT_ENTITY, previous, 'switch')
+    const { endedAt: _endedAt, endReason: _endReason, ...resumed } = meta
+    await writeJson(sessionMetaFile(AGENT_ENTITY, sessionId), resumed)
+    active.set('agent', sessionId)
+    statuses.set('agent', 'idle')
+    pendingQuestions.delete('agent')
+    previews.delete('agent')
+    const last = conversation.messages.at(-1)
+    if (last) noteSessionPreview(AGENT_ENTITY, last)
+  })
 }
 
 /** 测试隔离：删除整个会话根并清空内存状态。 */

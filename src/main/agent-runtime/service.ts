@@ -15,9 +15,10 @@ import {
   type SessionEntity,
   type SessionLogEntry,
   type SessionSummary,
+  type AgentSessionHistoryItem,
 } from '../../shared/session.js'
 import { parseEntityKey } from '../../shared/session.js'
-import { botConversations, sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask, onBotTasksChanged } from '../storage/session-store.js'
+import { botConversations, sessionSnapshot, sessionSummary, listBotTasks, createBotExecution, botTaskEntity, deleteBotTask, onBotTasksChanged, listAgentSessionHistory, restoreAgentSession, activeSessionId } from '../storage/session-store.js'
 import { findBotModule } from './services/bot-service.js'
 import type { BotTaskSummary } from '../../shared/task-protocol.js'
 import type { ContextMessage, ContextSnapshot, TraceRecord } from '../../shared/types.js'
@@ -29,6 +30,8 @@ export interface AgentServiceOptions {
 }
 
 export interface AgentService {
+  agentHistory(): Promise<AgentSessionHistoryItem[]>;
+  restoreAgentSession(sessionId: string): Promise<void>;
   prepareBot(botId: string, title: string): Promise<SessionEntity>;
   listTasks(): Promise<BotTaskSummary[]>;
   deleteTask(taskId: string): Promise<void>;
@@ -41,7 +44,7 @@ export interface AgentService {
   /** 指定实体的上下文投影（输入坞「查看当前上下文」） */
   contextSnapshot(entityKey: string): Promise<ContextSnapshot>;
   /** 只读上下文的一次性解释，不进入会话或工具循环。 */
-  analyzeSelection(entityKey: string, text: string, signal: AbortSignal): Promise<string>;
+  analyzeSelection(entityKey: string, text: string, signal: AbortSignal, question?: string): Promise<string>;
   recheckSchedule(): void;
   dispose(): Promise<void>;
 }
@@ -85,6 +88,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
   let core!: AgentCore
   let channel: AgentChannel | null = null
   let disposed = false
+  let changingAgentSession = false
   const stopTaskEvents = onBotTasksChanged((entity, deleted) => {
     options.onEvent({ type: 'task.changed', sessionId: entityKey(entity), payload: { deleted } })
   })
@@ -154,6 +158,22 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
       const entity = await createBotExecution(module.definition, title)
       return entity
     },
+    async agentHistory() { await ready; return listAgentSessionHistory() },
+    async restoreAgentSession(sessionId) {
+      await ready
+      if (changingAgentSession) throw new Error('正在切换会话，请稍后重试')
+      changingAgentSession = true
+      try {
+        await channel!.withIdleAgent(async () => {
+          const entity: SessionEntity = { kind: 'agent' }
+          if (activeSessionId(entity) === sessionId) return
+          lifecycle.noteUserMessage(entity)
+          await Promise.all([flushSessionLogs(entity), flushSessionTrace(entity)])
+          await restoreAgentSession(sessionId)
+          channel!.emitAgentRestored(sessionId)
+        })
+      } finally { changingAgentSession = false }
+    },
     listTasks: async () => { await ready; return listBotTasks() },
     async deleteTask(taskId) {
       await ready
@@ -176,8 +196,16 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
     },
     readTrace: async (key) => { await ready; return readSessionTrace(parseEntity(key)) },
     readLogs: async (key, limit) => { await ready; return readSessionLogs(parseEntity(key), limit) },
-    clearSession: async (key) => { await ready; return lifecycle.clearNow(parseEntity(key), 'manual') },
-    async analyzeSelection(key, text, signal) {
+    async clearSession(key) {
+      await ready
+      const entity = parseEntity(key)
+      if (entity.kind !== 'agent') return lifecycle.clearNow(entity, 'manual')
+      if (changingAgentSession) throw new Error('正在切换会话，请稍后重试')
+      changingAgentSession = true
+      try { return await lifecycle.clearNow(entity, 'manual') }
+      finally { changingAgentSession = false }
+    },
+    async analyzeSelection(key, text, signal, question) {
       await ready
       if (!text.trim()) throw new Error('请先选中要分析的文本')
       const entity = parseEntity(key)
@@ -196,7 +224,7 @@ export function createAgentService(options: AgentServiceOptions): AgentService {
         const content = Array.isArray(message.content) ? message.content : [{ type: 'text' as const, text: message.content ?? '' }]
         return { role: message.role, content: [...content, { type: 'text' as const, text: `【历史工具调用】\n${calls}` }] }
       })
-      messages.push({ role: 'user', content: `请解释以下内容：${text}` })
+      messages.push({ role: 'user', content: question?.trim() ? `${question}\n\n选中内容：\n${text}` : `请解释以下内容：${text}` })
       signal.throwIfAborted()
       const result = await complete(config, messages, [], signal)
       return result.content

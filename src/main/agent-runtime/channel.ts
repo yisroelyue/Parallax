@@ -36,11 +36,15 @@ const INTERNAL_TURN_TIMEOUT_MS = 120_000
 export type AgentEventSink = (message: ServerMessage) => void
 
 export interface AgentChannel {
+  /** 空闲时独占切换主会话，阻止用户输入、定时与通知回合交错。 */
+  withIdleAgent<T>(work: () => Promise<T>): Promise<T>
   send(message: ClientMessage): void
   /** 取消某个实体当前所有进行中的请求（清空会话时调用） */
   cancelEntity(entity: SessionEntity): Promise<void>
   /** 清空成功后推给渲染层新会话 */
   emitCleared(entity: SessionEntity, sessionId: string): void
+  /** 恢复旧主会话后重置模型缓存并通知界面重读。 */
+  emitAgentRestored(sessionId: string): void
   fireScheduled(task: ScheduledTask): void
   /** 通知先落盘；需要唤醒时合并到主 Agent 的下一次空闲回合。 */
   notifyAgent(notice: BotNoticePolicy & { content: string; from: MessageParticipant }): void
@@ -54,11 +58,14 @@ export function createAgentChannel(
   lifecycle: SessionCoordinator,
 ): AgentChannel {
   const active = new Map<string, ActiveRequest>()
+  // 停止会先撤下 active；真正返回前仍禁止恢复历史，避免旧回合收尾覆盖新视图。
+  const settlingAgentTurns = new Set<string>()
   const answers = new Map<string, PendingQuestion>()
   /** 用户主动取消的请求 → 收口说明：回合被中止后按「取消」收尾，而不是记成执行失败。 */
   const userCancelledRequests = new Map<string, string>()
   let questionTail: Promise<void> = Promise.resolve()
   let disposed = false
+  let agentTransition: Promise<unknown> | null = null
   const scheduledQueue: ScheduledTask[] = []
   let scheduledTimer: ReturnType<typeof setTimeout> | null = null
   let wakeLifetime = new AbortController()
@@ -83,12 +90,19 @@ export function createAgentChannel(
   }
 
   function agentBusy(): boolean {
-    return getSessionStatus({ kind: 'agent' }) !== 'idle'
+    return !!agentTransition || settlingAgentTurns.size > 0 || getSessionStatus({ kind: 'agent' }) !== 'idle'
       || [...active.values()].some(item => item.entity.kind === 'agent')
   }
 
   function notifyAgent(notice: BotNoticePolicy & { content: string; from: MessageParticipant }): void {
     if (disposed) return
+    if (agentTransition) {
+      const previous = notice.agentSessionId ?? activeSessionId({ kind: 'agent' })
+      void agentTransition.catch(() => {}).then(() => {
+        notifyAgent({ ...notice, ...(previous ? { agentSessionId: previous } : {}) })
+      })
+      return
+    }
     const lifetime = wakeLifetime.signal
     noticeWrites++
     void (async () => {
@@ -124,6 +138,7 @@ export function createAgentChannel(
     if (!sessionDirectoryId) { pendingNotices.clear(); return }
     pendingNotices.clear()
     const requestId = `wake-${randomUUID()}`
+    settlingAgentTurns.add(requestId)
     const controller = new AbortController()
     active.set(requestId, { entity, controller })
     emitStatus(entity, 'running', true)
@@ -154,6 +169,7 @@ export function createAgentChannel(
     } finally {
       clearTimeout(timer)
       active.delete(requestId)
+      settlingAgentTurns.delete(requestId)
       userCancelledRequests.delete(requestId)
       if (!disposed && activeSessionId(entity) === sessionDirectoryId) emitStatus(entity, 'idle', true)
       pumpWake()
@@ -248,8 +264,10 @@ export function createAgentChannel(
         return emit(reply('hello.ok', message.requestId, undefined, { protocolVersion: 1 }))
       }
       if (!entity) throw new Error(`无效的会话实体：${sessionId}`)
+      if (entity.kind === 'agent' && agentTransition) throw new Error('正在切换历史会话，请稍后重试')
 
       if (message.type === 'chat.start') {
+        if (entity.kind === 'agent') settlingAgentTurns.add(message.requestId)
         if (entity.kind === 'bot') {
           if (entity.taskId) await botTaskEntity(entity.taskId, entity.id)
           if (!entity.conversation && !entity.taskId && !entity.executionId) {
@@ -449,6 +467,8 @@ export function createAgentChannel(
         sessionId,
         error: { code, message: text },
       })
+    } finally {
+      if (message.type === 'chat.start') settlingAgentTurns.delete(message.requestId)
     }
   }
 
@@ -478,6 +498,7 @@ export function createAgentChannel(
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(new Error('定时任务处理超时')), INTERNAL_TURN_TIMEOUT_MS)
     const requestId = `schedule-${task.id}`
+    settlingAgentTurns.add(requestId)
     active.set(requestId, { controller, entity })
     const sessionId = 'agent'
     try {
@@ -527,6 +548,7 @@ export function createAgentChannel(
     } finally {
       clearTimeout(timer)
       active.delete(requestId)
+      settlingAgentTurns.delete(requestId)
       userCancelledRequests.delete(requestId)
       emitStatus(entity, 'idle')
       pumpScheduled(0)
@@ -534,6 +556,12 @@ export function createAgentChannel(
   }
 
   return {
+    async withIdleAgent<T>(work: () => Promise<T>): Promise<T> {
+      if (agentBusy() || noticeWrites) throw new Error('请先等待主 Agent 完成或停止当前回合')
+      const pending = Promise.resolve().then(work)
+      agentTransition = pending
+      try { return await pending } finally { agentTransition = null }
+    },
     notifyAgent,
     fireScheduled,
     send(message: ClientMessage): void {
@@ -565,8 +593,13 @@ export function createAgentChannel(
       emitStatus(entity, 'idle')
     },
     emitCleared(entity: SessionEntity, sessionId: string): void {
-      emit({ type: 'session.cleared', sessionId: entityKey(entity), payload: { entity, sessionId } })
       if (entity.kind === 'agent') core.agent.reset(AGENT_SESSION_ID)
+      emit({ type: 'session.cleared', sessionId: entityKey(entity), payload: { entity, sessionId } })
+    },
+    emitAgentRestored(sessionId: string): void {
+      cancelWakes()
+      core.agent.reset(AGENT_SESSION_ID)
+      emit({ type: 'session.restored', sessionId: 'agent', payload: { entity: { kind: 'agent' }, sessionId } })
     },
     dispose(reason = 'connection closed'): void {
       if (disposed) return

@@ -35,6 +35,8 @@ export const IPC = {
   sessionTrace: 'session:trace',
   sessionLogs: 'session:logs',
   sessionList: 'session:list',
+  sessionAgentHistory: 'session:agent-history',
+  sessionAgentRestore: 'session:agent-restore',
   sessionClear: 'session:clear',
   botsPrepare: 'bots:prepare',
   tasksList: 'tasks:list',

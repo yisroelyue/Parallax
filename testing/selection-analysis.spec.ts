@@ -45,6 +45,11 @@ test('选区分析只请求一次模型，携带历史但不写入会话或触�
     assert.deepEqual(requests[0].messages.at(-1), { role: 'user', content: `请解释以下内容：${text}` })
     assert.ok(requests[0].messages.some((message: any) => message.content === '本次讨论的是 Vue 的响应式。'))
     assert.ok(!requests[0].tools?.length)
+    const question = '我想知道为什么：\n这里需要使用 ref？'
+    assert.equal(await service.analyzeSelection('agent', text, new AbortController().signal, question), '这是一次独立解释。')
+    assert.equal(requests.length, 2)
+    assert.deepEqual(requests[1].messages.at(-1), { role: 'user', content: `${question}\n\n选中内容：\n${text}` })
+    assert.ok(!requests[1].tools?.length)
     assert.deepEqual(await service.contextSnapshot('agent'), context)
     assert.deepEqual(await service.sessionSnapshot('agent'), before)
     assert.deepEqual(await service.readLogs('agent'), logs)
@@ -53,7 +58,7 @@ test('选区分析只请求一次模型，携带历史但不写入会话或触�
     const controller = new AbortController()
     controller.abort()
     await assert.rejects(service.analyzeSelection('agent', '取消的分析', controller.signal))
-    assert.equal(requests.length, 1)
+    assert.equal(requests.length, 2)
     await assert.rejects(service.analyzeSelection('agent', '  ', new AbortController().signal), /选中/)
   } finally {
     service.dispose()
