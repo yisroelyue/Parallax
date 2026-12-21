@@ -330,6 +330,8 @@ function handleServerEvent(event: AgentServerMessage): void {
         summary.lastMessageAt = message.at ?? Date.now()
       }
       if (view) {
+        // 直聊 Bot 收尾广播整轮记录，本窗口结束后统一用快照替换流式草稿。
+        if (view.streaming && message.role === 'assistant' && !message.internalEvent) return
         mergeMessage(decodeStoredMessage(message), view)
         if (!view.streaming && view.draft) {
           const ids = new Set(message.toolEvents?.map(item => item.id))
@@ -600,7 +602,6 @@ async function runTurn(
   view.streaming = true
 
   let cancelledByUser = false
-  let paragraphPending = false
   try {
     for await (const event of agentClient.chatStream(entityKeyValue, value, {
       clientMessageId: currentUserMessage.id,
@@ -610,15 +611,18 @@ async function runTurn(
       if (event.type === 'token') {
         if (!event.text) continue
         if (!view.draft) view.draft = emptyAssistantDraft(undefined, participant)
-        // 新一轮正文单独成段；等正文到达再插入，避免纯工具轮次留下空段。
-        if (paragraphPending && view.draft.text.trim()) view.draft.text += '\n\n'
-        paragraphPending = false
+        // 步数上限提示可能没有独立的轮次事件。
+        if (view.draft.toolEvents.length) {
+          finishDraft(view, view.draft.text)
+          view.draft = emptyAssistantDraft(undefined, participant)
+        }
         view.draft.text += event.text
       } else if (event.type === 'round') {
-        paragraphPending = true
+        if (view.draft?.toolEvents.length || view.draft?.text) {
+          finishDraft(view, view.draft.text)
+          view.draft = emptyAssistantDraft(undefined, participant)
+        }
       } else if (event.type === 'tool') {
-        // 普通 Bot 不发送轮次事件，以工具事件作为下一段正文的边界。
-        paragraphPending = true
         applyToolEvent(view, event, participant)
       } else if (event.type === 'question') {
         offerQuestion(event.questionId, event.questions, entityKeyValue)

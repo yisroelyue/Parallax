@@ -474,6 +474,7 @@ export class BotManager {
 
       for (let step = 0; step < bot.maxSteps; step++) {
         controller.signal.throwIfAborted()
+        task.onEvent?.('step.start', { turn: task.turn, step: step + 1 })
         const response = await streamComplete(
           config,
           messages,

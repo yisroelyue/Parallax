@@ -20,11 +20,14 @@ const props = withDefaults(defineProps<{
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const detailsOpen = ref(false)
+const single = computed(() => props.events.length === 1 ? props.events[0] : null)
 
 async function openDetails(): Promise<void> {
   detailsOpen.value = true
   await nextTick()
   if (!detailsOpen.value || !dialog.value) return
+  const onlyCall = single.value && dialog.value.querySelector<HTMLDetailsElement>('.tool-call')
+  if (onlyCall) onlyCall.open = true
   dialog.value.showModal()
   window.addEventListener('keydown', onKeydown, true)
 }
@@ -110,8 +113,15 @@ function collapseTool(event: MouseEvent): void {
 </script>
 
 <template>
-  <div v-if="events.length" class="tool-steps">
-    <button type="button" class="group-head" aria-haspopup="dialog" aria-label="查看工具结果详情" @click="openDetails">
+  <div v-if="events.length" class="tool-steps" :class="{ 'single-tool': single }">
+    <button v-if="single" type="button" class="group-head single-head" aria-haspopup="dialog"
+            :title="'查看' + toolRowTitle(single) + '详情'" @click="openDetails">
+      <component :is="iconFor(single)" class="icon" :size="14" :stroke-width="1.8" aria-hidden="true" />
+      <span class="single-name">{{ toolRowTitle(single) }}</span>
+      <i v-if="single.running" class="status" aria-label="执行中" />
+      <span v-else-if="single.error" class="not-succeeded">未成功</span>
+    </button>
+    <button v-else type="button" class="group-head" aria-haspopup="dialog" aria-label="查看工具结果详情" @click="openDetails">
       <span class="head-content">
         <span class="count"><i v-if="anyRunning" class="status" aria-hidden="true" />调用{{ events.length }}项工具</span>
         <span class="tool-tags">
@@ -193,6 +203,10 @@ function collapseTool(event: MouseEvent): void {
 /* 头是元信息，字号与字重低于正文。 */
 .group-head { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 0; border: 0; background: transparent; color: var(--ink2); font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
 .group-head:hover { color: var(--ink); }
+.tool-steps.single-tool { margin: 4px 0; padding: 0; border: 0; background: transparent; }
+.group-head.single-head { align-items: center; width: fit-content; max-width: 100%; gap: 6px; padding: 2px 0; }
+.single-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.single-head:hover .single-name { text-decoration: underline; }
 .group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-control); }
 .head-content { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 /* 矢量箭头：替代原来的 CSS 三角（border hack 边缘发毛、旋转也只有一个死三角） */

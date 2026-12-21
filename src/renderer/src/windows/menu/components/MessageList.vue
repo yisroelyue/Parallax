@@ -2,7 +2,7 @@
 /** 发送时将用户消息置顶一次并退出跟随；用户手动翻到最底部后恢复底部自动滚动。 */
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { IconArrowDown } from '@tabler/icons-vue'
-import type { ChatMessage, ToolEvent } from '@shared/chat'
+import type { ChatMessage } from '@shared/chat'
 import type { BotCard } from '@shared/bot-protocol'
 import { parseEntityKey } from '@shared/session'
 import { chat } from '../chat'
@@ -46,43 +46,32 @@ let programmaticTarget: number | null = null
 interface DisplayGroup {
   speaker: 'user' | 'agent' | 'notice' | 'bot-result'
   items: ChatMessage[]
-  /** 每条消息在 displayMessages 中的下标（用于判断流式/失败末条） */
-  indices: number[]
-  /** 整组助手消息的工具调用合并成一个概览区，与运行中草稿的展示保持一致。 */
-  toolEvents: ToolEvent[]
   key: string
+  cancelled?: boolean
 }
 
-/**
- * 连续的 Parallax 消息共用一张卡片；用户消息与应用通知各自成组。
- * 整组只渲染一个工具概览区，工具调用按出现顺序合并，不再按落盘步骤拆成多个。
- */
+/** 仅连接同一回合内的工具步骤和后续答复。 */
 const displayGroups = computed<DisplayGroup[]>(() => {
   const groups: DisplayGroup[] = []
-  messages.value.forEach((message, index) => {
-    // 用户取消是独立的状态行，不与上一条助手消息合并成气泡。
-    if (message.cancelled) {
-      groups.push({ speaker: 'notice', items: [message], indices: [index], toolEvents: [], key: `cancelled-${index}` })
-      return
-    }
-    if (message.internalEvent) {
-      groups.push({ speaker: parseBotResult(message) ? 'bot-result' : 'notice', items: [message], indices: [index], toolEvents: [], key: message.id ?? `notice-${index}` })
-      return
-    }
-    const speaker = message.isUser ? 'user' : 'agent'
-    const last = groups[groups.length - 1]
-    if (speaker === 'agent' && last?.speaker === 'agent') {
+  for (const [index, message] of messages.value.entries()) {
+    const speaker = message.isUser ? 'user'
+      : message.cancelled || message.internalEvent || message.local || message.todoMode
+        ? (parseBotResult(message) ? 'bot-result' : 'notice') : 'agent'
+    const last = groups.at(-1)
+    const previous = last?.items.at(-1)
+    if (message.cancelled && last) last.cancelled = true
+    if (speaker === 'agent' && last?.speaker === 'agent' && previous?.toolEvents.length &&
+        previous.from === message.from && previous.to === message.to &&
+        (previous.turn === message.turn || message === view.value.draft)) {
       last.items.push(message)
-      last.indices.push(index)
-      last.toolEvents.push(...message.toolEvents)
     } else {
-      groups.push({ speaker, items: [message], indices: [index], toolEvents: [...message.toolEvents], key: message.id ?? `message-${index}` })
+      groups.push({ speaker, items: [message], key: message.id ?? 'message-' + index })
     }
-  })
+  }
   return groups
 })
 
-const lastIndex = computed(() => messages.value.length - 1)
+const latestGroup = computed(() => displayGroups.value.at(-1))
 
 function isNearBottom(): boolean {
   const el = container.value
@@ -194,15 +183,13 @@ onBeforeUnmount(() => contentObserver?.disconnect())
       <div ref="content" class="message-list-content">
         <div v-for="group in displayGroups" :key="group.key" class="message-card" :class="`message-card-${group.speaker}`">
           <MessageBubble
-            v-for="(item, position) in group.items"
-            :key="position"
-            :message="item"
+            :message="group.items[0]"
+            :steps="group.items"
             :entity-key="entityKey"
-            :bot="messageBot(item)"
-            :tool-events="position === 0 ? group.toolEvents : []"
-            :continuation="position > 0"
-            :streaming="view.streaming && group.speaker === 'agent' && group.indices[position] === lastIndex"
-            :failed="view.failed && group.speaker === 'agent' && group.indices[position] === lastIndex"
+            :bot="messageBot(group.items[0])"
+            :streaming="view.streaming && group === latestGroup"
+            :failed="view.failed && group === latestGroup"
+            :cancelled="group.cancelled"
             @bot-info="emit('botInfo', $event)"
             @open-bot="chat.switchEntity({ kind: 'bot', id: $event })"
           />
@@ -231,7 +218,6 @@ onBeforeUnmount(() => contentObserver?.disconnect())
 .message-card-notice { margin: 0; }
 .message-card :deep(.msg) { margin: 0; }
 .message-card :deep(.msg + .msg) { margin-top: 10px; }
-.message-card-agent :deep(.msg-continuation) { margin-left: 52px; }
 .back-to-bottom {
   position: absolute;
   left: 50%;

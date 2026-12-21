@@ -3,14 +3,14 @@
  * 单条消息（布局与示例对话一致：头像 + 元信息行 + 正文）。
  * - 应用通知（internalEvent）：低饱和通知条；
  * - 用户消息：右对齐，元信息行（发言者标签 + 时间）+ 气泡，纯文本不渲染 Markdown；
- * - Agent 回复：助手标签 + 状态点（进行中白呼吸/失败红/完成绿）→ 工具步骤（含各自 diff）→ Markdown 正文；
+ * - Agent 回复：助手标签 + 状态点（进行中白呼吸/失败红/完成绿）→ 按轮次展示正文和工具步骤；
  * - 空内容（切泡残留）不渲染；但流式草稿即便还没出字也渲染元信息行，
  *   保证点击发送后立刻看到「进行中」状态。
  * 样式类 .msg-* 为共享样式（同目录 message-stream.css，本组件 scoped 引入）。
  */
-import { computed } from 'vue'
-import { IconBell } from '@tabler/icons-vue'
-import type { ChatMessage, ToolEvent } from '@shared/chat'
+import { computed, ref } from 'vue'
+import { IconBell, IconChevronRight } from '@tabler/icons-vue'
+import type { ChatMessage } from '@shared/chat'
 import type { BotCard } from '@shared/bot-protocol'
 import MarkdownView from '../../../components/MarkdownView.vue'
 import ToolSteps from './ToolSteps.vue'
@@ -32,15 +32,18 @@ const props = withDefaults(defineProps<{
   streaming?: boolean
   /** 上一轮流式失败/取消收尾（状态点红色） */
   failed?: boolean
-  /** 与上一条同为当前发言者时，沿用卡片的头像和元信息。 */
-  continuation?: boolean
-  /** 外部传入的工具调用列表（消息列表把同一连续助手组的工具合并后只交给首条渲染）。 */
-  toolEvents?: ToolEvent[]
+  steps?: ChatMessage[]
+  cancelled?: boolean
 }>(), { entityKey: 'agent' })
 
 const emit = defineEmits<{ botInfo: [bot: BotCard]; openBot: [botId: string] }>()
 const botResult = computed(() => parseBotResult(props.message))
-const toolEvents = computed(() => props.toolEvents ?? props.message.toolEvents)
+const steps = computed(() => props.steps ?? [props.message])
+const expanded = ref(false)
+const finalStep = computed(() => steps.value.at(-1)!)
+const collapsible = computed(() => steps.value.length > 1 && !props.streaming && !props.failed &&
+  !props.cancelled && !finalStep.value.toolEvents.length && !!finalStep.value.text.trim())
+const toolCount = computed(() => steps.value.reduce((sum, step) => sum + step.toolEvents.length, 0))
 /** 展示去掉开头的【xxx】包装：全角方括号自带左侧留白，会让首行看起来缩进。 */
 function stripNoticeLabel(text: string): string {
   const match = /^【([^】]+)】\s*/.exec(text)
@@ -82,7 +85,7 @@ const timeText = computed(() => {
   <div v-else-if="message.cancelled" class="msg-cancelled" role="status">{{ message.text }}</div>
   <div v-else-if="message.isUser" class="msg msg-user">
     <div class="msg-wrap">
-      <div v-if="!continuation" class="msg-meta">
+      <div class="msg-meta">
         <b v-if="message.origin === 'agent'">Parallax</b>
         <b v-else>{{ userProfile.name || 'user' }}</b>
         <time v-if="timeText">{{ timeText }}</time>
@@ -93,7 +96,7 @@ const timeText = computed(() => {
         <span v-if="message.text" class="msg-bubble-text">{{ message.text }}</span>
       </div>
     </div>
-    <span v-if="!continuation" class="msg-avatar" :class="{ 'agent-avatar': message.origin === 'agent' }">
+    <span class="msg-avatar" :class="{ 'agent-avatar': message.origin === 'agent' }">
       <AgentAvatar v-if="message.origin === 'agent'"/>
       <img v-else class="user-avatar-photo" :src="userProfile.avatar || userAvatar" alt=""/>
     </span>
@@ -101,17 +104,17 @@ const timeText = computed(() => {
   <div v-else-if="message.todoMode" class="todo-wrap">
     <TodoCard :mode="message.todoMode" />
   </div>
-  <div v-else-if="message.text.trim() || toolEvents.length || streaming" class="msg" :class="{ 'msg-continuation': continuation }">
-    <button v-if="!continuation && bot" class="msg-avatar bot-avatar msg-bot-button" type="button"
+  <div v-else-if="message.text.trim() || message.toolEvents.length || streaming" class="msg">
+    <button v-if="bot" class="msg-avatar bot-avatar msg-bot-button" type="button"
             :style="bot.avatarBg ? { background: bot.avatarBg } : undefined"
             :aria-label="`查看 ${bot.name} 的详情`" @click="emit('botInfo', bot)">
       <img :src="bot.avatar" alt=""/>
     </button>
-    <span v-else-if="!continuation" class="msg-avatar agent-avatar">
+    <span v-else class="msg-avatar agent-avatar">
       <AgentAvatar/>
     </span>
     <div class="msg-wrap">
-      <div v-if="!continuation" class="msg-meta">
+      <div class="msg-meta">
         <i class="dot" :class="streaming ? 'run' : failed ? 'fail' : 'done'" />
         <button v-if="bot" type="button" class="msg-bot-name"
                 :aria-label="`查看 ${bot.name} 的详情`" @click="emit('botInfo', bot)">{{ bot.name }}</button>
@@ -119,13 +122,36 @@ const timeText = computed(() => {
         <span class="msg-tag">{{ bot?.tag || '助手' }}</span>
         <time v-if="timeText">{{ timeText }}</time>
       </div>
-      <ToolSteps :events="toolEvents" :entity-key="entityKey" />
-      <MarkdownView v-if="message.text.trim()" :text="message.text" :streaming="streaming" />
+      <button v-if="collapsible" type="button" class="process-toggle" :aria-expanded="expanded" @click="expanded = !expanded">
+        <IconChevronRight :size="15" aria-hidden="true" />
+        执行过程 · {{ toolCount }} 次工具调用
+      </button>
+      <template v-for="(step, index) in steps" :key="index">
+        <div v-if="!collapsible || expanded || step === finalStep" class="reply-step">
+          <MarkdownView v-if="step.text.trim()" :text="step.text" :streaming="streaming && step === finalStep && !step.toolEvents.length" />
+          <ToolSteps v-if="step.toolEvents.length" :events="step.toolEvents" :entity-key="entityKey" />
+        </div>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
+.process-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--agent-muted);
+  cursor: pointer;
+}
+.process-toggle:hover { color: var(--body); }
+.process-toggle svg { transition: transform .2s ease; }
+.process-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.reply-step + .reply-step { margin-top: 10px; }
+
 /* 对话列表使用独立字号，嵌套列表保持相同字号。 */
 .msg :deep(.md-body ul),
 .msg :deep(.md-body ol) {
