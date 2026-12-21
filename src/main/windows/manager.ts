@@ -751,11 +751,11 @@ export function hideConversation(restore = false): void {
 }
 
 export function showConversation(): void {
-  if (!conversationWanted && process.platform === 'win32') {
+  const win = windows.get('conversation')
+  if ((!conversationWanted || (win && !win.isFocused())) && process.platform === 'win32') {
     try { previousApp = foregroundHandle() } catch { previousApp = null }
   }
   conversationWanted = true
-  const win = windows.get('conversation')
   if (!win) {
     const area = summonArea ?? primaryWorkArea()
     const width = Math.min(area.width, summonCardWidth(area, SUMMON_CONVERSATION_WIDTH_RATIO) + 2 * SUMMON_PADDING_X)
@@ -804,7 +804,9 @@ export function showConversation(): void {
 }
 
 export function toggleSummon(): void {
-  if (conversationWanted) hideConversation(true)
+  const win = windows.get('conversation')
+  // 未聚焦的普通窗口可能已被遮挡，快捷键应先唤回前台，再次按下才收起。
+  if (conversationWanted && win?.isVisible() && win.isFocused()) hideConversation(true)
   else showConversation()
 }
 
