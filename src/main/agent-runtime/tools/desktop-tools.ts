@@ -10,7 +10,8 @@ import { click, drag, moveTo, pressKeys, scroll, typeText } from './desktop/nati
 import { focusWindow, foregroundHandle, listWindows, type WindowInfo } from './desktop/native/windows.js'
 
 /**
- * Windows 桌面操作工具：保留独立定义与注册入口，本版不接入运行时，Bot 和 Agent 均不可用。
+ * Windows 桌面操作工具：注册为懒加载的 `desktop` 工具组，主 Agent 经 load_tools 按需加载，
+ * Bot 需在工具白名单里显式声明。
  *
  * 三条不可省的约束：
  * - 独占组 `desktop`：同一批工具调用按声明顺序串行执行，截图序号与动作序号不会互相踩踏；
@@ -278,14 +279,14 @@ function resetRepeatClick(ctx: ToolContext): void { state(ctx).lastClick = undef
 /** 统一包装：租约在队列外，实际桌面动作走全局串行队列。 */
 function desktopTool(name: string, description: string, parameters: Record<string, unknown>, work: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>): ToolDefinition {
   return {
-    name, description, parameters, exclusiveGroup: DESKTOP_EXCLUSIVE_GROUP, botOnly: true,
+    name, description, parameters, exclusiveGroup: DESKTOP_EXCLUSIVE_GROUP, lazy: true, summary: description,
     execute: async (args, ctx) => { acquireLease(ctx); return desktopQueue(ctx.signal, () => work(args, ctx)) },
   }
 }
 
 /**
- * Bot 专用桌面工具定义。
- * 每个工具都声明 `exclusiveGroup: 'desktop'`（整批串行）与 `botOnly: true`（主 Agent 不可见）。
+ * 桌面工具定义。
+ * 每个工具都声明 `exclusiveGroup: 'desktop'`（整批串行）；主 Agent 经 `load_tools` 加载 `desktop` 组后可用。
  */
 export const desktopTools: ToolDefinition[] = [
   desktopTool('list_windows', '列出可见顶层窗口（最多 20 个）与显示器清单；窗口的 display 是所在显示器 id，可直传 screenshot。', object({}), async () => {
@@ -448,5 +449,5 @@ export const desktopTools: ToolDefinition[] = [
 export const DESKTOP_TOOL_NAMES: readonly string[] = desktopTools.map(tool => tool.name)
 
 export function registerDesktopTools(registry: ToolRegistry): void {
-  for (const definition of desktopTools) registry.register(definition)
+  registry.registerGroup(DESKTOP_EXCLUSIVE_GROUP, '操作 Windows 桌面：列出/聚焦窗口、截图、鼠标键盘与滚动；先 focus_window 再 screenshot', desktopTools)
 }

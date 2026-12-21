@@ -279,7 +279,6 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     minHeight: 400,
     webPreferences: { ...baseWebPreferences(), backgroundThrottling: false },
   })
-  window.setAlwaysOnTop(true, 'pop-up-menu')
   windows.set('sidePanel', window)
   // 休眠恢复后合成画面可能失效，重绘时保留当前页面和草稿。
   const repaint = (): void => {
@@ -735,11 +734,10 @@ export function showConversation(): void {
       x: area.x + Math.round((area.width - width) / 2), y: area.y + SUMMON_EXPANDED_TOP_OFFSET,
       width, height, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
       thickFrame: false, resizable: false, minimizable: false, maximizable: false,
-      fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, icon: windowIcon,
+      fullscreenable: false, skipTaskbar: true, icon: windowIcon,
       webPreferences: baseWebPreferences(),
     })
     windows.set('conversation', card)
-    card.setAlwaysOnTop(true, 'floating')
     card.on('close', event => {
       if (!appQuitting) { event.preventDefault(); hideConversation() }
     })

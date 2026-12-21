@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ToolRegistry, FileUndoHooks, isImageToolOutput } from '../tools/types.js'
 import { BROWSER_ACTION_TOOLS, clearBrowserSession } from '../tools/browser-tools.js'
+import { DESKTOP_ACTION_TOOLS, clearDesktopSession } from '../tools/desktop-tools.js'
 import { AgentSession, SessionMessage } from './session.js'
 import { executeToolCalls } from './tool-scheduler.js'
 import { streamComplete, complete, LlmConfig, type TailImage } from '../llm/client.js'
@@ -228,7 +229,7 @@ export class AgentRuntime {
           )
 
           for (const result of results) {
-            if (!result.error && BROWSER_ACTION_TOOLS.has(result.name)) tailImages.length = 0
+            if (!result.error && (DESKTOP_ACTION_TOOLS.has(result.name) || BROWSER_ACTION_TOOLS.has(result.name))) tailImages.length = 0
             if (!result.error && isImageToolOutput(result.output)) {
               tailImages.push({ caption: result.output.text, image: { type: 'image', ...result.output.image } })
               if (tailImages.length > 2) tailImages.shift()
@@ -415,6 +416,7 @@ export class AgentRuntime {
 
   reset(sessionId: string) {
     clearBrowserSession(sessionId)
+    clearDesktopSession(sessionId)
     this.sessions.delete(sessionId)
   }
 

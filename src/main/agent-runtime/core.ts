@@ -1,6 +1,7 @@
 import { ToolRegistry, type FileUndoHooks } from './tools/types.js';
 import { AgentRuntime, AGENT_SESSION_ID } from './agent/runtime.js';
 import { registerBrowserTools } from './tools/browser-tools.js';
+import { registerDesktopTools } from './tools/desktop-tools.js';
 import { registerFilesystemTools } from './tools/fs-tools.js';
 import { registerArtifactTools } from './tools/artifact-tools.js';
 import { registerShellTools } from './tools/shell-tools.js';
@@ -57,8 +58,9 @@ export class AgentCore {
     registerWebTools(registry);
     registerNotificationTools(registry);
     registerAskUserTool(registry);
-    // 桌面工具暂不注册；浏览器工具由主 Agent 按组加载，Bot 显式分配。
+    // 桌面与浏览器工具均由主 Agent 按组加载，Bot 需在定义里显式分配。
     registerBrowserTools(registry);
+    registerDesktopTools(registry);
     registerMemoryTools(registry);
     registerTodoTools(registry);
     this.bots = new BotManager({

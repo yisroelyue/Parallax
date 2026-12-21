@@ -498,11 +498,11 @@ test('Bot 查找只使用当前身份，Programmer资源随当前 id 读取', as
   assert.ok((await botCards.listBotCards()).every(item => !('aliases' in item)))
 })
 
-test('浏览器按组注册供 Agent 加载，桌面关闭，内置 Bot 不自动获得浏览器权限', async () => {
+test('浏览器与桌面按组注册供 Agent 加载，内置 Bot 不自动获得权限', async () => {
   const { AgentCore } = await import('../src/main/agent-runtime/core')
   const { DESKTOP_TOOL_NAMES } = await import('../src/main/agent-runtime/tools/desktop-tools')
   const { BROWSER_TOOL_NAMES } = await import('../src/main/agent-runtime/tools/browser-tools')
-  const disabled = [...DESKTOP_TOOL_NAMES]
+  const desktop = [...DESKTOP_TOOL_NAMES]
   let registered = new toolTypes.ToolRegistry()
   const original = toolTypes.ToolRegistry.prototype.register
   toolTypes.ToolRegistry.prototype.register = function (tool) {
@@ -524,13 +524,13 @@ test('浏览器按组注册供 Agent 加载，桌面关闭，内置 Bot 不自�
   assert.ok(!registered.definitions(false, true, new Set()).some(tool => tool.name === 'browser_connect'))
   assert.ok(registered.lazyIndex().some(tool => tool.name === 'browser'))
   assert.ok(registered.definitions(false, true, new Set(BROWSER_TOOL_NAMES)).some(tool => tool.name === 'browser_connect'))
-  for (const name of disabled) {
-    assert.equal(registered.get(name), undefined, name)
-    assert.ok(!registered.botToolNames().includes(name), name)
-    await assert.rejects(registered.execute(name, {}, { sessionId: 'test', requestId: 'test' }), /not implemented/)
-  }
+  assert.deepEqual(registered.expandNames(['desktop', 'mouse_click']), desktop)
+  assert.ok(!registered.definitions(false, true, new Set()).some(tool => desktop.includes(tool.name)))
+  assert.ok(registered.lazyIndex().some(tool => tool.name === 'desktop'))
+  assert.ok(registered.definitions(false, true, new Set(DESKTOP_TOOL_NAMES)).some(tool => tool.name === 'mouse_click'))
+  for (const name of desktop) assert.ok(registered.botToolNames().includes(name), name)
   for (const bot of await service.loadBots()) {
-    assert.ok(bot.tools.every(name => ![...disabled, ...BROWSER_TOOL_NAMES, 'browser'].includes(name)), bot.id)
+    assert.ok(bot.tools.every(name => ![...desktop, ...BROWSER_TOOL_NAMES, 'browser', 'desktop'].includes(name)), bot.id)
   }
 })
 
