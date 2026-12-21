@@ -137,6 +137,7 @@ const api: ParallaxApi = {
   sidePanel: {
     open: (page) => invoke(IPC.sidePanelOpen, page),
     close: () => invoke(IPC.sidePanelClose),
+    toggle: () => invoke(IPC.sidePanelToggle),
     onNavigate: (listener) => subscribe(IPC.sidePanelNavigate, listener),
     onVisibilityChanged: (listener) => subscribe(IPC.sidePanelVisibilityChanged, listener),
   },
@@ -285,15 +286,18 @@ const api: ParallaxApi = {
     saveMenuLayout: (layout: MenuLayout) => invoke(IPC.prefsSaveMenuLayout, layout) as Promise<void>,
   },
   summon: {
-    resize: (height: number, composerHeight?: number) => invoke(IPC.summonResize, height, composerHeight),
+    resize: (height) => invoke(IPC.summonResize, height),
     hide: () => invoke(IPC.summonHide),
-    setExpanded: (expanded: boolean, helpOpen?: boolean) => invoke(IPC.summonSetExpanded, expanded, helpOpen),
-    dragConversation: (phase: 'start' | 'move' | 'end', x: number, y: number) =>
-      invoke(IPC.summonDragConversation, phase, x, y),
+    setHelp: (open: boolean) => invoke(IPC.summonHelp, open),
+    openConversation: () => invoke(IPC.conversationOpen),
+    toggleConversation: () => invoke(IPC.conversationToggle),
+    moveConversation: position => invoke(IPC.conversationMove, position),
+    bridge: (value: unknown) => invoke(IPC.conversationBridge, value),
+    onBridge: listener => subscribe(IPC.conversationBridge, listener),
+    onVisible: listener => subscribe(IPC.conversationVisible, listener),
     setPinned: (pinned: boolean) => invoke(IPC.summonSetPinned, pinned) as Promise<boolean>,
     getPinned: () => invoke(IPC.summonGetPinned) as Promise<boolean>,
     onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
-    onToggleExpanded: (listener: () => void) => subscribe(IPC.summonToggleExpanded, listener),
     onDismissMessage: (listener: () => void) => subscribe(IPC.summonDismissMessage, listener),
     onMetrics: (listener: (metrics: SummonMetrics) => void) =>
       subscribe(IPC.summonMetrics, listener),

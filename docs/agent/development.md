@@ -43,9 +43,9 @@ npm run test:trace          # 请求报文确定性检查（脱敏/内联省略/
 
 ## 坑
 
-- 主流程只创建一个常驻窗口：唤出卡。窗口透明、底部居中、失焦收起；卡片宽度与高度几何数字一律以 `windows/manager.ts` 与 `shared/summon.ts` 为准，见 [唤出卡](./summon.md)。
-- 全局热键见 `main/services/shortcuts.ts`：``Ctrl+` `` 展开／收起上方对话卡（输入条常驻）、``Win+` `` 切换资料窗口显示与隐藏（失焦自动隐藏）、`Shift+Ctrl+V` 剪贴板取附件。注意这些按键是系统级注册，按下时前台应用收不到对应组合键。资料窗口的键盘切页规则见[唤出卡文档](./summon.md#资料窗口)。
-- 输入条覆盖所在屏幕任务栏并固定居中，采用固定窄宽度；消息与对话向上展开，具体几何、回退规则和交互见[唤出卡文档](./summon.md)，常量由 `shared/summon.ts` 统一维护。
+- 任务栏输入卡常驻，独立对话窗首次按快捷键时创建。窗口透明、底部居中、失焦收起；卡片宽度与高度几何数字一律以 `windows/manager.ts` 与 `shared/summon.ts` 为准，见 [唤出卡](./summon.md)。
+- 全局热键见 `main/services/shortcuts.ts`：``Ctrl+` `` 显示／隐藏独立对话窗（输入条常驻）、``Win+` `` 切换资料窗口显示与隐藏（失焦自动隐藏）、`Shift+Ctrl+V` 剪贴板取附件。注意这些按键是系统级注册，按下时前台应用收不到对应组合键。资料窗口的键盘切页规则见[唤出卡文档](./summon.md#资料窗口)。
+- 输入条覆盖所在屏幕任务栏并固定居中，采用固定窄宽度；消息向上展开，对话窗独立定位，具体几何、回退规则和交互见[唤出卡文档](./summon.md)，常量由 `shared/summon.ts` 统一维护。
 - Windows 构建坑：DSH 沙箱的「工作区内修改」会把项目目录标成 Low integrity，`node_modules` 里的 `esbuild.exe` 之后在沙箱外运行时删不掉 `%TEMP%\esbuild-*`，报 `[vite:esbuild-transpile] remove ... Access is denied`。修复：`icacls "<项目根>" /setintegritylevel (OI)(CI)Medium /T`，再清理残留的 `%TEMP%\esbuild-*`；之后避免在沙箱里重装依赖，否则 node_modules 会被重新标低。
 
 - dev 期测不了文件关联（无 exe、无安装器写注册表）：用 `npm run dev -- C:\xxx.md` 模拟启动意图（`--` 后参数转发给 electron），关联行为留到安装包验证。

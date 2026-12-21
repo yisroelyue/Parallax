@@ -289,30 +289,16 @@
   background: var(--agent-raised);
 }
 
-.personality-menu-wrap {
-  position: relative;
-}
-
-.agent-composer-tools .personality-trigger {
-  display: inline-flex;
-  width: 30px;
-  padding: 0;
-  color: var(--agent-muted);
-  justify-content: center;
-}
-
-.agent-composer-tools .personality-trigger:hover,
-.agent-composer-tools .personality-trigger[aria-expanded="true"] {
-  color: var(--agent-ink);
-}
-
-.personality-menu {
+.card-action-menu {
   position: absolute;
-  z-index: 40;
-  left: 0;
-  bottom: calc(100% + 8px);
+  z-index: 5;
+  left: var(--card-footer-inset-start);
+  right: 10px;
+  bottom: calc(100% + 4px);
   display: grid;
-  width: min(300px, calc(100vw - 36px));
+  max-width: 300px;
+  max-height: 40vh;
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -320,32 +306,32 @@
   box-shadow: var(--shadow-pop);
 }
 
-.personality-menu button {
+.card-action-menu button {
   display: grid;
   width: 100%;
   height: auto;
   justify-items: start;
   gap: 2px;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   text-align: left;
 }
 
-.personality-menu button:hover,
-.personality-menu button:focus-visible,
-.personality-menu button.selected {
+.card-action-menu button:hover,
+.card-action-menu button:focus-visible,
+.card-action-menu button[aria-pressed='true'] {
   background: var(--hover);
 }
 
-.personality-option-label {
+.card-action-label {
   color: var(--agent-ink);
-  font-size: 12px;
+  font-size: var(--font-size-panel-meta);
   font-weight: 600;
 }
 
-.personality-option-description {
+.card-action-description {
   color: var(--agent-muted);
-  font-size: 11px;
+  font-size: var(--font-size-panel-tag);
   line-height: 1.45;
 }
 

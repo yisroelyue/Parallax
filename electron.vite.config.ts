@@ -61,6 +61,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
+          conversation: resolve(__dirname, 'src/renderer/conversation.html'),
           summon: resolve(__dirname, 'src/renderer/summon.html'),
           sidePanel: resolve(__dirname, 'src/renderer/sidePanel.html'),
           notification: resolve(__dirname, 'src/renderer/notification.html'),

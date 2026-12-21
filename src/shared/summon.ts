@@ -3,7 +3,9 @@
  * 避免两边各写一份尺寸导致收起/展开时窗口与卡片错位。
  */
 
-/** 输入卡与消息卡宽度占所在屏幕宽度的比例。 */
+/** 任务栏输入卡与快捷工具栏合计宽度占所在屏幕宽度的比例。 */
+export const SUMMON_COMPOSER_WIDTH_RATIO = 0.25
+/** 消息卡宽度占所在屏幕宽度的比例。 */
 export const SUMMON_MESSAGE_WIDTH_RATIO = 0.25
 /** 对话卡宽度占所在屏幕宽度的比例。 */
 export const SUMMON_CONVERSATION_WIDTH_RATIO = 0.35
@@ -22,18 +24,14 @@ export const SUMMON_EXPANDED_TOP_OFFSET = 12
 /** 卡片底边与工作区底部的距离。 */
 export const SUMMON_BOTTOM_OFFSET = 0
 
-/** 对话态两张卡片在同一透明窗口内的独立布局。 */
-export interface SummonConversationLayout {
-  /** 两张卡片相对于透明窗口的位置与尺寸。 */
-  composer: { x: number; y: number; width: number; height: number }
-  conversation: { x: number; y: number; width: number; height: number }
-}
+/** 对话卡在当前显示器工作区内的水平位置。 */
+export type ConversationPosition = 'left' | 'center' | 'right'
 
 /** 主进程下发给渲染层的尺寸信息。 */
 export interface SummonMetrics {
-  /** 对话态使用固定窗口范围独立定位；消息态与帮助态沿用默认布局。 */
-  conversationLayout: SummonConversationLayout | null
-  /** 输入卡与消息卡宽度（不含左右透明留白）。 */
+  /** 任务栏输入卡与快捷工具栏的合计宽度（不含左右透明留白）。 */
+  composerCardWidth: number
+  /** 消息卡宽度（不含左右透明留白）。 */
   messageCardWidth: number
   /** 对话卡独立宽度（不含左右透明留白）。 */
   conversationCardWidth: number

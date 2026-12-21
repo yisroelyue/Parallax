@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '../../styles/panel-drawer.css'
+import {serveConversation, connectConversation} from './conversation-bridge'
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {
   AppSettings,
@@ -18,15 +19,24 @@ import {ATTACHMENT_MAX_COUNT, ATTACHMENT_MIME_TYPES, defaultPromptFor, maxBytesF
 import {
   SUMMON_PADDING_X,
   SUMMON_PADDING_Y,
+  type ConversationPosition,
   type SummonMetrics,
 } from '@shared/summon'
 import parallaxIcon from '@assets/logo.svg'
+import sendUpActiveIcon from '@assets/svg/send_up_active.svg'
 import artifactsRailIcon from '@assets/svg/制品仓库.svg'
 import viewerAppIcon from '@assets/svg/markdown.svg'
 import photoAppIcon from '@assets/svg/照片.svg'
 import {
   IconArrowLeft as backToAgentIcon,
   IconCreditCard as contextIcon,
+  IconMessageDots,
+  IconPerspective,
+  IconLayoutDistributeHorizontal,
+  IconLayoutSidebar,
+  IconEraser,
+  IconMoodAnnoyed,
+  IconInfoSquare,
   IconMaximize as maximizeIcon,
   IconMinus as minimizeIcon,
   IconDeviceAnalytics as usageIcon,
@@ -42,7 +52,7 @@ import {
   IconArchive as artifactsPanelIcon,
 } from '@tabler/icons-vue'
 import {agentClient} from '../../services/agent-client'
-import {attachmentStore} from '../../services/attachments'
+import {createAttachmentStore} from '../../services/attachments'
 import {todoStore} from '../../services/todos'
 import {showToast} from '../../services/toast'
 import ToastViewport from '../../components/ToastViewport.vue'
@@ -108,6 +118,16 @@ const message = computed({
   get: () => chat.state.composerText,
   set: (text: string) => { chat.state.composerText = text },
 })
+const attachmentDrafts = new WeakMap<object, { epoch: number; store: ReturnType<typeof createAttachmentStore> }>()
+const attachmentStore = computed(() => {
+  const view = chat.conversation(chat.state.activeEntityKey)
+  let draft = attachmentDrafts.get(view)
+  if (!draft || draft.epoch !== view.epoch) {
+    draft = { epoch: view.epoch, store: createAttachmentStore() }
+    attachmentDrafts.set(view, draft)
+  }
+  return draft.store
+})
 const composerComposing = ref(false)
 const usageOpen = ref(false)
 const colorPaletteOpen = ref(false)
@@ -165,9 +185,15 @@ const drawerItems = [
   {id: 'vault', label: '密码本', icon: vaultRailIcon},
 ] as const
 const modelPickerOpen = ref(false)
-const personalityMenuOpen = ref(false)
-const personalityMenuWrap = ref<HTMLElement | null>(null)
-const personalityMenuRef = ref<HTMLElement | null>(null)
+type CardMenu = 'personality' | 'position'
+const cardMenu = ref<CardMenu | null>(null)
+const cardMenuPanel = ref<HTMLElement | null>(null)
+let cardMenuTrigger: HTMLElement | null = null
+const CONVERSATION_POSITIONS: Record<ConversationPosition, string> = {
+  left: '最左侧',
+  center: '中间',
+  right: '右侧',
+}
 const personality = ref<AgentPersonality>('humor')
 const PERSONALITY_LABELS: Record<AgentPersonality, string> = {
   humor: '幽默',
@@ -181,9 +207,11 @@ const modelChipWrap = ref<HTMLElement | null>(null)
 // —— 消息卡展示当前 Agent 回复，对话卡展示完整对话 ——
 /** 当前 MenuApp 只承载卡片；将来恢复完整窗口时改为 false 即可重新挂载左右栏。 */
 const cardMode = true
-/** 当前是否为对话卡；主进程按它切换窗口高度与失焦行为。 */
-const cardExpanded = ref(false)
+const props = defineProps<{ conversationWindow?: boolean }>()
+const cardExpanded = computed(() => Boolean(props.conversationWindow))
+const conversationVisible = ref(false)
 const helpOpen = ref(false)
+const messageCardReopened = ref(false)
 
 /** 帮助借用展开窗口的可用高度，关闭后恢复原来的卡片模式。 */
 async function setHelpOpen(open: boolean): Promise<void> {
@@ -191,11 +219,11 @@ async function setHelpOpen(open: boolean): Promise<void> {
   helpOpen.value = open
   if (open) {
     commandPanel.dismiss(message.value)
-    personalityMenuOpen.value = false
+    closeCardMenu()
     modelPickerOpen.value = false
   }
   await nextTick()
-  await window.parallax?.summon.setExpanded(open || cardExpanded.value, open)
+  if (!cardExpanded.value) await window.parallax?.summon.setHelp(open)
   if (!open) scheduleCardResize()
   composerInput.value?.focus()
 }
@@ -218,30 +246,7 @@ const cardFrame = ref<HTMLElement | null>(null)
 /** 输入卡与独立提示框共同参与窗口高度测量。 */
 const composerDock = ref<HTMLElement | null>(null)
 const composerDockHeight = ref(38)
-let conversationDragPointer: number | null = null
-
-/** 仅标题空白处参与拖动，按钮、正文选区与输入框保留原交互。 */
-function startConversationDrag(event: PointerEvent): void {
-  if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
-  const target = event.currentTarget as HTMLElement
-  event.preventDefault()
-  conversationDragPointer = event.pointerId
-  target.setPointerCapture(event.pointerId)
-  void window.parallax?.summon.dragConversation('start', event.screenX, event.screenY)
-}
-
-function moveConversationDrag(event: PointerEvent): void {
-  if (conversationDragPointer !== event.pointerId) return
-  void window.parallax?.summon.dragConversation('move', event.screenX, event.screenY)
-}
-
-function endConversationDrag(event: PointerEvent): void {
-  if (conversationDragPointer !== event.pointerId) return
-  conversationDragPointer = null
-  void window.parallax?.summon.dragConversation('end', event.screenX, event.screenY)
-  const target = event.currentTarget as HTMLElement
-  if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId)
-}
+let compactInputWidth = 0
 let cardResizeFrame = 0
 let cardResizeObserver: ResizeObserver | null = null
 
@@ -252,13 +257,7 @@ const cardStyle = computed<Record<string, string>>(() => {
     '--summon-padding-y': `${SUMMON_PADDING_Y}px`,
   }
   if (cardMetrics.value) {
-    const layout = cardMetrics.value.conversationLayout
-    if (layout) {
-      for (const [name, rect] of Object.entries(layout)) {
-        for (const [key, value] of Object.entries(rect)) style[`--summon-${name}-${key}`] = `${value}px`
-      }
-    }
-    style['--summon-composer-width'] = `${cardMetrics.value.messageCardWidth}px`
+    style['--summon-composer-width'] = `${cardMetrics.value.composerCardWidth}px`
     style['--summon-message-width'] = `${cardMetrics.value.messageCardWidth}px`
     style['--summon-conversation-width'] = `${cardMetrics.value.conversationCardWidth}px`
     style['--card-compact-max'] = `${cardMetrics.value.compactMaxCardHeight}px`
@@ -268,26 +267,50 @@ const cardStyle = computed<Record<string, string>>(() => {
   return style
 })
 
-/** 消息卡上报自然高度；对话态仅同步输入区高度，保持多行输入的底边锚点。 */
+/** 上报消息卡高度，保持常驻输入卡底部居中。 */
 function scheduleCardResize(): void {
-  if (cardResizeFrame) return
+  if (cardExpanded.value || cardResizeFrame) return
   cardResizeFrame = requestAnimationFrame(() => {
     cardResizeFrame = 0
     if (!cardFrame.value) return
+    const input = composerInput.value
+    if (input && input.offsetWidth !== compactInputWidth) {
+      compactInputWidth = input.offsetWidth
+      resizeComposer()
+    }
     const height = cardFrame.value.offsetHeight + SUMMON_PADDING_Y * 2
-    void window.parallax?.summon.resize(height, composerDock.value?.offsetHeight)
+    void window.parallax?.summon.resize(height)
   })
 }
 
-/** 展开/收起：先切本地内容，再让主进程调整窗口高度。 */
-async function toggleCardExpanded(): Promise<void> {
-  helpOpen.value = false
-  const next = !cardExpanded.value
-  cardExpanded.value = next
-  await nextTick()
-  await window.parallax?.summon.setExpanded(next)
-  if (!next) scheduleCardResize()
-  composerInput.value?.focus()
+function closeConversation(): void {
+  void window.parallax.summon.hide()
+}
+
+function toggleConversation(): Promise<void> {
+  return window.parallax.summon.toggleConversation()
+}
+
+function toggleSidePanel(): Promise<void> {
+  return window.parallax.sidePanel.toggle()
+}
+
+const recentReply = computed(() => {
+  const view = chat.conversation(chat.state.activeEntityKey)
+  const draft = view.draft
+  if (draft && (draft.text.trim() || draft.toolEvents.length || draft.fileChanges.length)) return draft
+  return view.messages.findLast(message => !message.isUser && !message.queued && !message.local) ?? null
+})
+
+async function toggleMessageCard(): Promise<void> {
+  if (!helpOpen.value && messageCardVisible.value) {
+    dismissCurrentMessage()
+    return
+  }
+  if (helpOpen.value) await setHelpOpen(false)
+  dismissedMessage.value = null
+  dismissedWaiting.value = false
+  messageCardReopened.value = true
 }
 
 /** 主进程据此判断可否直接在当前输入框回答，避免重复弹提问通知。 */
@@ -308,8 +331,11 @@ const compactView = computed<{
   failed: boolean
 }>(() => {
   if (chat.transient.message) return { message: chat.transient.message, waiting: false, streaming: false, failed: chat.transient.failed }
-  if (chat.transient.runningKey || chat.transient.questionKey) return { message: null, waiting: true, streaming: false, failed: false }
   const view = chat.conversation(chat.state.activeEntityKey)
+  if (messageCardReopened.value && recentReply.value) {
+    return { message: recentReply.value, waiting: false, streaming: recentReply.value === view.draft, failed: view.failed }
+  }
+  if (chat.transient.runningKey || chat.transient.questionKey) return { message: null, waiting: true, streaming: false, failed: false }
   const visible = view.messages.filter((message) => !message.queued)
   let start = -1
   for (let index = visible.length - 1; index >= 0; index -= 1) {
@@ -335,7 +361,9 @@ const compactView = computed<{
 /** 一次性结果与等待中的调用按各自实体解析，避免沿用当前主会话头像。 */
 const compactEntityKey = computed(() => chat.transient.message
     ? chat.transient.entityKey
-    : chat.transient.runningKey ?? chat.transient.questionKey ?? chat.state.activeEntityKey)
+    : messageCardReopened.value && recentReply.value
+      ? chat.state.activeEntityKey
+      : chat.transient.runningKey ?? chat.transient.questionKey ?? chat.state.activeEntityKey)
 const compactBot = computed(() => {
   const from = compactView.value.message?.from
   if (from) return from.startsWith('bot:') ? bots.value.find(bot => `bot:${bot.id}` === from) : undefined
@@ -355,6 +383,7 @@ const compactKey = computed(() => {
 const dismissedMessage = ref<ChatMessage | null>(null)
 const dismissedWaiting = ref(false)
 function dismissCurrentMessage(): void {
+  messageCardReopened.value = false
   dismissedMessage.value = compactView.value.message
   dismissedWaiting.value = compactView.value.waiting
   void nextTick(scheduleCardResize)
@@ -363,9 +392,11 @@ watch(() => compactView.value.waiting, (waiting) => {
   if (!waiting) dismissedWaiting.value = false
 })
 const messageCardVisible = computed(() => {
+  if (conversationVisible.value && !messageCardReopened.value && !chat.transient.message) return false
   const { message, waiting } = compactView.value
   if (waiting) return !dismissedWaiting.value
-  if (!message || message === dismissedMessage.value) return false
+  if (!message) return messageCardReopened.value
+  if (message === dismissedMessage.value) return false
   return !message.id || message.id !== dismissedMessage.value?.id
 })
 
@@ -375,6 +406,11 @@ function toggleDrawer(id: DrawerId): void {
 }
 
 function handleDrawerEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && !event.defaultPrevented && cardMenu.value) {
+    event.preventDefault()
+    closeCardMenu(true)
+    return
+  }
   if (event.key === 'Escape' && helpOpen.value && !event.defaultPrevented) {
     event.preventDefault()
     void setHelpOpen(false)
@@ -394,8 +430,12 @@ function openSettings(): void {
 /* ---------------- 对话详情查看 ---------------- */
 
 const conversationDetailOpen = ref(false)
-watch(cardExpanded, (expanded) => {
-  if (!expanded) conversationDetailOpen.value = false
+watch(conversationVisible, open => {
+  if (open) {
+    messageCardReopened.value = false
+    dismissedMessage.value = null
+    dismissedWaiting.value = false
+  } else if (!chat.busy && !chat.transient.message) dismissCurrentMessage()
 })
 const conversationDetailSupportsTrace = computed(() => {
   const entity = chat.activeEntity
@@ -407,7 +447,7 @@ const conversationDetailRefreshKey = computed(() => {
   return `${view.revision}:${view.draft?.text.length ?? 0}:${view.status}`
 })
 
-/** 从输入坞打开会话详情：Agent 与 Bot 均默认上下文页签。 */
+/** 打开会话详情：Agent 与 Bot 均默认上下文页签。 */
 function openConversationDetail(): void {
   composerInput.value?.blur()
   conversationDetailOpen.value = true
@@ -473,7 +513,8 @@ watch(() => [chat.state.activeEntityKey, chat.conversation(chat.state.activeEnti
   historyIndex = -1
   historyDraft = ''
   todoQuickOpen.value = false
-  personalityMenuOpen.value = false
+  closeCardMenu()
+  messageCardReopened.value = false
   commandPanel.hide()
   void nextTick(resizeComposer)
 })
@@ -642,14 +683,14 @@ async function addClipboardAttachment(result: ClipboardAttachmentResult): Promis
     return
   }
   if (result.kind !== 'file' && result.kind !== 'bitmap') {
-    await attachmentStore.add(result) // add 内部给出不支持/超限提示
+    await attachmentStore.value.add(result) // add 内部给出不支持/超限提示
     return
   }
   if (chat.busy) {
-    attachmentStore.showHint('回复进行中，请稍后再添加附件')
+    attachmentStore.value.showHint('回复进行中，请稍后再添加附件')
     return
   }
-  await attachmentStore.add(result)
+  await attachmentStore.value.add(result)
   composerInput.value?.focus()
 }
 
@@ -669,7 +710,7 @@ async function pasteIntoInput(): Promise<void> {
         }
         : null)
   } catch (error) {
-    attachmentStore.showHint(`读取剪贴板失败：${error instanceof Error ? error.message : String(error)}`)
+    attachmentStore.value.showHint(`读取剪贴板失败：${error instanceof Error ? error.message : String(error)}`)
     return
   }
   if (result?.kind === 'file' || result?.kind === 'bitmap' || result?.kind === 'files') {
@@ -677,7 +718,7 @@ async function pasteIntoInput(): Promise<void> {
     return
   }
   const pasted = await pasteTextIntoInput()
-  if (!pasted && result) await attachmentStore.add(result)
+  if (!pasted && result) await attachmentStore.value.add(result)
 }
 
 /** 原生粘贴事件优先提取全部文件，兼容网页多图与右键粘贴；无文件时走系统剪贴板回退。 */
@@ -709,7 +750,7 @@ async function handleComposerPaste(event: ClipboardEvent): Promise<void> {
         localPath: '', dataBase64, sizeBytes: file.size,
       })
     } catch (error) {
-      attachmentStore.showHint(`读取粘贴文件失败：${String(error)}`)
+      attachmentStore.value.showHint(`读取粘贴文件失败：${String(error)}`)
     }
   }
 }
@@ -774,12 +815,14 @@ async function openAttachment(item: PendingAttachment): Promise<void> {
 /** 带附件发送：取走就绪附件；未就绪时不发（保留在附件条里）。 */
 async function sendWithAttachments(text: string): Promise<void> {
   if (chat.busy) {
-    attachmentStore.showHint('回复进行中，请等待当前回复完成再发送附件')
+    attachmentStore.value.showHint('回复进行中，请等待当前回复完成再发送附件')
     return
   }
-  const ready = await attachmentStore.takeReady()
+  const target = chat.state.activeEntityKey
+  const ready = await attachmentStore.value.takeReady(() => target === chat.state.activeEntityKey)
+  if (target !== chat.state.activeEntityKey) return
   if (!ready.length) {
-    attachmentStore.showHint('附件尚未就绪，请稍候再发送')
+    attachmentStore.value.showHint('附件尚未就绪，请稍候再发送')
     return
   }
   message.value = ''
@@ -825,7 +868,7 @@ function submitFromInput(): void {
     return
   }
   const value = message.value.trim()
-  const hasAttachments = attachmentStore.state.items.length > 0
+  const hasAttachments = attachmentStore.value.state.items.length > 0
   // 输入为空且无附件不发送；有附件时允许说明为空（用默认文案）
   if (!value && !hasAttachments) return
   // 单独的 Bot 引用留在输入框等待正文，不清空、不导航。
@@ -947,7 +990,7 @@ function handleTab(event: KeyboardEvent): void {
   }
 }
 
-/** Esc 级联：命令面板 → 模型浮层 → 性格菜单 → 待办目标 → 提问 → 取消发送 */
+/** Esc 级联：命令面板 → 帮助 → 模型浮层 → 卡片菜单 → 待办目标 → 提问 → 取消发送 */
 function handleComposerEsc(): void {
   if (commandPanel.state.visible) {
     commandPanel.dismiss(message.value)
@@ -961,8 +1004,8 @@ function handleComposerEsc(): void {
     modelPickerOpen.value = false
     return
   }
-  if (personalityMenuOpen.value) {
-    personalityMenuOpen.value = false
+  if (cardMenu.value) {
+    closeCardMenu()
     return
   }
   if (todoQuickOpen.value) {
@@ -1088,35 +1131,63 @@ async function executeCommand(name: string, argument: string): Promise<void> {
 
 /** 清空当前会话并新开一个；Bot 对话清空后返回主对话，与 /clear 共用同一操作。 */
 async function clearCurrentContext(): Promise<void> {
+  if (cardExpanded.value) return chat.clearContext()
   const clearedEntityKey = chat.state.activeEntityKey
   const returnToAgent = chat.activeEntity.kind === 'bot'
   await chat.clearContext()
-  attachmentStore.clear()
+  if (chat.state.activeEntityKey !== clearedEntityKey) return
+  attachmentStore.value.clear()
   message.value = ''
   if (returnToAgent && chat.state.activeEntityKey === clearedEntityKey) {
     await chat.switchEntity({ kind: 'agent' })
   }
-  showToast('上下文已清空', 'success', 1500)
+  if (!conversationVisible.value) showToast('上下文已清空', 'success', 1500)
 }
 
 function handleDocumentClick(event: MouseEvent): void {
   if (modelPickerOpen.value && modelChipWrap.value && !modelChipWrap.value.contains(event.target as Node)) {
     modelPickerOpen.value = false
   }
-  if (personalityMenuOpen.value && !personalityMenuWrap.value?.contains(event.target as Node) &&
-      !personalityMenuRef.value?.contains(event.target as Node)) {
-    personalityMenuOpen.value = false
+  if (cardMenu.value && !cardMenuTrigger?.contains(event.target as Node) &&
+      !cardMenuPanel.value?.contains(event.target as Node)) {
+    closeCardMenu()
   }
 }
 
+function closeCardMenu(restoreFocus = false): void {
+  if (restoreFocus) cardMenuTrigger?.focus()
+  cardMenu.value = null
+  cardMenuTrigger = null
+}
+
+async function toggleCardMenu(menu: CardMenu, event: MouseEvent): Promise<void> {
+  if (cardMenu.value === menu) {
+    closeCardMenu()
+    return
+  }
+  cardMenuTrigger = event.currentTarget as HTMLElement
+  cardMenu.value = menu
+  await nextTick()
+  cardMenuPanel.value?.querySelector('button')?.focus()
+}
+
 async function selectPersonality(value: AgentPersonality): Promise<void> {
+  closeCardMenu(true)
   try {
     const saved = await window.parallax.prefs.savePersonality(value)
     personality.value = saved as AgentPersonality
-    personalityMenuOpen.value = false
     showToast(`已切换为${PERSONALITY_LABELS[value]}风格`)
   } catch (error) {
     await chat.addLocalMessage(`性格切换失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+async function selectConversationPosition(position: ConversationPosition): Promise<void> {
+  closeCardMenu(true)
+  try {
+    await window.parallax.summon.moveConversation(position)
+  } catch (error) {
+    showToast(`移动对话卡失败：${error instanceof Error ? error.message : String(error)}`, 'error')
   }
 }
 
@@ -1125,7 +1196,7 @@ const cleanup: Array<() => void> = []
 function focusComposerOnWindowFocus(): void {
   if (!document.hasFocus() || settingsOpen.value || usageOpen.value || activeDrawer.value ||
       conversationDetailOpen.value || attachmentViewer.value ||
-      modelPickerOpen.value || personalityMenuOpen.value) return
+      modelPickerOpen.value || cardMenu.value) return
   composerInput.value?.focus()
 }
 
@@ -1150,9 +1221,13 @@ onMounted(async () => {
   runtime.value = await api.getRuntimeStatus()
   settings.value = await api.getSettings()
   applyUserProfile(settings.value)
-  cardMetrics.value = await api.summon.getMetrics().catch(() => null)
-  // 渲染层重载后本地状态从消息卡开始，同时把主进程的对话卡标志复位。
-  void api.summon.setExpanded(false)
+  if (cardExpanded.value) cleanup.push(connectConversation())
+  else {
+    cleanup.push(serveConversation(conversationVisible, clearCurrentContext))
+    cardMetrics.value = await api.summon.getMetrics().catch(() => null)
+    void api.summon.setHelp(false)
+    scheduleCardResize()
+  }
   cleanup.push(
       api.onRuntimeStatusChanged((status) => {
         runtime.value = status
@@ -1174,13 +1249,16 @@ onMounted(async () => {
         composerInput.value?.focus()
         void api.notification.setInputContext(chat.state.question?.entityKey ?? chat.state.activeEntityKey)
       }),
-      api.summon.onToggleExpanded(() => { void toggleCardExpanded() }),
       api.summon.onDismissMessage(() => {
-        if (!cardExpanded.value && !helpOpen.value) dismissCurrentMessage()
+        if (!cardExpanded.value && (!conversationVisible.value || messageCardReopened.value) && !helpOpen.value) {
+          dismissCurrentMessage()
+        }
       }),
       // 显示、隐藏保留对话卡展开状态；隐藏时清掉消息卡当前展示。
       api.summon.onReset((hidden) => {
         if (hidden) {
+          conversationDetailOpen.value = false
+          closeCardMenu()
           if (helpOpen.value) void setHelpOpen(false)
           chat.transient.message = null
           if (!cardExpanded.value) {
@@ -1195,25 +1273,24 @@ onMounted(async () => {
         scheduleCardResize()
       }),
   )
-  await chat.initialize()
-  cleanup.push(api.agent.onEvent((event) => {
-    if (event.type !== 'task.open') return
-    const entity = event.payload?.entity as SessionEntity | undefined
-    if (!entity) return
-    void chat.switchEntity(entity).then(async () => {
-      if (!cardExpanded.value) await toggleCardExpanded()
-    })
-  }))
-  // 新窗口默认主对话，后续由用户打开具体 Task。
-  if (chat.state.activeEntityKey !== 'agent') await chat.switchEntity({kind: 'agent'})
+  if (!cardExpanded.value) {
+    await chat.initialize()
+    cleanup.push(api.agent.onEvent(event => {
+      if (event.type !== 'task.open') return
+      const entity = event.payload?.entity as SessionEntity | undefined
+      if (entity) void chat.switchEntity(entity).then(() => api.summon.openConversation())
+    }))
+  }
   await nextTick()
-  if (cardFrame.value) {
+  if (cardExpanded.value) composerInput.value?.focus()
+  if (!cardExpanded.value && cardFrame.value) {
     cardResizeObserver = new ResizeObserver(() => {
       if (composerDock.value) composerDockHeight.value = composerDock.value.offsetHeight
       scheduleCardResize()
     })
     cardResizeObserver.observe(cardFrame.value)
     if (composerDock.value) cardResizeObserver.observe(composerDock.value)
+    if (composerInput.value) cardResizeObserver.observe(composerInput.value)
   }
   scheduleCardResize()
   document.addEventListener('click', handleDocumentClick)
@@ -1247,7 +1324,7 @@ function closeWindow(): void {
 <template>
   <div class="menu-window" :data-frame-glow="frameGlow" data-card
        :data-expanded="cardExpanded || helpOpen ? 'true' : 'false'" :data-help="helpOpen ? 'true' : undefined"
-       :data-detached-conversation="cardExpanded && !helpOpen && cardMetrics?.conversationLayout ? 'true' : undefined" :style="cardStyle">
+       :data-conversation="cardExpanded || undefined" :style="cardStyle">
     <div ref="cardFrame" class="menu-frame">
       <header class="agent-topbar drag-region">
         <div class="window-actions no-drag">
@@ -1294,16 +1371,16 @@ function closeWindow(): void {
           <main class="content" :class="{ idle: !chatMode }">
             <HelpCard v-if="helpOpen" class="card-help-surface" :bots="bots"
                       @close="setHelpOpen(false)" @command="prepareHelpCommand" @bot="prepareHelpBot"/>
-            <section v-show="!helpOpen && (cardExpanded || (messageCardVisible && (compactView.message || compactView.waiting)))"
+            <section v-show="!helpOpen && (cardExpanded || messageCardVisible)"
+                     :id="cardExpanded ? undefined : 'summon-message-card'"
                      class="card-message-surface" :aria-label="cardExpanded ? '对话卡' : '消息卡'">
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-drag" :class="{ 'card-welcome-header': !chatMode }"
-                 @pointerdown="startConversationDrag" @pointermove="moveConversationDrag"
-                 @pointerup="endConversationDrag" @pointercancel="endConversationDrag" @lostpointercapture="endConversationDrag">
+              >
               <button v-if="chat.activeEntity.kind === 'bot'" type="button" class="card-back-to-agent" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
                 <component :is="backToAgentIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
               <span v-if="!chatMode" class="card-welcome-label">{{ activeBotCard?.name ?? '新对话' }}</span>
-              <button type="button" aria-label="收起为消息卡" title="收起为消息卡" @click="toggleCardExpanded">
+              <button type="button" aria-label="关闭对话卡" title="关闭对话卡" @click="closeConversation">
                 <component :is="closeIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
             </div>
@@ -1324,13 +1401,43 @@ function closeWindow(): void {
                             @bot-info="infoBot = $event"
                             :waiting="compactView.waiting" :streaming="compactView.streaming" :failed="compactView.failed"
                             class="conversation conversation-filled"/>
+            <p v-else-if="!cardExpanded && messageCardVisible" class="compact-empty">暂无回复</p>
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
               <button type="button" title="查看上下文" aria-label="查看上下文" @click="openConversationDetail">
                 <component :is="contextIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
               <button type="button" title="清空当前会话" aria-label="清空当前会话" @click="clearCurrentContext">
-                <closeIcon :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                <IconEraser :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
+              <button v-if="chat.state.activeEntityKey === 'agent'" type="button" :aria-expanded="cardMenu === 'personality'"
+                      :aria-label="`选择性格，当前${PERSONALITY_LABELS[personality]}`"
+                      :title="`选择性格，当前${PERSONALITY_LABELS[personality]}`"
+                      @click="toggleCardMenu('personality', $event)">
+                <IconMoodAnnoyed :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+              <button type="button" title="帮助" aria-label="帮助" @click="setHelpOpen(true)">
+                <IconInfoSquare :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+              <button type="button" title="快速移动对话卡位置" aria-label="快速移动对话卡位置"
+                      :aria-expanded="cardMenu === 'position'" @click="toggleCardMenu('position', $event)">
+                <IconLayoutDistributeHorizontal :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+              <div v-if="cardMenu" ref="cardMenuPanel" class="card-action-menu" role="group"
+                   :aria-label="cardMenu === 'personality' ? '选择性格' : '快速移动对话卡位置'">
+                <template v-if="cardMenu === 'personality'">
+                  <button v-for="(label, key) in PERSONALITY_LABELS" :key="key" type="button"
+                          :aria-pressed="personality === key" @click="selectPersonality(key)">
+                    <span class="card-action-label">{{ label }}</span>
+                    <span class="card-action-description">{{ PERSONALITY_PRESETS[key] }}</span>
+                  </button>
+                </template>
+                <template v-else>
+                  <button v-for="(label, position) in CONVERSATION_POSITIONS" :key="position"
+                          type="button" @click="selectConversationPosition(position)">
+                    <span class="card-action-label">{{ label }}</span>
+                  </button>
+                </template>
+              </div>
             </div>
             <div v-if="cardExpanded && conversationDetailOpen" class="card-context-layer">
               <ContextViewer
@@ -1351,17 +1458,6 @@ function closeWindow(): void {
             <WelcomeHero v-else-if="!chatMode" :bots="welcomeBots"
                          @select="handleContactSelect"/>
             <div ref="composerDock" class="composer-area">
-              <div v-if="personalityMenuOpen && chat.state.activeEntityKey === 'agent'"
-                   ref="personalityMenuRef" class="personality-menu card-personality-menu"
-                   role="group" aria-label="选择性格"
-                   @keydown.esc.stop.prevent="personalityMenuOpen = false">
-                <button v-for="key in (Object.keys(PERSONALITY_LABELS) as AgentPersonality[])" :key="key"
-                        type="button" :aria-pressed="personality === key"
-                        :class="{ selected: personality === key }" @click="selectPersonality(key)">
-                  <span class="personality-option-label">{{ PERSONALITY_LABELS[key] }}</span>
-                  <span class="personality-option-description">{{ PERSONALITY_PRESETS[key] }}</span>
-                </button>
-              </div>
               <Palette
                   v-if="commandPanel.state.visible"
                   class="composer-palette"
@@ -1371,7 +1467,8 @@ function closeWindow(): void {
                   :selected-index="commandPanel.state.selectedIndex"
                   @select="confirmCommand"
               />
-              <QuestionCard class="composer-question"/>
+              <QuestionCard v-if="cardExpanded || !conversationVisible" class="composer-question"/>
+              <div class="composer-row">
             <div class="composer-dock">
               <div v-if="todoQuickOpen" class="bot-target" role="status">
                 <component :is="todoComposerIcon" :size="20" :stroke-width="1.8" aria-hidden="true"/>
@@ -1389,9 +1486,12 @@ function closeWindow(): void {
                   @open="openAttachment"
               />
               <form class="composer" @submit.prevent="submitFromInput">
-                <img class="composer-logo parallax-logo" :src="parallaxIcon" alt="Parallax" draggable="false"/>
+                <img v-if="!cardExpanded" class="composer-logo parallax-logo" :src="parallaxIcon" alt="Parallax" draggable="false"/>
               <div class="composer-input-wrap">
-                <div v-if="!message && !composerComposing" class="composer-hint" aria-hidden="true">问问Parallax...</div>
+                <div v-if="!message && !composerComposing" class="composer-hint" aria-hidden="true">
+                  <template v-if="cardExpanded">输入<span class="composer-hint-command">/</span>快速使用命令，<span class="composer-hint-bot">@</span>Bot调用机器人完成任务。</template>
+                  <template v-else>{{ activeBotCard ? '问问' + activeBotCard.name + '...' : '问问Parallax...' }}</template>
+                </div>
                 <!-- 引用高亮层：排版与 textarea 完全一致，只负责给 @Bot 引用上色 -->
                 <div v-if="mentionHighlightVisible" class="composer-highlight" aria-hidden="true">
                   <div class="composer-highlight-inner" :style="{ transform: `translateY(-${composerHighlightOffset}px)` }">
@@ -1418,7 +1518,7 @@ function closeWindow(): void {
                   @keydown.tab.exact="handleTab($event)"
               />
               </div>
-                <div v-if="!cardMode || chat.busy" class="composer-footer">
+                <div v-if="cardExpanded" class="composer-footer">
                   <div class="agent-composer-tools">
                     <button type="button" title="添加待办" aria-label="添加待办"
                             @click="toggleTodoQuick">
@@ -1429,9 +1529,38 @@ function closeWindow(): void {
                           aria-label="停止" title="停止" @click="chat.cancel()">
                     <span class="stop-square"/>
                   </button>
+                  <button v-else class="send" type="submit" aria-label="发送" title="发送">
+                    <img :src="sendUpActiveIcon" alt="" aria-hidden="true"/>
+                  </button>
                 </div>
               </form>
             </div>
+              <div v-if="!cardExpanded" class="compact-composer-toolbar" role="group" aria-label="快捷操作">
+                <button type="button" class="compact-composer-action" title="清空上下文" aria-label="清空上下文"
+                        @click="clearCurrentContext">
+                  <IconEraser :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                </button>
+                <button type="button" class="compact-composer-action" aria-controls="summon-message-card"
+                        :aria-expanded="!helpOpen && messageCardVisible"
+                        :title="!helpOpen && messageCardVisible ? '收起消息卡' : '打开消息卡'"
+                        :aria-label="!helpOpen && messageCardVisible ? '收起消息卡' : '打开消息卡'"
+                        @click="toggleMessageCard">
+                  <IconMessageDots :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                </button>
+                <button type="button" class="compact-composer-action" title="打开或收起对话卡" aria-label="打开或收起对话卡"
+                        @click="toggleConversation">
+                  <IconPerspective :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                </button>
+                <button type="button" class="compact-composer-action" title="打开或关闭资料窗口" aria-label="打开或关闭资料窗口"
+                        @click="toggleSidePanel">
+                  <IconLayoutSidebar :size="17" :stroke-width="1.8" aria-hidden="true"/>
+                </button>
+                <button v-if="chat.busy" type="button" class="compact-composer-action send stop"
+                        aria-label="停止" title="停止" @click="chat.cancel()">
+                  <span class="stop-square"/>
+                </button>
+              </div>
+              </div>
             </div>
           </main>
         </div>

@@ -25,7 +25,7 @@ src/
 │  ├─ testing/              # 测试桥（旁路，仅 --parallax-test-mode 加载）：mode.ts（检测/隔离）、
 │  │                        #   bridge.ts（stdio JSONL 控制通道，转发到既有 service）
 │  └─ windows/manager.ts    # BrowserWindow 创建、几何、失焦隐藏（apps 窗口不走这里）；
-│                           #   summon 唤出卡与 sidePanel 资料窗口（见 [唤出卡](./summon.md)）
+│                           #   summon 任务栏输入卡、conversation 对话窗与 sidePanel 资料窗口（见 [唤出卡](./summon.md)）
 ├─ preload/index.ts         # contextBridge 暴露 window.parallax，结构见 ParallaxApi（shared/types）
 ├─ shared/                  # 主/渲染共用：channels（IPC 通道名集中定义）、types（AppSettings、
 │  │                        #   ApiProfile、ParallaxApi 等）、agent-protocol、bot-protocol、session（实体 key
@@ -35,7 +35,7 @@ src/
    ├─ summon.html              # 唤出卡 HTML 入口（无启动动画，挂载 MenuApp）
    ├─ sidePanel.html           # 资料窗口 HTML 入口
    └─ src/
-      ├─ entries/*.ts       # 各窗口入口（summon.ts、sidePanel.ts）
+      ├─ entries/*.ts       # 各窗口入口（summon.ts、conversation.ts、sidePanel.ts）
       ├─ apps/*/            # 子应用入口（index.html + main.ts + App.vue…），
       │                     #   electron.vite.config.ts 自动扫描进构建，输出保持目录结构
       ├─ services/          # agent-client（渲染层 Agent 客户端，IPC 流式）、markdown、

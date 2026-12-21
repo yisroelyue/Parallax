@@ -52,11 +52,6 @@
   max-height: 720px;
 }
 
-.menu-window[data-card] .card-composer-actions button[aria-pressed='true'] {
-  background: var(--hover);
-  color: var(--accent);
-}
-
 /* 完整窗口外壳全部隐藏，只留对话列与输入坞。 */
 .menu-window[data-card] .agent-topbar,
 .menu-window[data-card] .side-rail,
@@ -121,12 +116,6 @@
   margin: 0;
 }
 
-.menu-window[data-card] .card-personality-menu {
-  position: static;
-  flex: none;
-  width: 100%;
-}
-
 /* 提问卡与命令/Bot 提示框一样独立浮在输入卡上方，间距由 composer-area 统一提供。 */
 .menu-window[data-card] .composer-question {
   flex: none;
@@ -158,34 +147,32 @@
   width: min(100%, var(--summon-conversation-width, 100%));
 }
 
-/* 对话态使用固定窗口内的独立坐标，拖动只更新对话卡，输入区始终锚定任务栏。 */
-.menu-window[data-card][data-detached-conversation='true'] .menu-frame {
-  position: absolute;
-  left: var(--summon-composer-x);
-  top: var(--summon-composer-y);
-  width: var(--summon-composer-width);
-  height: auto;
-  flex: none;
+/* 对话窗内只有一张完整卡片，输入区固定在消息列表下方。 */
+.menu-window[data-card][data-conversation] .menu-frame {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-window);
+  background: var(--summon-card-bg);
+  box-shadow: var(--shadow-window);
+  overflow: hidden;
 }
 
-.menu-window[data-card][data-detached-conversation='true'] .card-message-surface {
-  position: fixed;
-  left: var(--summon-conversation-x);
-  top: var(--summon-conversation-y);
-  width: var(--summon-conversation-width);
-  height: var(--summon-conversation-height);
-  flex: none;
+.menu-window[data-card][data-conversation][data-expanded='true'] .card-message-surface {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.menu-window[data-card][data-conversation] .composer-area {
+  width: calc(100% - 24px);
+  margin-bottom: 12px;
 }
 
 .menu-window[data-card] .card-conversation-drag {
-  cursor: move;
-  touch-action: none;
-  user-select: none;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: drag;
 }
 
 .menu-window[data-card] .card-conversation-drag button {
-  cursor: pointer;
+  -webkit-app-region: no-drag;
 }
 
 /* 上下文浮层只占对话卡区域，裁剪任何溢出，避免覆盖下方输入卡。 */
@@ -223,6 +210,14 @@
   flex: none;
 }
 
+.menu-window[data-card] .compact-empty {
+  margin: 0;
+  padding: 14px;
+  color: var(--ink2);
+  font-size: var(--font-size-panel-body);
+  text-align: center;
+}
+
 /* 单行输入条锁在任务栏中间，附件与多行内容增加时向上扩展。 */
 .menu-window[data-card] .composer-dock {
   position: relative;
@@ -240,15 +235,18 @@
 }
 
 .menu-window[data-card] .composer {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.menu-window[data-card]:not([data-conversation]) .composer {
   display: flex;
   align-items: flex-end;
   gap: 4px;
   min-height: 36px;
   padding: 3px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 .menu-window[data-card] .composer-logo {
@@ -266,38 +264,55 @@
 }
 
 /* 高亮、提示与原生文本统一排版，避免 Bot 引用和光标错位。 */
-.menu-window[data-card] .composer textarea {
+.menu-window[data-card]:not([data-conversation]) .composer textarea {
   min-height: 28px;
   padding: 2px 0 2px 5px;
   font-size: var(--font-size-panel-body);
   line-height: 24px;
 }
-.menu-window[data-card] .composer-highlight,
-.menu-window[data-card] .composer-hint {
+.menu-window[data-card]:not([data-conversation]) .composer-highlight,
+.menu-window[data-card]:not([data-conversation]) .composer-hint {
   font-size: var(--font-size-panel-body);
   line-height: 24px;
 }
-.menu-window[data-card] .composer-highlight-inner {
+.menu-window[data-card]:not([data-conversation]) .composer-highlight-inner {
   padding: 2px var(--composer-scrollbar, 0px) 2px 5px;
 }
-.menu-window[data-card] .composer-hint {
+.menu-window[data-card]:not([data-conversation]) .composer-hint {
   padding: 2px 0 2px 5px;
   overflow: hidden;
   white-space: nowrap;
 }
-.menu-window[data-card] .composer-footer {
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 28px;
-  margin: 0;
+.menu-window[data-card]:not([data-conversation]) .composer-row {
+  --compact-composer-gap: 3px;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--compact-composer-gap);
 }
-.menu-window[data-card] .card-composer-actions {
+
+.menu-window[data-card]:not([data-conversation]) .composer-dock {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.menu-window[data-card] .compact-composer-toolbar {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 2px;
+  width: max-content;
+  max-width: max(0px, calc(100% - min(144px, 55%) - var(--compact-composer-gap)));
+  min-height: 38px;
+  padding: 2px 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--summon-composer-line);
+  border-radius: var(--radius-control);
+  background: var(--summon-composer-bg);
+  box-shadow: var(--shadow-card);
+  -webkit-app-region: no-drag;
 }
-.menu-window[data-card] .card-composer-actions button,
+.menu-window[data-card] .compact-composer-action,
 .menu-window[data-card] .composer-footer .send {
   display: grid;
   flex: none;
@@ -309,17 +324,41 @@
   color: var(--ink2);
   transition: background var(--duration-fast), color var(--duration-fast);
 }
-.menu-window[data-card] .card-composer-actions button:hover {
+.menu-window[data-card] .compact-composer-action:hover {
   background: var(--hover);
   color: var(--ink);
 }
-.menu-window[data-card] .card-composer-actions .personality-trigger[aria-expanded='true'] {
-  background: var(--hover);
-  color: var(--accent);
-}
-.menu-window[data-card] .card-composer-actions button:focus-visible {
+.menu-window[data-card] .compact-composer-action:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+/* 对话卡使用底部工具行和独立描边，正文、高亮与提示沿用共用输入框排版。 */
+.menu-window[data-card][data-conversation] .composer-dock {
+  padding: 0 14px 8px;
+  background: var(--summon-conversation-composer-bg);
+  box-shadow: var(--shadow-summon-composer);
+}
+
+.menu-window[data-card][data-conversation] .composer {
+  padding: 8px 0 0;
+}
+
+.menu-window[data-card][data-conversation] .composer textarea {
+  min-height: calc(2.7em + 50px);
+}
+
+.menu-window[data-card][data-conversation] .composer-footer {
+  margin-top: 4px;
+}
+
+.menu-window[data-card][data-conversation] .composer-footer .send {
+  margin-left: auto;
+}
+
+.menu-window[data-card][data-conversation] .composer-footer .send img {
+  width: 28px;
+  height: 28px;
 }
 
 .menu-window[data-card] .card-conversation-tools {
@@ -330,7 +369,7 @@
   padding: 8px 10px 0;
 }
 
-.menu-window[data-card] .card-conversation-tools button {
+.menu-window[data-card] .card-conversation-tools > button {
   display: grid;
   place-items: center;
   width: 32px;
@@ -342,13 +381,20 @@
 }
 
 .menu-window[data-card] .card-conversation-footer {
+  --card-footer-inset-start: 16px;
+  position: relative;
   justify-content: flex-start;
-  padding: 0 10px 8px;
+  padding: 0 10px 4px var(--card-footer-inset-start);
 }
 
-.menu-window[data-card] .card-conversation-tools button:hover {
+.menu-window[data-card] .card-conversation-tools > button:hover {
   background: var(--hover);
   color: var(--ink);
+}
+
+.menu-window[data-card] .card-conversation-tools > button[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--accent);
 }
 
 .menu-window[data-card] .card-conversation-tools button:focus-visible {

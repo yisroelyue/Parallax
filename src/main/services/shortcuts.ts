@@ -31,6 +31,11 @@ const HOTKEYS: Hotkey[] = [
       void readClipboardAttachment().then((result) => {
         // 没有可取的附件时静默，不打断当前操作
         if (!result) return
+        const card = getWindow('conversation')
+        if (card?.isFocused()) {
+          card.webContents.send(IPC.attachmentsClipboardPush, result)
+          return
+        }
         showSummon()
         getWindow('summon')?.webContents.send(IPC.attachmentsClipboardPush, result)
       })

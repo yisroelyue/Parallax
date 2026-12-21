@@ -8,7 +8,7 @@ import type {
 } from './attachments'
 import type { BotCard, BotRulesSnapshot, BotWelcomePage } from './bot-protocol'
 import type { EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
-import type { SummonMetrics } from './summon'
+import type { ConversationPosition, SummonMetrics } from './summon'
 
 export type ApiProtocol = 'openai' | 'anthropic'
 
@@ -59,7 +59,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'summon' | 'sidePanel' | 'notification' | 'notificationContent'
+export type WindowName = 'conversation' | 'summon' | 'sidePanel' | 'notification' | 'notificationContent'
 
 export interface WindowBounds {
   x: number
@@ -327,6 +327,7 @@ export interface ParallaxApi {
   sidePanel: {
     open(page?: 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings'): Promise<void>
     close(): Promise<void>
+    toggle(): Promise<void>
     onNavigate(listener: (page: string) => void): () => void
     onVisibilityChanged(listener: (visible: boolean) => void): () => void
   }
@@ -477,20 +478,21 @@ export interface ParallaxApi {
     saveMenuLayout(layout: MenuLayout): Promise<void>
   }
   summon: {
-    /** 渲染层按卡片实际高度上报窗口高度（主进程会钳制范围并保持底部居中） */
-    resize(height: number, composerHeight?: number): Promise<void>
+    /** 上报卡片实际高度，主进程保持输入卡底部居中。 */
+    resize(height: number): Promise<void>
     hide(): Promise<void>
-    /** 切换紧凑态 / 扩展态；主进程负责调整窗口高度与失焦行为 */
-    setExpanded(expanded: boolean, helpOpen?: boolean): Promise<void>
-    /** 对话卡顶部拖动，坐标为屏幕坐标；位置仅保留到应用退出。 */
-    dragConversation(phase: 'start' | 'move' | 'end', x: number, y: number): Promise<void>
+    setHelp(open: boolean): Promise<void>
+    openConversation(): Promise<void>
+    toggleConversation(): Promise<void>
+    moveConversation(position: ConversationPosition): Promise<void>
+    bridge(value: unknown): Promise<boolean>
+    onBridge(listener: (value: unknown) => void): () => void
+    onVisible(listener: (visible: boolean) => void): () => void
     /** 固定后免于失焦隐藏；状态保留至应用退出。 */
     setPinned(pinned: boolean): Promise<boolean>
     getPinned(): Promise<boolean>
     /** 卡片每次显示时主进程推送，用于聚焦输入框并刷新主题 */
     onFocusInput(listener: () => void): () => void
-    /** 全局热键请求切换上方对话卡，输入条保持显示。 */
-    onToggleExpanded(listener: () => void): () => void
     /** 失焦时清掉消息卡当前展示，保留输入卡与对话记录。 */
     onDismissMessage(listener: () => void): () => void
     /** 主进程推送紧凑态尺寸上限（显示或切换显示器时） */

@@ -8,6 +8,7 @@ export const IPC = {
   settingsChanged: 'settings:changed',
   sidePanelOpen: 'side-panel:open',
   sidePanelClose: 'side-panel:close',
+  sidePanelToggle: 'side-panel:toggle',
   sidePanelNavigate: 'side-panel:navigate',
   sidePanelVisibilityChanged: 'side-panel:visibility-changed',
   notificationVisible: 'notification:visible',
@@ -119,12 +120,15 @@ export const IPC = {
   /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 显示时聚焦输入框 */
   summonResize: 'summon:resize',
   summonHide: 'summon:hide',
-  summonSetExpanded: 'summon:set-expanded',
-  summonDragConversation: 'summon:drag-conversation',
+  summonHelp: 'summon:help',
+  conversationVisible: 'summon:conversation-visible',
+  conversationBridge: 'summon:conversation-bridge',
+  conversationOpen: 'summon:conversation-open',
+  conversationToggle: 'summon:conversation-toggle',
+  conversationMove: 'summon:conversation-move',
   summonSetPinned: 'summon:set-pinned',
   summonGetPinned: 'summon:get-pinned',
   summonFocusInput: 'summon:focus-input',
-  summonToggleExpanded: 'summon:toggle-expanded',
   /** 失焦时仅隐藏消息卡，输入卡保持常驻。 */
   summonDismissMessage: 'summon:dismiss-message',
   /** 主进程下发紧凑态尺寸上限（显示/切换显示器时推送）。 */

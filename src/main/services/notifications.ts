@@ -65,7 +65,7 @@ function dismissQuestions(entityKey: string, questionId?: string): void {
 export function setNotificationInputContext(entityKey: string): void {
   if (!parseEntityKey(entityKey)) return
   summonInputEntity = entityKey
-  if (getWindow('summon')?.isFocused()) dismissQuestions(entityKey)
+  if (getWindow('summon')?.isFocused() || getWindow('conversation')?.isFocused()) dismissQuestions(entityKey)
 }
 
 export async function openNotification(id: string): Promise<void> {
@@ -103,7 +103,7 @@ function acceptAgentEvent(event: AgentServerMessage): void {
     const questionId = String(payload.questionId ?? '')
     if (!questionId) return
     const summon = getWindow('summon')
-    if (summon?.isFocused() && (summonInputEntity === event.sessionId || event.sessionId.startsWith('run:'))) return
+    if ((summon?.isFocused() || getWindow('conversation')?.isFocused()) && (summonInputEntity === event.sessionId || event.sessionId.startsWith('run:'))) return
     if ([...visible, ...pending].some(item => item.questionId === questionId)) return
     enqueue({ type: 'question', title: '收到一条提问', body: questions[0].question,
       entityKey: event.sessionId, questionId, questions })
