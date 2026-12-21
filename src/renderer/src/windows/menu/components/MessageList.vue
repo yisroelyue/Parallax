@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 发送时将用户消息置顶一次，回复期间由用户控制滚动。 */
+/** 发送时将用户消息置顶一次并退出跟随；用户手动翻到最底部后恢复底部自动滚动。 */
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { IconArrowDown } from '@tabler/icons-vue'
 import type { ChatMessage, ToolEvent } from '@shared/chat'
@@ -38,6 +38,10 @@ let positionedRequest = 0
 let contentObserver: ResizeObserver | null = null
 let active = true
 let savedScrollTop = 0
+/** 是否跟随底部：发送置顶后关闭，用户翻到最底部或点击「回到底部」才重新开启。 */
+let followBottom = true
+/** 最近一次程序滚动的目标位置，用来区分程序滚动回响与用户手动滚动。 */
+let programmaticTarget: number | null = null
 
 interface DisplayGroup {
   speaker: 'user' | 'agent' | 'notice' | 'bot-result'
@@ -86,18 +90,36 @@ function isNearBottom(): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= 50
 }
 
+/** 程序滚动到目标位置，并记录实际落点供滚动事件识别。 */
+function applyScroll(el: HTMLElement, top: number): void {
+  el.scrollTop = top
+  programmaticTarget = el.scrollTop
+}
+
 function scrollToBottom(): void {
   const el = container.value
   if (!el || !active) return
-  el.scrollTop = el.scrollHeight
+  applyScroll(el, el.scrollHeight)
   savedScrollTop = el.scrollTop
   showBackToBottom.value = false
 }
 
+/** 用户点击「回到底部」：贴底并重新开启底部跟随。 */
+function jumpToBottom(): void {
+  followBottom = true
+  scrollToBottom()
+}
+
 function handleScroll(): void {
   if (!active) return
-  savedScrollTop = container.value?.scrollTop ?? 0
+  const el = container.value
+  if (!el) return
+  savedScrollTop = el.scrollTop
   showBackToBottom.value = !isNearBottom()
+  if (programmaticTarget !== null && Math.abs(el.scrollTop - programmaticTarget) <= 1) return
+  programmaticTarget = null
+  // 只有用户手动滚动才改变跟随：翻到最底部开始持续跟随，上翻立即停止。
+  followBottom = isNearBottom()
 }
 
 /** 本轮不足一屏时补足留白，回复增长后自然占用这部分空间。 */
@@ -109,17 +131,29 @@ function updateSpace(): number {
     : null
   const top = user ? user.getBoundingClientRect().top - body.getBoundingClientRect().top : 0
   body.style.minHeight = top ? 'calc(100% + ' + top + 'px)' : ''
-  showBackToBottom.value = !isNearBottom()
+  const el = container.value
+  // 用户已上翻但滚动事件还没派发时先退出跟随，避免把视图拉回底部。
+  if (el && followBottom && programmaticTarget !== null && el.scrollTop < programmaticTarget - 1 && !isNearBottom()) {
+    followBottom = false
+  }
+  if (followBottom) scrollToBottom()
+  else showBackToBottom.value = !isNearBottom()
   return top
 }
 
 function positionMessages(): void {
   const el = container.value
   if (!active || !el) return
-  const top = updateSpace()
   const request = view.value.scrollToUserRequest
-  el.scrollTop = request !== positionedRequest ? top : savedScrollTop
-  positionedRequest = request
+  if (request !== positionedRequest) {
+    // 主动发送：只置顶最新用户消息一次并退出跟随，回复期间由用户决定是否跟到底部。
+    positionedRequest = request
+    followBottom = false
+    applyScroll(el, updateSpace())
+  } else {
+    updateSpace()
+    if (!followBottom) applyScroll(el, savedScrollTop)
+  }
   handleScroll()
 }
 
@@ -140,6 +174,7 @@ onMounted(() => {
 onDeactivated(() => {
   active = false
   contentObserver?.disconnect()
+  programmaticTarget = null
 })
 
 onActivated(async () => {
@@ -175,7 +210,7 @@ onBeforeUnmount(() => contentObserver?.disconnect())
       </div>
     </div>
     <Transition name="back-to-bottom">
-      <button v-if="showBackToBottom" type="button" class="back-to-bottom" aria-label="回到底部" @click="scrollToBottom">
+      <button v-if="showBackToBottom" type="button" class="back-to-bottom" aria-label="回到底部" @click="jumpToBottom">
         <IconArrowDown :size="16" :stroke-width="1.8" aria-hidden="true" />
         <span>回到底部</span>
       </button>
