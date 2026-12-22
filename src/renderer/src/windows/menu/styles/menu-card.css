@@ -168,6 +168,7 @@
 }
 
 .menu-window[data-card] .card-conversation-drag {
+  position: relative;
   -webkit-app-region: drag;
 }
 
@@ -433,6 +434,15 @@
   padding: 0 10px 4px var(--card-footer-inset-start);
 }
 
+.menu-window[data-card] .card-position-menu {
+  top: calc(100% + 4px);
+  right: 10px;
+  bottom: auto;
+  left: auto;
+  width: min(240px, calc(100% - 20px));
+  -webkit-app-region: no-drag;
+}
+
 .menu-window[data-card] .card-conversation-tools > button:hover {
   background: var(--hover);
   color: var(--ink);
@@ -451,11 +461,12 @@
 /* 空会话标题与欢迎内容分开布局，窄屏由欢迎区自身滚动。 */
 .menu-window[data-card] .card-welcome-header {
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding-left: 22px;
 }
 
 .menu-window[data-card] .card-welcome-label {
+  margin-right: auto;
   color: var(--ink2);
   font-size: 12px;
 }
@@ -465,7 +476,7 @@
   margin-right: auto;
 }
 
-/* 欢迎页头部已用 space-between 排布返回、标题与收起，不占用自动外边距。 */
+/* 欢迎页由标题占据剩余空间，返回按钮不再额外撑开间距。 */
 .menu-window[data-card] .card-welcome-header .card-back-to-agent {
   margin-right: 0;
 }

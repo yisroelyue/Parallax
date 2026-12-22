@@ -1490,9 +1490,20 @@ function closeWindow(): void {
                 <component :is="backToAgentIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
               <span v-if="!chatMode" class="card-welcome-label">{{ activeBotCard?.name ?? '新对话' }}</span>
+              <button type="button" title="快速移动对话卡位置" aria-label="快速移动对话卡位置"
+                      :aria-expanded="cardMenu === 'position'" @click="toggleCardMenu('position', $event)">
+                <IconLayoutDistributeHorizontal :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
               <button type="button" aria-label="关闭对话卡" title="关闭对话卡" @click="closeConversation">
                 <component :is="closeIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
+              <div v-if="cardMenu === 'position'" ref="cardMenuPanel" class="card-action-menu card-position-menu" role="group" aria-label="快速移动对话卡位置">
+                <button v-for="(item, position) in CONVERSATION_POSITIONS" :key="position"
+                        type="button" class="card-position-option" @click="selectConversationPosition(position)">
+                  <component :is="item.icon" :size="16" :stroke-width="1.8" aria-hidden="true"/>
+                  <span class="card-action-label">{{ item.label }}</span>
+                </button>
+              </div>
             </div>
             <KeepAlive :max="6">
               <MessageList v-if="cardExpanded && chatMode" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
@@ -1513,9 +1524,6 @@ function closeWindow(): void {
                             class="conversation conversation-filled"/>
             <p v-else-if="!cardExpanded && messageCardVisible" class="compact-empty">暂无回复</p>
             <div v-if="cardExpanded" class="card-conversation-tools card-conversation-footer">
-              <button v-if="chat.state.activeEntityKey === 'agent'" type="button" title="打开会话历史" aria-label="打开会话历史" @click="sessionHistoryOpen = true">
-                <IconHistory :size="17" :stroke-width="1.8" aria-hidden="true"/>
-              </button>
               <button type="button" title="查看上下文" aria-label="查看上下文" @click="openConversationDetail">
                 <component :is="contextIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
@@ -1531,27 +1539,15 @@ function closeWindow(): void {
               <button type="button" title="帮助" aria-label="帮助" @click="setHelpOpen(true)">
                 <IconInfoSquare :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
-              <button type="button" title="快速移动对话卡位置" aria-label="快速移动对话卡位置"
-                      :aria-expanded="cardMenu === 'position'" @click="toggleCardMenu('position', $event)">
-                <IconLayoutDistributeHorizontal :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              <button v-if="chat.state.activeEntityKey === 'agent'" type="button" class="card-history-button" title="打开会话历史" aria-label="打开会话历史" @click="sessionHistoryOpen = true">
+                <IconHistory :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
-              <div v-if="cardMenu" ref="cardMenuPanel" class="card-action-menu" role="group"
-                   :aria-label="cardMenu === 'personality' ? '选择性格' : '快速移动对话卡位置'">
-                <template v-if="cardMenu === 'personality'">
-                  <button v-for="(label, key) in PERSONALITY_LABELS" :key="key" type="button"
-                          :aria-pressed="personality === key" @click="selectPersonality(key)">
-                    <span class="card-action-label">{{ label }}</span>
-                    <span class="card-action-description">{{ PERSONALITY_PRESETS[key] }}</span>
-                  </button>
-                </template>
-                <template v-else>
-                  <button v-for="(item, position) in CONVERSATION_POSITIONS" :key="position"
-                          type="button" class="card-position-option"
-                          @click="selectConversationPosition(position)">
-                    <component :is="item.icon" :size="16" :stroke-width="1.8" aria-hidden="true"/>
-                    <span class="card-action-label">{{ item.label }}</span>
-                  </button>
-                </template>
+              <div v-if="cardMenu === 'personality'" ref="cardMenuPanel" class="card-action-menu" role="group" aria-label="选择性格">
+                <button v-for="(label, key) in PERSONALITY_LABELS" :key="key" type="button"
+                        :aria-pressed="personality === key" @click="selectPersonality(key)">
+                  <span class="card-action-label">{{ label }}</span>
+                  <span class="card-action-description">{{ PERSONALITY_PRESETS[key] }}</span>
+                </button>
               </div>
             </div>
             <div v-if="cardExpanded && conversationDetailOpen" class="card-context-layer">
