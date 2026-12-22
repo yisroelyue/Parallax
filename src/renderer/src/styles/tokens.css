@@ -221,11 +221,11 @@
   /* 抽屉/面板内浮起卡片的底色：主窗口把 --raised 映射成了 --agent-raised，
      这里保留设计稿「灰底 + 卡片」的原始卡片色。 */
   --panel-card-bg: #27282a;
-  /* 回到底部浮钮采用反差底色，避免淹没在对话背景中。 */
-  --chat-jump-bg: #eceef1;
-  --chat-jump-ink: #202123;
-  --chat-jump-line: #ffffff;
-  --chat-jump-hover: #ffffff;
+  /* 回到底部浮钮使用随主题变化的灰色底色与文字。 */
+  --chat-jump-bg: var(--tag-bg);
+  --chat-jump-ink: var(--ink2);
+  --chat-jump-line: var(--line);
+  --chat-jump-hover: var(--hover);
   /* 透明图片预览的棋盘底色，确保深色图形在深色界面中可辨。 */
   --image-check-light: #e8e8e8;
   --image-check-dark: #c9c9c9;
@@ -369,10 +369,10 @@
   /* 抽屉/面板内浮起卡片的底色：主窗口把 --raised 映射成了 --agent-raised，
      这里保留设计稿「灰底 + 白卡片」的原始卡片色。 */
   --panel-card-bg: #ffffff;
-  --chat-jump-bg: #30332f;
-  --chat-jump-ink: #ffffff;
-  --chat-jump-line: #1d201c;
-  --chat-jump-hover: #1d201c;
+  --chat-jump-bg: var(--tag-bg);
+  --chat-jump-ink: var(--ink2);
+  --chat-jump-line: var(--line);
+  --chat-jump-hover: var(--hover);
   --bar-bg: #f5f5f5;
   --glass-tint: rgba(245, 246, 248, 0.98);
   /* 浅色消息／对话卡与命令提示框共用抬升表面。 */

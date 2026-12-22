@@ -226,28 +226,27 @@ onBeforeUnmount(() => contentObserver?.disconnect())
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
   border: 1px solid var(--chat-jump-line);
   border-radius: var(--radius-pill);
   background: var(--chat-jump-bg);
   color: var(--chat-jump-ink);
   box-shadow: var(--shadow-pop);
   font-family: var(--font-ui);
-  font-size: var(--font-size-chat-list);
-  font-weight: 600;
+  font-size: var(--font-size-panel-meta);
+  font-weight: 400;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transform: translateX(-50%);
-  transition: background-color var(--duration-fast), color var(--duration-fast), transform var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duration-fast), color var(--duration-fast);
 }
 .back-to-bottom:hover {
   background: var(--chat-jump-hover);
-  transform: translate(-50%, -2px);
 }
-.back-to-bottom:active { transform: translateX(-50%); }
+.back-to-bottom:active { background: var(--chat-jump-line); }
 .back-to-bottom:focus-visible {
   outline: 2px solid var(--chat-jump-bg);
   outline-offset: 3px;
