@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "description": "Parallax desktop application",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "./out/main/index.js",
   "scripts": {
     "generate:logo": "node scripts/generate-logo.cjs",
@@ -64,7 +65,8 @@
     },
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/koffi-win32-*/**"],
     "extraResources": [

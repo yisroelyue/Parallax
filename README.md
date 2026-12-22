@@ -50,3 +50,7 @@ const EXAMPLE_BOT: BotDefinition = {
 - 每个窗口一个 `BrowserWindow` + 独立 HTML 入口（`src/renderer/*.html`）与 entry（`src/renderer/src/entries/*.ts`）。
 - 主题色、字体、圆角、阴影统一使用 `src/renderer/src/styles/tokens.css` 的变量。
 - 外部 LLM 等 HTTP 请求必须走主进程，不能从渲染进程直连（CORS）。
+
+## 许可证
+
+Parallax 采用 [MIT + No Claude（MITNC-1.0）许可证](./LICENSE)。
