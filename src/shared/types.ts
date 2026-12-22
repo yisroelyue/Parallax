@@ -59,7 +59,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'conversation' | 'summon' | 'sidePanel' | 'notification' | 'notificationContent'
+export type WindowName = 'conversation' | 'summon' | 'sidePanel' | 'notification' | 'notificationContent' | 'selectionAnalysis'
 
 export interface WindowBounds {
   x: number
@@ -357,8 +357,10 @@ export interface ParallaxApi {
     context(entityKey: string): Promise<ContextSnapshot>
     /** 原生选区菜单：复制由主进程完成，返回是否选择了分析。 */
     selectionMenu(text: string): Promise<boolean>
-    analyze(entityKey: string, text: string, requestId: string, question?: string): Promise<string>
-    cancelAnalysis(requestId: string): Promise<void>
+    openAnalysis(id: string, entityKey: string, text: string): Promise<void>
+    closeAnalysis(id: string): Promise<void>
+    analysisText(): Promise<string | null>
+    analyze(question: string): Promise<string>
     /** 查看该实体的请求报文，合并 logs 里的错误（输入坞「查看轨迹」） */
     trace(entityKey: string): Promise<TraceRecord[]>
     /** 该实体会话日志（最近 N 条） */

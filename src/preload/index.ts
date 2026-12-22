@@ -168,8 +168,10 @@ const api: ParallaxApi = {
       invoke(IPC.sessionCurrent, entityKey) as Promise<EntitySessionSnapshot>,
     context: (entityKey) => invoke(IPC.sessionContext, entityKey) as Promise<ContextSnapshot>,
     selectionMenu: (text) => invoke(IPC.sessionSelectionMenu, text) as Promise<boolean>,
-    analyze: (entityKey, text, requestId, question) => invoke(IPC.sessionAnalyze, entityKey, text, requestId, question) as Promise<string>,
-    cancelAnalysis: (requestId) => invoke(IPC.sessionAnalyzeCancel, requestId),
+    openAnalysis: (id, entityKey, text) => invoke(IPC.sessionAnalysisOpen, id, entityKey, text),
+    closeAnalysis: (id) => invoke(IPC.sessionAnalysisClose, id),
+    analysisText: () => invoke(IPC.sessionAnalysisText) as Promise<string | null>,
+    analyze: (question) => invoke(IPC.sessionAnalyze, question) as Promise<string>,
     trace: (entityKey: string) =>
       invoke(IPC.sessionTrace, entityKey) as Promise<TraceRecord[]>,
     logs: (entityKey: string, limit?: number) =>

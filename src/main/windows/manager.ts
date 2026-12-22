@@ -42,6 +42,7 @@ const PAGE_BY_NAME: Record<WindowName, string> = {
   sidePanel: 'sidePanel',
   notification: 'notification',
   notificationContent: 'notificationContent',
+  selectionAnalysis: 'selectionAnalysis',
 }
 
 const isDevelopment = Boolean(process.env.ELECTRON_RENDERER_URL)
@@ -134,6 +135,78 @@ function boundsToRectangle(bounds: WindowBounds): Rectangle {
 
 export function getWindow(name: WindowName): BrowserWindow | null {
   return windows.get(name) ?? null
+}
+
+let selectionAnalysis: {
+  window: BrowserWindow
+  source: BrowserWindow
+  id: string
+  entityKey: string
+  text: string
+} | undefined
+
+export function getSelectionAnalysis(window: BrowserWindow | null): { entityKey: string; text: string } | null {
+  if (!selectionAnalysis || selectionAnalysis.window !== window) return null
+  return { entityKey: selectionAnalysis.entityKey, text: selectionAnalysis.text }
+}
+
+export function closeSelectionAnalysis(source: BrowserWindow | null, id: string): void {
+  if (selectionAnalysis?.source === source && selectionAnalysis.id === id) selectionAnalysis.window.destroy()
+}
+
+/** 分析窗口贴近对话旁较宽的一侧，并保持在当前显示器的工作区内。 */
+export async function openSelectionAnalysis(source: BrowserWindow, id: string, entityKey: string, text: string): Promise<void> {
+  const sourceBounds = source.getBounds()
+  const area = screen.getDisplayMatching(sourceBounds).workArea
+  const gap = 12
+  const left = sourceBounds.x - area.x - gap
+  const right = area.x + area.width - sourceBounds.x - sourceBounds.width - gap
+  const useRight = right >= left
+  const minWidth = Math.min(360, area.width)
+  const width = Math.min(540, area.width, Math.max(minWidth, left, right))
+  const height = Math.min(640, area.height)
+  const x = useRight ? sourceBounds.x + sourceBounds.width + gap : sourceBounds.x - gap - width
+  const y = sourceBounds.y + Math.round((sourceBounds.height - height) / 2)
+  const popupBounds = {
+    x: Math.max(area.x, Math.min(x, area.x + area.width - width)),
+    y: Math.max(area.y, Math.min(y, area.y + area.height - height)),
+    width,
+    height,
+  }
+  const window = new BrowserWindow({
+    ...popupBounds,
+    minWidth,
+    minHeight: Math.min(280, area.height),
+    show: false,
+    frame: false,
+    title: '分析选中内容',
+    icon: windowIcon,
+    webPreferences: baseWebPreferences(),
+  })
+  window.removeMenu()
+  const previous = selectionAnalysis?.window
+  selectionAnalysis = { window, source, id, entityKey, text }
+  windows.set('selectionAnalysis', window)
+  const closeWithSource = (): void => window.destroy()
+  source.once('closed', closeWithSource)
+  window.once('closed', () => {
+    source.removeListener('closed', closeWithSource)
+    if (selectionAnalysis?.window === window) {
+      selectionAnalysis = undefined
+      windows.delete('selectionAnalysis')
+    }
+  })
+  previous?.destroy()
+  try {
+    await loadRenderer(window, 'selectionAnalysis')
+    if (selectionAnalysis?.window !== window || window.isDestroyed()) return
+    if (!sameBounds(window.getBounds(), popupBounds)) window.setBounds(popupBounds)
+    window.show()
+  } catch (error) {
+    if (window.isDestroyed()) return
+    window.destroy()
+    throw error
+  }
 }
 
 /** 正文快照独立于通知队列，卡片移除后仍可阅读。 */

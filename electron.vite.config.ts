@@ -66,6 +66,7 @@ export default defineConfig({
           sidePanel: resolve(__dirname, 'src/renderer/sidePanel.html'),
           notification: resolve(__dirname, 'src/renderer/notification.html'),
           notificationContent: resolve(__dirname, 'src/renderer/notificationContent.html'),
+          selectionAnalysis: resolve(__dirname, 'src/renderer/selectionAnalysis.html'),
           capture: resolve(__dirname, 'src/renderer/capture.html'),
           ...appHtmlEntries(),
         },

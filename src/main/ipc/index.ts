@@ -99,6 +99,9 @@ import {
   getSummonMetrics,
   getWindow,
   getNotificationContent,
+  getSelectionAnalysis,
+  openSelectionAnalysis,
+  closeSelectionAnalysis,
   openSidePanel,
   closeSidePanel,
   toggleSidePanel,
@@ -179,25 +182,36 @@ export function registerIpcHandlers(): void {
       ]).popup({ window, callback: () => { setImmediate(() => resolve(false)) } })
     })
   })
-  const analyses = new Map<string, AbortController>()
-  ipcMain.handle(IPC.sessionAnalyze, async (event, entityKey: unknown, text: unknown, requestId: unknown, question: unknown) => {
-    const key = `${event.sender.id}:${asString(requestId)}`
-    if (analyses.has(key)) throw new Error('分析请求已存在')
+  ipcMain.handle(IPC.sessionAnalysisOpen, (event, id: unknown, entityKey: unknown, text: unknown) => {
+    const source = senderWindow(event)
+    const selected = asString(text)
+    if (!source || (source !== getWindow('conversation') && source !== getWindow('summon'))) return
+    if (!asString(id) || !asString(entityKey) || !selected.trim()) return
+    return openSelectionAnalysis(source, asString(id), asString(entityKey), selected)
+  })
+  ipcMain.handle(IPC.sessionAnalysisClose, (event, id: unknown) => closeSelectionAnalysis(senderWindow(event), asString(id)))
+  ipcMain.handle(IPC.sessionAnalysisText, (event) => getSelectionAnalysis(senderWindow(event))?.text ?? null)
+  const analyses = new WeakSet<Electron.WebContents>()
+  ipcMain.handle(IPC.sessionAnalyze, async (event, question: unknown) => {
+    const selection = getSelectionAnalysis(senderWindow(event))
+    const prompt = asString(question)
+    if (!selection || !prompt.trim()) throw new Error('缺少选区或分析问题')
+    const sender = event.sender
+    if (analyses.has(sender)) throw new Error('分析请求已存在')
     const controller = new AbortController()
-    analyses.set(key, controller)
+    analyses.add(sender)
     const cancel = (): void => controller.abort()
-    event.sender.once('destroyed', cancel)
+    sender.once('destroyed', cancel)
+    sender.once('render-process-gone', cancel)
     const timeout = setTimeout(cancel, 120_000)
     try {
-      return await analyzeSelection(asString(entityKey), asString(text), controller.signal, asString(question))
+      return await analyzeSelection(selection.entityKey, selection.text, controller.signal, prompt)
     } finally {
       clearTimeout(timeout)
-      event.sender.removeListener('destroyed', cancel)
-      analyses.delete(key)
+      sender.removeListener('destroyed', cancel)
+      sender.removeListener('render-process-gone', cancel)
+      analyses.delete(sender)
     }
-  })
-  ipcMain.handle(IPC.sessionAnalyzeCancel, (event, requestId: unknown) => {
-    analyses.get(`${event.sender.id}:${asString(requestId)}`)?.abort()
   })
   ipcMain.handle(IPC.sessionTrace, (_event, entityKey: unknown) =>
     readSessionTrace(asString(entityKey) || 'agent'),

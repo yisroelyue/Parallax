@@ -25,6 +25,7 @@ function fixture(platform = 'linux') {
   const timeouts = new Map()
   let nextTimeout = 0
   class Window extends EventEmitter {
+    destroyed = false
     visible = false
     focused = false
     sent = []
@@ -33,13 +34,20 @@ function fixture(platform = 'linux') {
     showOpacities = []
     constructor(options) {
       super()
+      this.options = options
       this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height }
       this.webContents = Object.assign(new EventEmitter(), {
         send: (channel, value) => { this.sent.push([channel, value]) },
         isDevToolsOpened: () => false,
       })
     }
-    isDestroyed() { return false }
+    isDestroyed() { return this.destroyed }
+    destroy() {
+      this.destroyed = true
+      this.visible = false
+      this.emit('closed')
+    }
+    removeMenu() {}
     isVisible() { return this.visible }
     isFocused() { return this.focused }
     setAlwaysOnTop() {}
@@ -139,6 +147,54 @@ test('首次加载期间再次按热键取消显示，关闭事件只隐藏对�
   let prevented = false
   card.emit('close', { preventDefault() { prevented = true } })
   assert.ok(prevented && !card.isVisible() && window.isVisible())
+})
+
+test('选区分析在副屏对话旁打开，替换和关闭均不影响对话窗', async () => {
+  const { manager, secondaryArea } = fixture()
+  manager.toggleSummon()
+  const card = manager.getWindow('conversation')
+  card.emit('ready-to-show')
+  card.setBounds({ x: -1100, y: 80, width: 450, height: 800 })
+
+  await manager.openSelectionAnalysis(card, 'first', 'agent', '第一段')
+  const first = manager.getWindow('selectionAnalysis')
+  const bounds = first.getBounds()
+  assert.deepEqual(bounds, { x: -638, y: 160, width: 540, height: 640 })
+  assert.ok(bounds.x + bounds.width <= secondaryArea.x + secondaryArea.width)
+  assert.equal(first.options.parent, undefined)
+  assert.equal(first.options.modal, undefined)
+  assert.equal(first.options.frame, false)
+  assert.equal(first.isVisible(), true)
+  assert.equal(card.isVisible(), true)
+  assert.deepEqual(manager.getSelectionAnalysis(first), { entityKey: 'agent', text: '第一段' })
+  assert.equal(manager.getSelectionAnalysis(card), null)
+
+  const opening = manager.openSelectionAnalysis(card, 'second', 'agent', '第二段')
+  const second = manager.getWindow('selectionAnalysis')
+  assert.equal(first.isDestroyed(), true)
+  manager.closeSelectionAnalysis(card, 'first')
+  assert.equal(second.isDestroyed(), false)
+  manager.closeSelectionAnalysis(card, 'second')
+  await opening
+  assert.equal(second.isVisible(), false)
+  assert.equal(manager.getWindow('selectionAnalysis'), null)
+  assert.equal(card.isVisible(), true)
+})
+
+test('对话靠右时分析窗口紧邻左侧，显示前校正初始坐标', async () => {
+  const { manager } = fixture('win32')
+  manager.toggleSummon()
+  const card = manager.getWindow('conversation')
+  card.emit('ready-to-show')
+  card.setBounds({ x: 1200, y: 0, width: 670, height: 1000 })
+
+  const opening = manager.openSelectionAnalysis(card, 'selection', 'agent', '选区')
+  const popup = manager.getWindow('selectionAnalysis')
+  popup.setBounds({ ...popup.getBounds(), x: 0, y: 0 })
+  await opening
+
+  assert.deepEqual(popup.getBounds(), { x: 648, y: 180, width: 540, height: 640 })
+  assert.equal(popup.isVisible(), true)
 })
 
 test('对话窗打开时多行输入只向上增高，任务栏底边不变', () => {

@@ -7,8 +7,8 @@ import type { BotCard } from '@shared/bot-protocol'
 import { parseEntityKey } from '@shared/session'
 import { chat } from '../chat'
 import MessageBubble from './MessageBubble.vue'
-import SelectionAnalysis from './SelectionAnalysis.vue'
 import { parseBotResult } from '../bot-result'
+import { useSelectionAnalysis } from '../selection-analysis'
 
 const emit = defineEmits<{ botInfo: [bot: BotCard] }>()
 const props = defineProps<{ entityKey: string }>()
@@ -31,7 +31,7 @@ function messageBot(message: ChatMessage): BotCard | undefined {
 }
 
 const container = ref<HTMLElement | null>(null)
-const selectionAnalysis = ref<InstanceType<typeof SelectionAnalysis> | null>(null)
+const openSelectionMenu = useSelectionAnalysis(() => props.entityKey)
 const content = ref<HTMLElement | null>(null)
 const showBackToBottom = ref(false)
 let positionedRequest = 0
@@ -179,7 +179,7 @@ onBeforeUnmount(() => contentObserver?.disconnect())
 
 <template>
   <div class="message-list-wrap">
-    <div ref="container" class="message-list" @scroll="handleScroll" @contextmenu="selectionAnalysis?.openMenu($event)">
+    <div ref="container" class="message-list" @scroll="handleScroll" @contextmenu="openSelectionMenu">
       <div ref="content" class="message-list-content">
         <div v-for="group in displayGroups" :key="group.key" class="message-card" :class="`message-card-${group.speaker}`">
           <MessageBubble
@@ -202,7 +202,6 @@ onBeforeUnmount(() => contentObserver?.disconnect())
         <span>回到底部</span>
       </button>
     </Transition>
-    <SelectionAnalysis ref="selectionAnalysis" :entity-key="entityKey" />
   </div>
 </template>
 
