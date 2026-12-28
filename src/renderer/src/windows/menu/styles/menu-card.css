@@ -332,8 +332,8 @@
   color: var(--accent-deep);
 }
 .menu-window[data-card] .compact-composer-action[aria-expanded='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
+  background: var(--palette-blue-9);
+  color: var(--palette-gray-1);
 }
 .menu-window[data-card] .compact-composer-action.stop:hover {
   background: var(--danger-soft);

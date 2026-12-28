@@ -488,6 +488,7 @@ export interface ParallaxApi {
     setHelp(open: boolean): Promise<void>
     openConversation(): Promise<void>
     toggleConversation(): Promise<void>
+    syncWindowVisibility(): Promise<void>
     moveConversation(position: ConversationPosition): Promise<void>
     bridge(value: unknown): Promise<boolean>
     onBridge(listener: (value: unknown) => void): () => void

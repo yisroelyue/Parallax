@@ -296,6 +296,7 @@ const api: ParallaxApi = {
     setHelp: (open: boolean) => invoke(IPC.summonHelp, open),
     openConversation: () => invoke(IPC.conversationOpen),
     toggleConversation: () => invoke(IPC.conversationToggle),
+    syncWindowVisibility: () => invoke(IPC.summonSyncWindowVisibility),
     moveConversation: position => invoke(IPC.conversationMove, position),
     bridge: (value: unknown) => invoke(IPC.conversationBridge, value),
     onBridge: listener => subscribe(IPC.conversationBridge, listener),

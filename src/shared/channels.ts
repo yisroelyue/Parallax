@@ -135,6 +135,7 @@ export const IPC = {
   conversationBridge: 'summon:conversation-bridge',
   conversationOpen: 'summon:conversation-open',
   conversationToggle: 'summon:conversation-toggle',
+  summonSyncWindowVisibility: 'summon:sync-window-visibility',
   conversationMove: 'summon:conversation-move',
   summonSetPinned: 'summon:set-pinned',
   summonGetPinned: 'summon:get-pinned',

@@ -380,6 +380,7 @@ function createSidePanelWindow(area: Rectangle): BrowserWindow {
     windows.delete('sidePanel')
     if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
     sidePanelBlurTimer = null
+    if (!appQuitting) windows.get('summon')?.webContents.send(IPC.sidePanelVisibilityChanged, false)
     void lockVault()
   })
   return window
@@ -411,6 +412,7 @@ export async function openSidePanel(page?: string): Promise<void> {
     if (page) target.webContents.send(IPC.sidePanelNavigate, page)
     target.webContents.send(IPC.sidePanelVisibilityChanged, true)
     target.show()
+    windows.get('summon')?.webContents.send(IPC.sidePanelVisibilityChanged, true)
     target.focus()
     target.webContents.invalidate()
   }
@@ -438,6 +440,7 @@ export function closeSidePanel(): void {
   // 保留当前页面与未保存草稿，密码本到期锁定时再通知渲染层清除。
   window.webContents.send(IPC.sidePanelVisibilityChanged, false)
   window.hide()
+  windows.get('summon')?.webContents.send(IPC.sidePanelVisibilityChanged, false)
   scheduleVaultAutoLock()
 }
 
@@ -880,6 +883,12 @@ export function toggleSummon(): void {
   const win = windows.get('conversation')
   // 未聚焦的普通窗口可能已被遮挡，快捷键应先唤回前台，再次按下才收起。
   if (conversationWanted && win?.isVisible() && win.isFocused()) hideConversation(true)
+  else showConversation()
+}
+
+/** 输入条按钮按开关状态切换。点击时焦点可能已从对话卡转到输入条。 */
+export function toggleConversationFromSummon(): void {
+  if (conversationWanted) hideConversation()
   else showConversation()
 }
 

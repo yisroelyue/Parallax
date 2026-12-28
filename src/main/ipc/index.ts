@@ -109,7 +109,7 @@ import {
   hideSummon,
   placeWindow,
   resizeSummon,
-  toggleSummon,
+  toggleConversationFromSummon,
   hideConversation, showConversation, moveConversation, setSummonHelp, setSummonMousePassthrough,
   getSummonPinned,
   setSummonPinned,
@@ -426,7 +426,13 @@ export function registerIpcHandlers(): void {
     if (senderWindow(event) === getWindow('summon')) showConversation()
   })
   ipcMain.handle(IPC.conversationToggle, event => {
-    if (senderWindow(event) === getWindow('summon')) toggleSummon()
+    if (senderWindow(event) === getWindow('summon')) toggleConversationFromSummon()
+  })
+  ipcMain.handle(IPC.summonSyncWindowVisibility, event => {
+    const dock = getWindow('summon')
+    if (!dock || senderWindow(event) !== dock) return
+    dock.webContents.send(IPC.conversationVisible, getWindow('conversation')?.isVisible() ?? false)
+    dock.webContents.send(IPC.sidePanelVisibilityChanged, getWindow('sidePanel')?.isVisible() ?? false)
   })
   ipcMain.handle(IPC.conversationMove, async (event, position: unknown) => {
     if (senderWindow(event) !== getWindow('conversation')) return

@@ -217,6 +217,7 @@ const cardMode = true
 const props = defineProps<{ conversationWindow?: boolean }>()
 const cardExpanded = computed(() => Boolean(props.conversationWindow))
 const conversationVisible = ref(false)
+const sidePanelVisible = ref(false)
 const helpOpen = ref(false)
 const messageCardReopened = ref(false)
 /** 状态栏输入卡「更多」横向菜单。 */
@@ -350,7 +351,15 @@ function toggleConversation(): Promise<void> {
   return window.parallax.summon.toggleConversation()
 }
 
-function toggleSidePanel(): Promise<void> {
+let pressClosesSidePanel = false
+
+function handleSidePanelPress(): void {
+  // 按住期间资料窗口可能因失焦自动收起，松开时仍执行按下时的关闭意图。
+  pressClosesSidePanel = sidePanelVisible.value
+}
+
+function toggleSidePanel(event: MouseEvent): Promise<void> {
+  if (event.detail > 0 && pressClosesSidePanel) return window.parallax.sidePanel.close()
   return window.parallax.sidePanel.toggle()
 }
 
@@ -1322,6 +1331,8 @@ onMounted(async () => {
   if (cardExpanded.value) cleanup.push(connectConversation())
   else {
     cleanup.push(serveConversation(conversationVisible, clearCurrentContext))
+    cleanup.push(api.sidePanel.onVisibilityChanged(visible => { sidePanelVisible.value = visible }))
+    void api.summon.syncWindowVisibility()
     cardMetrics.value = await api.summon.getMetrics().catch(() => null)
     void api.summon.setHelp(false)
     scheduleCardResize()
@@ -1663,12 +1674,16 @@ function closeWindow(): void {
                         @pointerdown="handleMessageCardPress" @click="toggleMessageCard">
                   <IconMessageDots :size="17" :stroke-width="1.8" aria-hidden="true"/>
                 </button>
-                <button type="button" class="compact-composer-action" title="打开或收起对话卡" aria-label="打开或收起对话卡"
+                <button type="button" class="compact-composer-action" :aria-expanded="conversationVisible"
+                        :title="conversationVisible ? '收起对话卡' : '打开对话卡'"
+                        :aria-label="conversationVisible ? '收起对话卡' : '打开对话卡'"
                         @click="toggleConversation">
                   <IconPerspective :size="17" :stroke-width="1.8" aria-hidden="true"/>
                 </button>
-                <button type="button" class="compact-composer-action" title="打开或关闭资料窗口" aria-label="打开或关闭资料窗口"
-                        @click="toggleSidePanel">
+                <button type="button" class="compact-composer-action" :aria-expanded="sidePanelVisible"
+                        :title="sidePanelVisible ? '收起资料窗口' : '打开资料窗口'"
+                        :aria-label="sidePanelVisible ? '收起资料窗口' : '打开资料窗口'"
+                        @pointerdown="handleSidePanelPress" @click="toggleSidePanel">
                   <IconLayoutSidebar :size="17" :stroke-width="1.8" aria-hidden="true"/>
                 </button>
                 <button v-if="chat.busy" type="button" class="compact-composer-action send stop"
