@@ -5,12 +5,12 @@ import { parseEntityKey } from '../../shared/session'
 import { IPC } from '../../shared/channels'
 import { onAgentEvent } from './agent-host'
 import { listArtifacts, onArtifactDelivered, openArtifact } from './artifacts'
-import { getWindow, openNotificationContent, setNotificationCount, showSummon } from '../windows/manager'
+import { getWindow, openNotificationContent, setNotificationCount, sendToConversation, showConversation } from '../windows/manager'
 
 const visible: DesktopNotification[] = []
 const pending: DesktopNotification[] = []
 let initialized = false
-let summonInputEntity = 'agent'
+let conversationInputEntity = 'agent'
 
 function sync(): void {
   setNotificationCount(visible.length)
@@ -64,8 +64,8 @@ function dismissQuestions(entityKey: string, questionId?: string): void {
 /** 仅当输入框正在显示对应会话时，提问通知才是重复入口。 */
 export function setNotificationInputContext(entityKey: string): void {
   if (!parseEntityKey(entityKey)) return
-  summonInputEntity = entityKey
-  if (getWindow('summon')?.isFocused() || getWindow('conversation')?.isFocused()) dismissQuestions(entityKey)
+  conversationInputEntity = entityKey
+  if (getWindow('conversation')?.isFocused()) dismissQuestions(entityKey)
 }
 
 export async function openNotification(id: string): Promise<void> {
@@ -76,17 +76,9 @@ export async function openNotification(id: string): Promise<void> {
   } else if (item.type === 'message' && item.openMode === 'content') {
     await openNotificationContent(item)
   } else {
-    showSummon()
     const entity = item.entityKey ? parseEntityKey(item.entityKey) : null
-    if (entity) {
-      const target = getWindow('summon')
-      const send = () => {
-        if (!target || target.isDestroyed()) return
-        target.webContents.send(IPC.agentEvent, { type: 'task.open', payload: { entity } })
-      }
-      if (target?.webContents.isLoading()) target.webContents.once('did-finish-load', send)
-      else send()
-    }
+    if (entity) sendToConversation(IPC.agentEvent, { type: 'task.open', payload: { entity } })
+    else showConversation()
   }
   dismissNotification(id)
 }
@@ -102,8 +94,7 @@ function acceptAgentEvent(event: AgentServerMessage): void {
     if (!event.sessionId || !Array.isArray(questions) || !questions.length) return
     const questionId = String(payload.questionId ?? '')
     if (!questionId) return
-    const summon = getWindow('summon')
-    if ((summon?.isFocused() || getWindow('conversation')?.isFocused()) && (summonInputEntity === event.sessionId || event.sessionId.startsWith('run:'))) return
+    if (getWindow('conversation')?.isFocused() && (conversationInputEntity === event.sessionId || event.sessionId.startsWith('run:'))) return
     if ([...visible, ...pending].some(item => item.questionId === questionId)) return
     enqueue({ type: 'question', title: '收到一条提问', body: questions[0].question,
       entityKey: event.sessionId, questionId, questions })

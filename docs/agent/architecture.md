@@ -25,14 +25,14 @@ src/
 │  ├─ testing/              # 测试桥（旁路，仅 --parallax-test-mode 加载）：mode.ts（检测/隔离）、
 │  │                        #   bridge.ts（stdio JSONL 控制通道，转发到既有 service）
 │  └─ windows/manager.ts    # BrowserWindow 创建、几何、失焦隐藏（apps 窗口不走这里）；
-│                           #   summon 任务栏输入卡、conversation 对话窗与 sidePanel 资料窗口（见 [唤出卡](./summon.md)）
+│                           #   conversation 对话卡与 sidePanel 资料窗口（见 [唤出卡](./summon.md)）
 ├─ preload/index.ts         # contextBridge 暴露 window.parallax，结构见 ParallaxApi（shared/types）
 ├─ shared/                  # 主/渲染共用：channels（IPC 通道名集中定义）、types（AppSettings、
 │  │                        #   ApiProfile、ParallaxApi 等）、agent-protocol、bot-protocol、session（实体 key
 │  │                        #   与会话快照/日志类型）、chat（消息落盘编解码）、attachments、platform（平台预设）、
 │  │                        #   capture（桌面采集页协议）、frame-diff（帧差判定共用实现）、testing-protocol（测试控制协议）
 └─ renderer/
-   ├─ summon.html              # 唤出卡 HTML 入口（无启动动画，挂载 MenuApp）
+   ├─ conversation.html        # 对话卡 HTML 入口
    ├─ sidePanel.html           # 资料窗口 HTML 入口
    ├─ capture.html             # 桌面视频流隐藏采集页入口（无界面，桌面工具按需创建）
    └─ src/
@@ -53,4 +53,4 @@ assets/                     # 字体、图标、SVG（打包进安装包）
 
 ## 功能范围
 
-已实现：唤出卡（消息卡只显示最新一条消息，对话卡显示完整对话；复用 `MenuApp` 并隐藏完整窗口外壳，详见 [唤出卡](./summon.md)）、独立资料窗口（当前任务、待办、记忆、成品、密码本、设置；默认屏幕左侧 20% 宽、90% 高，可切右侧）、消息流（Markdown + mermaid、工具步骤、提问卡、`/` 命令、流式排队、↑↓ 输入历史、清空并新开会话、`/retry`、`/compact`、`/status`）、主 Agent 会话、会话型、任务型与无状态 Bot（通过 `delegate_to_bot` 委托或输入框直接调用，按任务类型分流结果；生命周期、可见性与存储见 [会话文档](./sessions.md)）、桌面与浏览器工具（均以工具组接入 Agent 并支持分配给 Bot；详见[自动化文档](./automation.md)）、用户 Bot（`~/.parallax/bots/<id>/` 协议目录，`bot.json` + `tools.js` 自有工具由主进程加载）、定时提醒与定时任务（`schedule_wake`，应用运行中才触发，靠 `powerMonitor` 重启定时器）、附件（按实体会话落盘）、Markdown Viewer（双击 .md 走「打开方式」→ Parallax，一文件一窗口；窗口菜单：文件[打开]、编辑[阅读/编辑模式切换]、Ctrl+S 保存写回、未保存关窗确认，空态提供「打开文件」按钮）。联系人等完整窗口功能仍保留代码，但不在卡片中开放入口。
+已实现：对话卡（`MenuApp` 承载完整对话与输入，详见 [唤出卡](./summon.md)）、独立资料窗口（当前任务、待办、记忆、成品、密码本、设置；默认屏幕左侧 20% 宽、90% 高，可切右侧）、消息流（Markdown + mermaid、工具步骤、提问卡、`/` 命令、流式排队、↑↓ 输入历史、清空并新开会话、`/retry`、`/compact`、`/status`）、主 Agent 会话、会话型、任务型与无状态 Bot（通过 `delegate_to_bot` 委托或输入框直接调用，按任务类型分流结果；生命周期、可见性与存储见 [会话文档](./sessions.md)）、桌面与浏览器工具（均以工具组接入 Agent 并支持分配给 Bot；详见[自动化文档](./automation.md)）、用户 Bot（`~/.parallax/bots/<id>/` 协议目录，`bot.json` + `tools.js` 自有工具由主进程加载）、定时提醒与定时任务（`schedule_wake`，应用运行中才触发，靠 `powerMonitor` 重启定时器）、附件（按实体会话落盘）、Markdown Viewer（双击 .md 走「打开方式」→ Parallax，一文件一窗口；窗口菜单：文件[打开]、编辑[阅读/编辑模式切换]、Ctrl+S 保存写回、未保存关窗确认，空态提供「打开文件」按钮）。联系人等完整窗口功能仍保留代码，但不在卡片中开放入口。

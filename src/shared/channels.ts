@@ -8,7 +8,6 @@ export const IPC = {
   settingsChanged: 'settings:changed',
   sidePanelOpen: 'side-panel:open',
   sidePanelClose: 'side-panel:close',
-  sidePanelToggle: 'side-panel:toggle',
   sidePanelNavigate: 'side-panel:navigate',
   sidePanelVisibilityChanged: 'side-panel:visibility-changed',
   notificationVisible: 'notification:visible',
@@ -128,27 +127,11 @@ export const IPC = {
   captureChanged: 'capture:changed',
 
   /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 显示时聚焦输入框 */
-  summonResize: 'summon:resize',
-  summonHide: 'summon:hide',
-  summonHelp: 'summon:help',
-  conversationVisible: 'summon:conversation-visible',
-  conversationBridge: 'summon:conversation-bridge',
-  conversationOpen: 'summon:conversation-open',
-  conversationToggle: 'summon:conversation-toggle',
-  summonSyncWindowVisibility: 'summon:sync-window-visibility',
-  conversationMove: 'summon:conversation-move',
-  summonSetPinned: 'summon:set-pinned',
-  summonGetPinned: 'summon:get-pinned',
-  summonFocusInput: 'summon:focus-input',
-  /** 失焦时仅隐藏消息卡，输入卡保持常驻。 */
-  summonDismissMessage: 'summon:dismiss-message',
-  /** 主进程下发紧凑态尺寸上限（显示/切换显示器时推送）。 */
-  summonMetrics: 'summon:metrics',
-  /** 主进程拉起卡片时通知渲染层回到紧凑态。 */
-  summonReset: 'summon:reset',
-  summonGetMetrics: 'summon:get-metrics',
-  /** 输入卡上方透明预留区的鼠标穿透开关。 */
-  summonSetMousePassthrough: 'summon:set-mouse-passthrough',
+  conversationHide: 'conversation:hide',
+  conversationMove: 'conversation:move',
+  conversationReady: 'conversation:ready',
+  conversationFocusInput: 'conversation:focus-input',
+  conversationHidden: 'conversation:hidden',
 
   windowPlace: 'window:place',
   windowShow: 'window:show',

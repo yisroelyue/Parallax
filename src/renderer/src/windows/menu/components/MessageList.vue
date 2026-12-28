@@ -30,6 +30,11 @@ function messageBot(message: ChatMessage): BotCard | undefined {
   return activeBot.value
 }
 
+const transientBot = computed(() => {
+  const entity = parseEntityKey(chat.transient.runningKey ?? chat.transient.entityKey)
+  return entity?.kind === 'bot' ? chat.state.bots.find(bot => bot.id === entity.id) : undefined
+})
+
 const container = ref<HTMLElement | null>(null)
 const openSelectionMenu = useSelectionAnalysis(() => props.entityKey)
 const content = ref<HTMLElement | null>(null)
@@ -194,6 +199,18 @@ onBeforeUnmount(() => contentObserver?.disconnect())
             @open-bot="chat.switchEntity({ kind: 'bot', id: $event })"
           />
         </div>
+        <div v-if="chat.transient.message" class="message-card">
+          <MessageBubble
+            :message="chat.transient.message"
+            :entity-key="chat.transient.entityKey"
+            :bot="transientBot"
+            :failed="chat.transient.failed"
+            @bot-info="emit('botInfo', $event)"
+          />
+        </div>
+        <p v-else-if="chat.transient.runningKey && !chat.transient.questionKey" class="message-card" role="status">
+          {{ transientBot?.name ?? 'Bot' }}正在执行…
+        </p>
       </div>
     </div>
     <Transition name="back-to-bottom">

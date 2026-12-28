@@ -8,7 +8,7 @@ import type {
 } from './attachments'
 import type { BotCard, BotRulesSnapshot, BotWelcomePage } from './bot-protocol'
 import type { AgentSessionHistoryItem, EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
-import type { ConversationPosition, SummonMetrics } from './summon'
+import type { ConversationPosition } from './summon'
 
 export type ApiProtocol = 'openai' | 'anthropic'
 
@@ -59,7 +59,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'conversation' | 'summon' | 'sidePanel' | 'notification' | 'notificationContent' | 'selectionAnalysis'
+export type WindowName = 'conversation' | 'sidePanel' | 'notification' | 'notificationContent' | 'selectionAnalysis'
 
 export interface WindowBounds {
   x: number
@@ -327,7 +327,6 @@ export interface ParallaxApi {
   sidePanel: {
     open(page?: 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings'): Promise<void>
     close(): Promise<void>
-    toggle(): Promise<void>
     onNavigate(listener: (page: string) => void): () => void
     onVisibilityChanged(listener: (visible: boolean) => void): () => void
   }
@@ -481,33 +480,12 @@ export interface ParallaxApi {
     getMenuLayout(): Promise<MenuLayout | null>
     saveMenuLayout(layout: MenuLayout): Promise<void>
   }
-  summon: {
-    /** 上报卡片实际高度，主进程保持输入卡底部居中。 */
-    resize(height: number): Promise<void>
+  conversation: {
     hide(): Promise<void>
-    setHelp(open: boolean): Promise<void>
-    openConversation(): Promise<void>
-    toggleConversation(): Promise<void>
-    syncWindowVisibility(): Promise<void>
-    moveConversation(position: ConversationPosition): Promise<void>
-    bridge(value: unknown): Promise<boolean>
-    onBridge(listener: (value: unknown) => void): () => void
-    onVisible(listener: (visible: boolean) => void): () => void
-    /** 固定后免于失焦隐藏；状态保留至应用退出。 */
-    setPinned(pinned: boolean): Promise<boolean>
-    getPinned(): Promise<boolean>
-    /** 卡片每次显示时主进程推送，用于聚焦输入框并刷新主题 */
+    move(position: ConversationPosition): Promise<void>
+    ready(): Promise<void>
     onFocusInput(listener: () => void): () => void
-    /** 失焦时清掉消息卡当前展示，保留输入卡与对话记录。 */
-    onDismissMessage(listener: () => void): () => void
-    /** 主进程推送紧凑态尺寸上限（显示或切换显示器时） */
-    onMetrics(listener: (metrics: SummonMetrics) => void): () => void
-    /** 主进程拉起卡片时推送，渲染层据此回到紧凑态 */
-    onReset(listener: (hidden: boolean) => void): () => void
-    /** 主动读取当前显示器下的尺寸上限（首次挂载时使用）；非卡片窗口返回 null */
-    getMetrics(): Promise<SummonMetrics | null>
-    /** 输入卡上方透明预留区不拦截鼠标，事件继续转发给渲染层判断命中。 */
-    setMousePassthrough(ignore: boolean): Promise<void>
+    onHidden(listener: () => void): () => void
   }
   window: {
     place(bounds: WindowBounds): Promise<void>

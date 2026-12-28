@@ -12,7 +12,7 @@ export interface BotTaskSummary extends BotTaskRecord {
   status: SessionStatus
 }
 
-/** 一次性结果只用于消息卡展示，不写入主 Agent 会话。 */
+/** 一次性结果用于对话卡临时展示，不写入主 Agent 会话。 */
 export interface BotResultNotice {
   executionId: string
   botId: string

@@ -104,7 +104,7 @@ function delegate(botId = 'wake-one', wakeAgent?: boolean): Call {
   return { name: 'delegate_to_bot', args: { botId, task: '检查页面', ...(wakeAgent === undefined ? {} : { wakeAgent }) } }
 }
 
-test('一次性委托：成功、失败与取消只推一次消息卡结果，不通知或唤醒 Agent', async () => {
+test('一次性委托：成功、失败与取消只推一次一次性结果，不通知或唤醒 Agent', async () => {
   const dir = join(home, 'bots', 'once-bot')
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, 'bot.json'), JSON.stringify({
@@ -117,7 +117,7 @@ test('一次性委托：成功、失败与取消只推一次消息卡结果，�
     const f = await fixture((kind, index) => {
       if (kind === 'agent') return index === 0 ? { calls: [delegate('once-bot', true)] } : { content: '已交给 Bot' }
       if (outcome === 'failed') return { calls: [{ name: 'notify_agent', args: { message: '不得注入的中间消息', wakeAgent: true } }] }
-      return { content: '只属于消息卡的结果', ...(outcome === 'cancelled' ? { hold: held.promise } : {}) }
+      return { content: '独立的一次性结果', ...(outcome === 'cancelled' ? { hold: held.promise } : {}) }
     })
     try {
       f.start('agent', '@once-bot 检查页面'); await f.done()
@@ -130,7 +130,7 @@ test('一次性委托：成功、失败与取消只推一次消息卡结果，�
       assert.equal((results[0].payload?.result as { status: string }).status, outcome)
       assert.equal(f.counts.agent, 2)
       assert.ok(!(await f.messages()).some(message => message.internalEvent))
-      assert.ok(!JSON.stringify(await f.messages()).includes('只属于消息卡的结果'))
+      assert.ok(!JSON.stringify(await f.messages()).includes('独立的一次性结果'))
       assert.ok(!JSON.stringify(await f.service.contextSnapshot('agent')).includes('不得注入的中间消息'))
       assert.equal((await f.service.listTasks()).length, 0)
       const result = results[0].payload?.result as { executionId: string }

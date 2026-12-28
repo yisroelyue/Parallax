@@ -1,6 +1,6 @@
-# 一次性 Bot 委托结果通过消息卡事件展示，不写主 Agent 通知。
+# 一次性 Bot 委托结果通过一次性结果事件展示，不写主 Agent 通知。
 name: bot-agent-delegation
-description: 主 Agent 委托翻译 Bot，结果仅通过消息卡展示
+description: 主 Agent 委托翻译 Bot，结果在对话卡临时展示
 timeoutMs: 180000
 steps:
   - send:

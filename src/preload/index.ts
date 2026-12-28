@@ -33,7 +33,6 @@ import type {
   TraceRecord,
   WindowBounds,
 } from '../shared/types'
-import type { SummonMetrics } from '../shared/summon'
 import { toPlain } from '../shared/plain'
 
 /**
@@ -138,7 +137,6 @@ const api: ParallaxApi = {
   sidePanel: {
     open: (page) => invoke(IPC.sidePanelOpen, page),
     close: () => invoke(IPC.sidePanelClose),
-    toggle: () => invoke(IPC.sidePanelToggle),
     onNavigate: (listener) => subscribe(IPC.sidePanelNavigate, listener),
     onVisibilityChanged: (listener) => subscribe(IPC.sidePanelVisibilityChanged, listener),
   },
@@ -290,26 +288,12 @@ const api: ParallaxApi = {
     saveContactOrder: (order: string[]) => invoke(IPC.prefsSaveContactOrder, order) as Promise<UiSettings>,
     saveMenuLayout: (layout: MenuLayout) => invoke(IPC.prefsSaveMenuLayout, layout) as Promise<void>,
   },
-  summon: {
-    resize: (height) => invoke(IPC.summonResize, height),
-    hide: () => invoke(IPC.summonHide),
-    setHelp: (open: boolean) => invoke(IPC.summonHelp, open),
-    openConversation: () => invoke(IPC.conversationOpen),
-    toggleConversation: () => invoke(IPC.conversationToggle),
-    syncWindowVisibility: () => invoke(IPC.summonSyncWindowVisibility),
-    moveConversation: position => invoke(IPC.conversationMove, position),
-    bridge: (value: unknown) => invoke(IPC.conversationBridge, value),
-    onBridge: listener => subscribe(IPC.conversationBridge, listener),
-    onVisible: listener => subscribe(IPC.conversationVisible, listener),
-    setPinned: (pinned: boolean) => invoke(IPC.summonSetPinned, pinned) as Promise<boolean>,
-    getPinned: () => invoke(IPC.summonGetPinned) as Promise<boolean>,
-    onFocusInput: (listener: () => void) => subscribe(IPC.summonFocusInput, listener),
-    onDismissMessage: (listener: () => void) => subscribe(IPC.summonDismissMessage, listener),
-    onMetrics: (listener: (metrics: SummonMetrics) => void) =>
-      subscribe(IPC.summonMetrics, listener),
-    onReset: (listener: (hidden: boolean) => void) => subscribe(IPC.summonReset, listener),
-    getMetrics: () => invoke(IPC.summonGetMetrics) as Promise<SummonMetrics | null>,
-    setMousePassthrough: (ignore: boolean) => invoke(IPC.summonSetMousePassthrough, ignore),
+  conversation: {
+    hide: () => invoke(IPC.conversationHide),
+    move: position => invoke(IPC.conversationMove, position),
+    ready: () => invoke(IPC.conversationReady),
+    onFocusInput: listener => subscribe(IPC.conversationFocusInput, listener),
+    onHidden: listener => subscribe(IPC.conversationHidden, listener),
   },
   window: {
     place: (bounds: WindowBounds) => invoke(IPC.windowPlace, bounds),

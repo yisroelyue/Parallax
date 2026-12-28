@@ -95,8 +95,6 @@ import { dismissNotification, openNotification, visibleNotifications } from '../
 import { setNotificationInputContext } from '../services/notifications'
 import {
   broadcast,
-
-  getSummonMetrics,
   getWindow,
   getNotificationContent,
   getSelectionAnalysis,
@@ -104,15 +102,12 @@ import {
   closeSelectionAnalysis,
   openSidePanel,
   closeSidePanel,
-  toggleSidePanel,
   positionSidePanel,
-  hideSummon,
   placeWindow,
-  resizeSummon,
-  toggleConversationFromSummon,
-  hideConversation, showConversation, moveConversation, setSummonHelp, setSummonMousePassthrough,
-  getSummonPinned,
-  setSummonPinned,
+  hideConversation,
+  moveConversation,
+  markConversationReady,
+  sendToConversation,
   resizeNotification,
   toggleWindowMaximized,
 } from '../windows/manager'
@@ -141,15 +136,12 @@ export function registerIpcHandlers(): void {
     openSidePanel(['task', 'todos', 'memory', 'artifacts', 'vault', 'settings'].includes(asString(page)) ? asString(page) : undefined),
   )
   ipcMain.handle(IPC.sidePanelClose, () => closeSidePanel())
-  ipcMain.handle(IPC.sidePanelToggle, event => {
-    if (senderWindow(event) === getWindow('summon')) toggleSidePanel()
-  })
   ipcMain.handle(IPC.notificationVisible, () => visibleNotifications())
   ipcMain.handle(IPC.notificationDismiss, (_event, id: unknown) => dismissNotification(asString(id)))
   ipcMain.handle(IPC.notificationOpen, (_event, id: unknown) => openNotification(asString(id)))
   ipcMain.handle(IPC.notificationContent, (event) => getNotificationContent(senderWindow(event)))
   ipcMain.handle(IPC.notificationInputContext, (event, entityKey: unknown) => {
-    if (senderWindow(event) === getWindow('summon') || senderWindow(event) === getWindow('conversation')) setNotificationInputContext(asString(entityKey))
+    if (senderWindow(event) === getWindow('conversation')) setNotificationInputContext(asString(entityKey))
   })
   ipcMain.handle(IPC.notificationResize, (event, height: unknown) => {
     if (senderWindow(event) === getWindow('notification')) resizeNotification(Number(height))
@@ -185,7 +177,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.sessionAnalysisOpen, (event, id: unknown, entityKey: unknown, text: unknown) => {
     const source = senderWindow(event)
     const selected = asString(text)
-    if (!source || (source !== getWindow('conversation') && source !== getWindow('summon'))) return
+    if (!source || source !== getWindow('conversation')) return
     if (!asString(id) || !asString(entityKey) || !selected.trim()) return
     return openSelectionAnalysis(source, asString(id), asString(entityKey), selected)
   })
@@ -231,7 +223,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.tasksOpen, async (_event, taskId: string) => {
     const task = (await listTasks()).find(item => item.id === taskId)
     if (!task) throw new Error('任务不存在')
-    broadcast(IPC.agentEvent, { type: 'task.open', payload: { entity: { kind: 'bot', id: task.botId, taskId: task.id } } })
+    sendToConversation(IPC.agentEvent, { type: 'task.open', payload: { entity: { kind: 'bot', id: task.botId, taskId: task.id } } })
   })
   ipcMain.handle(IPC.sessionClear, (_event, entityKey: unknown) =>
     clearEntitySession(asString(entityKey) || 'agent'),
@@ -408,31 +400,12 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.prefsSaveContactOrder, (_event, order: unknown) => saveContactOrder(order))
   ipcMain.handle(IPC.prefsSaveMenuLayout, (_event, layout: unknown) => saveMenuLayout(layout))
 
-  // 唤出卡只接受自身窗口的调用，避免其他渲染窗口误改卡片几何/可见性
-  ipcMain.handle(IPC.summonResize, (event, height: number) => {
-    if (senderWindow(event) === getWindow('summon')) resizeSummon(height)
-  })
-  ipcMain.handle(IPC.summonHide, event => {
+  ipcMain.handle(IPC.conversationHide, event => {
     if (senderWindow(event) === getWindow('conversation')) hideConversation()
-    else if (senderWindow(event) === getWindow('summon')) hideSummon()
   })
-  ipcMain.handle(IPC.summonHelp, (event, open) => {
-    if (senderWindow(event) === getWindow('summon')) setSummonHelp(open === true)
-  })
-  ipcMain.handle(IPC.summonSetMousePassthrough, (event, ignore) => {
-    if (senderWindow(event) === getWindow('summon')) setSummonMousePassthrough(ignore === true)
-  })
-  ipcMain.handle(IPC.conversationOpen, event => {
-    if (senderWindow(event) === getWindow('summon')) showConversation()
-  })
-  ipcMain.handle(IPC.conversationToggle, event => {
-    if (senderWindow(event) === getWindow('summon')) toggleConversationFromSummon()
-  })
-  ipcMain.handle(IPC.summonSyncWindowVisibility, event => {
-    const dock = getWindow('summon')
-    if (!dock || senderWindow(event) !== dock) return
-    dock.webContents.send(IPC.conversationVisible, getWindow('conversation')?.isVisible() ?? false)
-    dock.webContents.send(IPC.sidePanelVisibilityChanged, getWindow('sidePanel')?.isVisible() ?? false)
+  ipcMain.handle(IPC.conversationReady, event => {
+    const window = senderWindow(event)
+    if (window) markConversationReady(window)
   })
   ipcMain.handle(IPC.conversationMove, async (event, position: unknown) => {
     if (senderWindow(event) !== getWindow('conversation')) return
@@ -440,32 +413,6 @@ export function registerIpcHandlers(): void {
     moveConversation(position)
     await saveConversationPosition(position)
   })
-  // 仅允许两个聊天窗口互发，隐藏时停止传输展示快照。
-  ipcMain.handle(IPC.conversationBridge, (event, value) => {
-    const sender = senderWindow(event)
-    const dock = getWindow('summon')
-    const card = getWindow('conversation')
-    if (!sender || !dock || !card) return false
-    if (sender === card && value === 'ready' && !card.isVisible()) return false
-    if (sender === dock && card.isVisible()) card.webContents.send(IPC.conversationBridge, value)
-    else if (sender === card) dock.webContents.send(IPC.conversationBridge, value)
-    else return false
-    return true
-  })
-  ipcMain.handle(IPC.summonSetPinned, (event, pinned: unknown) => {
-    if (senderWindow(event) !== getWindow('summon')) return false
-    return setSummonPinned(pinned === true)
-  })
-  ipcMain.handle(IPC.summonGetPinned, (event) => {
-    if (senderWindow(event) !== getWindow('summon')) return false
-    return getSummonPinned()
-  })
-  ipcMain.handle(IPC.summonGetMetrics, (event) => {
-    if (senderWindow(event) !== getWindow('summon')) return null
-    event.sender.send(IPC.conversationVisible, Boolean(getWindow('conversation')?.isVisible()))
-    return getSummonMetrics()
-  })
-
   ipcMain.handle(IPC.windowPlace, (event, bounds: WindowBounds) => {
     const window = senderWindow(event)
     if (window) placeWindow(window, bounds)

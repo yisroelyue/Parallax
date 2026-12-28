@@ -11,7 +11,7 @@ async function boot(): Promise<void> {
   } catch {
     // preload 未就绪时保持默认深色
   }
-  createApp(MenuApp, { conversationWindow: true }).mount('#app')
+  createApp(MenuApp).mount('#app')
 }
 
 void boot()

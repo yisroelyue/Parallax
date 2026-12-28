@@ -1,4 +1,4 @@
-/** 验证对话卡独立拖动、输入锚点与仅本次运行的位置记忆。 */
+/** 验证对话卡显隐、位置记忆与首次打开时的事件交付。 */
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { EventEmitter } = require('node:events')
@@ -21,7 +21,6 @@ function fixture(platform = 'linux') {
   const display = { workArea: area, bounds: { ...area, height: 1080 } }
   const secondaryArea = { x: -1560, y: 40, width: 1560, height: 1040 }
   const secondaryDisplay = { workArea: secondaryArea, bounds: { ...secondaryArea, width: 1600, x: -1600 } }
-  const intervals = []
   const timeouts = new Map()
   let nextTimeout = 0
   class Window extends EventEmitter {
@@ -74,32 +73,26 @@ function fixture(platform = 'linux') {
     if (name.endsWith('/channels')) return { IPC }
     if (name.endsWith('/registry')) return { APP_REGISTRY: [] }
     if (name.endsWith('/types')) return { ipcNamespaceArguments: () => [] }
-    if (name.endsWith('/taskbar')) return {
-      bindTaskbarOwner() {}, taskbarBounds: () => ({ x: 0, y: 1040, width: 1920, height: 40 }),
-    }
     return {}
   }, {
     __dirname: '.', process: { env: {}, platform },
     setTimeout: callback => { timeouts.set(++nextTimeout, callback); return nextTimeout },
-    clearTimeout: id => timeouts.delete(id), clearInterval() {},
-    setInterval: callback => { intervals.push(callback); return intervals.length },
+    clearTimeout: id => timeouts.delete(id),
   })
-  const window = manager.createSummonWindow()
-  window.emit('ready-to-show')
-  return { manager, window, intervals, timeouts, IPC, secondaryArea, constants }
+  return { manager, timeouts, IPC, secondaryArea }
 }
 
 test('Windows 对话窗每次透明显示，快速收起后只恢复当前唤起的透明度', () => {
   const { manager, timeouts } = fixture('win32')
-  manager.toggleSummon()
+  manager.toggleConversation()
   const card = manager.getWindow('conversation')
   card.emit('ready-to-show')
   assert.deepEqual(card.showOpacities, [0])
   assert.equal(timeouts.size, 1)
-  manager.toggleSummon()
+  manager.toggleConversation()
   assert.equal(timeouts.size, 0)
 
-  manager.toggleSummon()
+  manager.toggleConversation()
   assert.equal(card.opacity, 0)
   assert.equal(timeouts.size, 1)
   const [id, reveal] = timeouts.entries().next().value
@@ -107,51 +100,69 @@ test('Windows 对话窗每次透明显示，快速收起后只恢复当前唤起
   reveal()
   assert.equal(card.opacity, 1)
 
-  manager.toggleSummon()
-  manager.toggleSummon()
+  manager.toggleConversation()
+  manager.toggleConversation()
   assert.deepEqual(card.showOpacities, [0, 0, 0])
 })
 
-test('热键创建独立对话窗，拖动、收起、重开均不改变任务栏输入卡', () => {
-  const { manager, window, intervals, IPC } = fixture()
-  const original = window.getBounds()
-  manager.toggleSummon()
-  const card = manager.getWindow('conversation')
-  assert.notEqual(card, window)
+test('预加载对话窗保持隐藏，热键打开并在重开后保留拖动位置', () => {
+  const { manager, IPC } = fixture()
+  const card = manager.prepareConversation()
   card.emit('ready-to-show')
+  assert.equal(card.isVisible(), false)
+  manager.toggleConversation()
   assert.ok(card.isVisible() && card.isFocused())
   assert.ok(card.getBounds().width > 1920 * 0.35)
   assert.ok(card.getBounds().height <= 1040)
+
   const moved = { ...card.getBounds(), x: 110 }
   card.setBounds(moved)
-  intervals.forEach(tick => tick())
-  manager.toggleSummon()
+  card.blur()
+  manager.toggleConversation()
+  assert.ok(card.isVisible() && card.isFocused())
+  manager.toggleConversation()
   assert.equal(card.isVisible(), false)
-  assert.equal(window.isVisible(), true)
-  manager.toggleSummon()
+  assert.ok(card.sent.some(([channel]) => channel === IPC.conversationHidden))
+  manager.toggleConversation()
   assert.equal(manager.getWindow('conversation'), card)
   assert.deepEqual(card.getBounds(), moved)
-  assert.deepEqual(window.getBounds(), original)
-  assert.equal(window.boundsWrites, 0)
-  assert.deepEqual(window.sent.filter(([channel]) => channel === IPC.conversationVisible).map(([, value]) => value), [true, false, true])
 })
 
 test('首次加载期间再次按热键取消显示，关闭事件只隐藏对话窗', () => {
-  const { manager, window } = fixture()
-  manager.toggleSummon()
+  const { manager } = fixture()
+  manager.toggleConversation()
   const card = manager.getWindow('conversation')
-  manager.toggleSummon()
+  manager.toggleConversation()
   card.emit('ready-to-show')
   assert.equal(card.isVisible(), false)
-  manager.toggleSummon()
+  manager.toggleConversation()
   let prevented = false
   card.emit('close', { preventDefault() { prevented = true } })
-  assert.ok(prevented && !card.isVisible() && window.isVisible())
+  assert.ok(prevented && !card.isVisible())
+})
+
+test('首次打开时等对话渲染层就绪后按顺序交付入口事件', () => {
+  const { manager, IPC } = fixture()
+  const attachment = { name: '示例.png' }
+  const task = { type: 'task.open', payload: {} }
+  manager.sendToConversation(IPC.attachmentsClipboardPush, attachment)
+  manager.sendToConversation(IPC.agentEvent, task)
+  const card = manager.getWindow('conversation')
+  card.emit('ready-to-show')
+  const deliveries = () => card.sent.filter(([channel]) => channel !== IPC.conversationFocusInput)
+  assert.deepEqual(deliveries(), [])
+  manager.markConversationReady(card)
+  manager.sendToConversation(IPC.attachmentsClipboardPush, attachment)
+  assert.deepEqual(deliveries(), [
+    [IPC.attachmentsClipboardPush, attachment],
+    [IPC.agentEvent, task],
+    [IPC.attachmentsClipboardPush, attachment],
+  ])
 })
 
 test('选区分析在副屏对话旁打开，替换和关闭均不影响对话窗', async () => {
   const { manager, secondaryArea } = fixture()
-  manager.toggleSummon()
+  manager.toggleConversation()
   const card = manager.getWindow('conversation')
   card.emit('ready-to-show')
   card.setBounds({ x: -1100, y: 80, width: 450, height: 800 })
@@ -183,7 +194,7 @@ test('选区分析在副屏对话旁打开，替换和关闭均不影响对话�
 
 test('对话靠右时分析窗口紧邻左侧，显示前校正初始坐标', async () => {
   const { manager } = fixture('win32')
-  manager.toggleSummon()
+  manager.toggleConversation()
   const card = manager.getWindow('conversation')
   card.emit('ready-to-show')
   card.setBounds({ x: 1200, y: 0, width: 670, height: 1000 })
@@ -197,40 +208,8 @@ test('对话靠右时分析窗口紧邻左侧，显示前校正初始坐标', as
   assert.equal(popup.isVisible(), true)
 })
 
-test('对话窗打开时多行输入只向上增高，任务栏底边不变', () => {
-  const { manager, window, constants } = fixture()
-  const before = window.getBounds()
-  manager.toggleSummon()
-  const card = manager.getWindow('conversation')
-  card.emit('ready-to-show')
-  const original = card.getBounds()
-  manager.resizeSummon(144)
-  const after = window.getBounds()
-  assert.equal(after.height, 144 + constants.SUMMON_MENU_RESERVE)
-  assert.equal(after.y + after.height, before.y + before.height)
-  assert.deepEqual(card.getBounds(), original)
-})
-
-test('任务栏输入区与工具栏共用四分之一屏宽，帮助页收起后恢复居中', () => {
-  const { manager, window, constants } = fixture()
-  const before = window.getBounds()
-  const metrics = manager.getSummonMetrics()
-  assert.equal(metrics.composerCardWidth, 480)
-  assert.equal(before.width, metrics.composerCardWidth + constants.SUMMON_PADDING_X * 2)
-  assert.equal(before.x + before.width / 2, 960)
-
-  manager.setSummonHelp(true)
-  const help = window.getBounds()
-  assert.equal(help.width, metrics.conversationCardWidth + constants.SUMMON_PADDING_X * 2)
-  assert.equal(help.x + help.width / 2, 960)
-  assert.equal(help.y + help.height, before.y + before.height)
-  manager.setSummonHelp(false)
-  assert.deepEqual(window.getBounds(), before)
-})
-
 test('快速移动按对话卡所在的副屏工作区对齐，收起重开后保留位置', () => {
-  const { manager, window, secondaryArea } = fixture()
-  const dockBounds = window.getBounds()
+  const { manager, secondaryArea } = fixture()
   manager.showConversation()
   const card = manager.getWindow('conversation')
   card.emit('ready-to-show')
@@ -246,5 +225,4 @@ test('快速移动按对话卡所在的副屏工作区对齐，收起重开后�
   manager.moveConversation('left')
   manager.showConversation()
   assert.deepEqual(card.getBounds(), positioned)
-  assert.deepEqual(window.getBounds(), dockBounds)
 })

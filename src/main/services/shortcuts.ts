@@ -1,13 +1,13 @@
 import { globalShortcut } from 'electron'
 import { IPC } from '../../shared/channels'
-import { getWindow, toggleSidePanel, showSummon, toggleSummon } from '../windows/manager'
+import { sendToConversation, toggleSidePanel, toggleConversation } from '../windows/manager'
 import { readClipboardAttachment } from './attachments'
 import { logWarn } from './logs'
 
 /**
  * 全局热键（Windows）。
  *
- * - `Ctrl+\``      展开／收起上方对话卡，输入条常驻
+ * - `Ctrl+\``      打开／收起对话卡
  * - `Win+\``       切换资料窗口显示与隐藏，保留上次页面
  * - `Shift+Ctrl+V` 剪贴板取附件：读到图片/文件就唤起卡片并推给输入框
  *
@@ -22,7 +22,7 @@ interface Hotkey {
 }
 
 const HOTKEYS: Hotkey[] = [
-  { accelerator: 'Control+`', label: 'summon', handler: toggleSummon },
+  { accelerator: 'Control+`', label: 'conversation', handler: toggleConversation },
   { accelerator: 'Super+`', label: 'side-panel', handler: toggleSidePanel },
   {
     accelerator: 'Control+Shift+V',
@@ -31,13 +31,7 @@ const HOTKEYS: Hotkey[] = [
       void readClipboardAttachment().then((result) => {
         // 没有可取的附件时静默，不打断当前操作
         if (!result) return
-        const card = getWindow('conversation')
-        if (card?.isFocused()) {
-          card.webContents.send(IPC.attachmentsClipboardPush, result)
-          return
-        }
-        showSummon()
-        getWindow('summon')?.webContents.send(IPC.attachmentsClipboardPush, result)
+        sendToConversation(IPC.attachmentsClipboardPush, result)
       })
     },
   },

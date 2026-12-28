@@ -11,9 +11,9 @@ import {
   unregisterGlobalShortcuts,
 } from './services/shortcuts'
 import {
-  createSummonWindow,
+  prepareConversation,
   markAppQuitting,
-  showSummon,
+  showConversation,
   prepareSidePanel,
   prepareConversationPosition,
 } from './windows/manager'
@@ -63,8 +63,8 @@ if (!gotSingleInstanceLock) {
       launch.module.createWindow(launch.options)
       return
     }
-    // 再次启动应用视为「唤出助手」：浮出底部卡片，不弹完整主窗
-    showSummon()
+    // 再次启动应用视为「唤出助手」：打开对话卡
+    showConversation()
   })
 
   app.whenReady().then(async () => {
@@ -89,11 +89,11 @@ if (!gotSingleInstanceLock) {
 
     const launch = matchAppLaunch(process.argv)
     if (launch) {
-      // 文件关联启动：打开应用窗口；卡片仍在后台预创建，热键随时可唤起
+      // 文件关联启动：打开应用窗口；对话卡仍在后台预创建，热键随时可唤起
       launch.module.createWindow(launch.options)
     }
-    // 常驻卡片提前加载，按 Ctrl+` 时无需等渲染进程启动；测试模式不额外开渲染进程
-    if (!isTestMode()) createSummonWindow()
+    // 对话卡在后台提前加载，按 Ctrl+` 时无需等渲染进程启动；测试模式不额外开渲染进程
+    if (!isTestMode()) prepareConversation()
 
     // 测试模式跳过全局热键注册：避免与真实运行实例抢占系统级组合键
     if (!isTestMode()) registerGlobalShortcuts()
@@ -104,12 +104,11 @@ if (!gotSingleInstanceLock) {
       if (isTestMode()) createTestingBridge().start()
     })
 
-    // 托盘在阶段 6 接入；开发时直接显示卡片便于验证，
-    // 打包版保持隐藏，靠全局热键呼出。
-    if (!launch && !isTestMode() && process.env.ELECTRON_RENDERER_URL) showSummon()
+    // 普通启动直接打开对话卡；文件关联启动时保留热键入口。
+    if (!launch && !isTestMode()) showConversation()
 
     app.on('activate', () => {
-      showSummon()
+      showConversation()
     })
   })
 

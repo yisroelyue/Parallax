@@ -6,7 +6,7 @@ import { COMMANDS } from '../commands'
 
 defineProps<{ bots: BotCard[] }>()
 const emit = defineEmits<{ close: []; command: [name: string]; bot: [name: string] }>()
-const titles = ['消息卡与对话卡', '命令', 'Bot', '资料窗口', '日志和轨迹']
+const titles = ['对话卡', '命令', 'Bot', '资料窗口', '日志和轨迹']
 const page = ref(0)
 const order = ['status', 'compact', 'retry', 'clear', 'copy', 'copy-txt', 'file', 'todo', 'rollback', 'palette', 'test', 'test-ui', 'help']
 const helpCommands = computed(() => [...COMMANDS].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)))
@@ -45,33 +45,9 @@ function handleKeydown(event: KeyboardEvent): void {
     <div class="help-viewport">
       <div class="slides" :style="{ transform: `translateX(${-page * 100}%)` }">
 <article class="slide" :inert="page !== 0" :aria-hidden="page !== 0" :aria-label="titles[0]">
-            <h2>消息卡与对话卡</h2>
+            <h2>对话卡</h2>
             <div class="duo">
-              <!-- 消息卡 -->
               <div class="duo-col">
-                <div class="duo-head"><b>消息卡</b><span>显示最新消息</span></div>
-                <div class="stack">
-                  <div class="card-mock">
-                    <div class="cm-top">
-                      <span class="av"></span>
-                      <span class="ln" style="flex:1"></span>
-                    </div>
-                    <div class="row">
-                      <div class="lines">
-                        <span class="ln" style="width:92%"></span>
-                        <span class="ln s" style="width:64%"></span>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="input-mock">
-                    <span class="ln w1"></span>
-                    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="send"></span></div>
-                  </div>
-                </div>
-              </div>
-              <!-- 对话卡 -->
-              <div class="duo-col">
-                <div class="duo-head"><b>对话卡</b><span>展开 · 完整记录</span></div>
                 <div class="stack">
                   <div class="card-mock tall">
                     <div class="cv-hd"><span class="ln"></span><span class="x"></span></div>
@@ -93,7 +69,7 @@ function handleKeydown(event: KeyboardEvent): void {
             </div>
             <div class="shortcut">
               <span class="k"><kbd>Ctrl</kbd><i>+</i><kbd>`</kbd></span>
-              <span>打开／收起对话卡，输入条常驻</span>
+              <span>打开／收起对话卡</span>
             </div>
           </article>
 <article class="slide" :inert="page !== 1" :aria-hidden="page !== 1" :aria-label="titles[1]">
@@ -291,7 +267,7 @@ function handleKeydown(event: KeyboardEvent): void {
 .pnav.next{right:8px}
 .foot-ver{font-family:var(--font-code);font-size:10.5px;color:var(--ink3);margin-left:4px}
 
-/* ============ 页 1：消息卡与对话卡 ============ */
+/* ============ 页 1：对话卡 ============ */
 .illus{position:relative;flex:none;border-radius:var(--radius-card);border:1px solid var(--line-soft);background:var(--task-active-bg);
   padding:12px 14px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .h-cmd{color:var(--ok);font-weight:700;margin:0 2px}
@@ -299,16 +275,11 @@ function handleKeydown(event: KeyboardEvent): void {
 .duo{display:flex;gap:14px;flex:1;min-height:0;padding:12px;border-radius:var(--radius-card);
   border:1px solid var(--help-mock-card-line);background:var(--help-mock-well)}
 .duo-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
-.duo-head{flex:none;display:flex;align-items:baseline;gap:6px;font-size:11px;line-height:1.4;color:var(--ink2)}
-.duo-head b{font-size:12px;font-weight:600;color:var(--ink)}
 .stack{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
-/* 抽象消息卡 / 对话卡 */
+/* 对话卡示意 */
 .card-mock{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:var(--radius-card);
   border:1px solid var(--help-mock-card-line);background:var(--help-mock-card);box-shadow:var(--shadow-card);overflow:hidden}
 .card-mock.tall{flex:1;min-height:0}
-.card-mock .cm-top{flex:none;display:flex;align-items:center;gap:6px}
-.card-mock .av{flex:none;width:14px;height:14px;border-radius:var(--radius-pill);background:linear-gradient(135deg,var(--parallax-logo-back),var(--parallax-logo-front))}
-.card-mock .av.plain{width:12px;height:12px;border-radius:var(--radius-tag);background:var(--help-mock-line)}
 .card-mock .ln{height:6px;border-radius:var(--radius-tag);background:var(--help-mock-line)}
 .card-mock .ln.s{height:4px;opacity:.7}
 .card-mock .row{display:flex;align-items:flex-start;gap:6px}
@@ -329,7 +300,6 @@ function handleKeydown(event: KeyboardEvent): void {
 .input-mock .ln{height:6px;border-radius:var(--radius-tag);background:var(--help-mock-line)}
 .input-mock .ln.w1{width:78%}
 .input-mock .bar{display:flex;align-items:center;gap:4px}
-.input-mock .dot{width:11px;height:11px;border-radius:var(--radius-tag);background:var(--help-mock-line)}
 .input-mock .send{margin-left:auto;width:14px;height:14px;border-radius:var(--radius-pill);
   background:var(--accent);box-shadow:none}
 .input-mock .send::after{content:none}
@@ -533,7 +503,6 @@ kbd{font-family:var(--font-code);font-size:10px;line-height:1;padding:3px 5px;bo
   .setting-sketch-select, .setting-sketch-theme { width: 52%; }
   .slide { padding: 14px 34px; }
   .duo { gap: 8px; padding: 8px; }
-  .duo-head { flex-direction: column; gap: 2px; }
   .bots, .dw-rows { grid-template-columns: 1fr; }
   .au-where { display: none; }
   .shortcut { padding: 8px; gap: 6px; }
