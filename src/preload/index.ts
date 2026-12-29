@@ -137,8 +137,11 @@ const api: ParallaxApi = {
   sidePanel: {
     open: (page) => invoke(IPC.sidePanelOpen, page),
     close: () => invoke(IPC.sidePanelClose),
+    getState: () => invoke(IPC.sidePanelGetState),
+    setExpanded: (expanded) => invoke(IPC.sidePanelSetExpanded, expanded),
+    setSide: (side) => invoke(IPC.sidePanelSetSide, side),
     onNavigate: (listener) => subscribe(IPC.sidePanelNavigate, listener),
-    onVisibilityChanged: (listener) => subscribe(IPC.sidePanelVisibilityChanged, listener),
+    onStateChanged: (listener) => subscribe(IPC.sidePanelStateChanged, listener),
   },
   notification: {
     content: () => invoke(IPC.notificationContent),
@@ -290,7 +293,6 @@ const api: ParallaxApi = {
   },
   conversation: {
     hide: () => invoke(IPC.conversationHide),
-    move: position => invoke(IPC.conversationMove, position),
     ready: () => invoke(IPC.conversationReady),
     onFocusInput: listener => subscribe(IPC.conversationFocusInput, listener),
     onHidden: listener => subscribe(IPC.conversationHidden, listener),
@@ -301,6 +303,7 @@ const api: ParallaxApi = {
     hide: () => invoke(IPC.windowHide),
     minimize: () => invoke(IPC.windowMinimize),
     toggleMaximize: () => invoke(IPC.windowToggleMaximize),
+    toggleFullscreen: () => invoke(IPC.windowToggleFullscreen),
     onMaximizedChanged: (listener: (maximized: boolean) => void) =>
       subscribe(IPC.windowMaximizedChanged, listener),
     close: () => invoke(IPC.windowClose),

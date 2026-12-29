@@ -8,8 +8,11 @@ export const IPC = {
   settingsChanged: 'settings:changed',
   sidePanelOpen: 'side-panel:open',
   sidePanelClose: 'side-panel:close',
+  sidePanelGetState: 'side-panel:get-state',
+  sidePanelSetExpanded: 'side-panel:set-expanded',
+  sidePanelSetSide: 'side-panel:set-side',
   sidePanelNavigate: 'side-panel:navigate',
-  sidePanelVisibilityChanged: 'side-panel:visibility-changed',
+  sidePanelStateChanged: 'side-panel:state-changed',
   notificationVisible: 'notification:visible',
   notificationChanged: 'notification:changed',
   notificationDismiss: 'notification:dismiss',
@@ -128,7 +131,6 @@ export const IPC = {
 
   /** 唤出卡：高度上报 / 收起 / 紧凑+扩展切换 / 显示时聚焦输入框 */
   conversationHide: 'conversation:hide',
-  conversationMove: 'conversation:move',
   conversationReady: 'conversation:ready',
   conversationFocusInput: 'conversation:focus-input',
   conversationHidden: 'conversation:hidden',
@@ -138,6 +140,7 @@ export const IPC = {
   windowHide: 'window:hide',
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
+  windowToggleFullscreen: 'window:toggle-fullscreen',
   /** 最大化/还原真实状态推送（跨屏切换时原生状态是异步落定的，只能靠事件同步） */
   windowMaximizedChanged: 'window:maximized-changed',
   windowClose: 'window:close',

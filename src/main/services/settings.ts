@@ -159,7 +159,6 @@ export function normalizeSettings(value: unknown): AppSettings {
     userAvatar: asString(json.userAvatar).startsWith('data:image/')
       ? asString(json.userAvatar)
       : '',
-    sidePanelSide: json.sidePanelSide === 'right' ? 'right' : 'left',
   }
 }
 

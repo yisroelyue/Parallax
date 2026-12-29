@@ -12,7 +12,7 @@
 
 **加窗口**：`electron.vite.config.ts` 的 renderer `rollupOptions.input` 加入口 → `src/renderer/*.html` → `src/renderer/src/entries/*.ts` + `windows/*.vue` → `main/windows/manager.ts` 加创建逻辑。
 
-资料窗口 `sidePanel` 按这套结构实现：`sidePanel.html` + `entries/sidePanel.ts` + `windows/side-panel/`；由 `side-panel:open/close` IPC 控制，位置使用 `AppSettings.sidePanelSide`，几何按显示器工作区计算。
+资料卡 `sidePanel` 沿用独立 HTML 入口与 entry（`sidePanel.html` + `entries/sidePanel.ts` + `windows/side-panel/`），但作为对话窗口内的 `WebContentsView` 子视图挂载，不单独创建 `BrowserWindow`：展开时只向附着侧加宽同一窗口，对话卡按状态里的 `cardWidth` 固定宽度并贴靠远离资料卡的一侧，位置不变且不随窗口 resize 重排，拖动由同一原生窗口天然同步。由 `side-panel:*` IPC 控制展开状态与左右切换，左右侧保存在 `setting/side_panel.json`（默认右侧），窗口加宽方向与子视图几何在 `manager.ts` 按展开状态、附着侧与对话卡基准几何计算。
 
 **加 Agent 工具**：`agent-runtime/tools/xxx-tools.ts` 导出 `registerXxxTools(registry)`（参数 schema 内联在 register 里）→ `core.ts` 注册。写文件的工具使用 `ToolContext.undo` 钩子（供 `/rollback`）；文件路径使用绝对路径。低频工具标 `lazy: true` 并给一句 `summary`：默认不进请求的 `tools` 数组，只在 system 前缀的工具索引里出现，模型调用 `load_tools` 激活后本会话可用（Bot 作用域不启用 lazy，白名单内全量注入）。
 
@@ -46,7 +46,7 @@ npm run test:trace          # 请求报文确定性检查（脱敏/内联省略/
 ## 坑
 
 - 对话卡在启动时隐藏预加载，开发模式默认显示。窗口无边框，可拖动，失焦保持可见；卡片几何尺寸一律以 `windows/manager.ts` 与 `shared/summon.ts` 为准，见 [唤出卡](./summon.md)。
-- 全局热键见 `main/services/shortcuts.ts`：``Ctrl+` `` 显示／隐藏对话卡、``Win+` `` 切换资料窗口显示与隐藏（失焦自动隐藏）、`Shift+Ctrl+V` 剪贴板取附件。注意这些按键是系统级注册，按下时前台应用收不到对应组合键。资料窗口的键盘切页规则见[唤出卡文档](./summon.md#资料窗口)。
+- 全局热键见 `main/services/shortcuts.ts`：``Ctrl+` `` 显示／隐藏对话卡、``Win+` `` 切换资料卡展开与收起、`Shift+Ctrl+V` 剪贴板取附件。注意这些按键是系统级注册，按下时前台应用收不到对应组合键。资料卡的键盘切页规则见[唤出卡文档](./summon.md#资料卡)。
 - Windows 构建坑：DSH 沙箱的「工作区内修改」会把项目目录标成 Low integrity，`node_modules` 里的 `esbuild.exe` 之后在沙箱外运行时删不掉 `%TEMP%\esbuild-*`，报 `[vite:esbuild-transpile] remove ... Access is denied`。修复：`icacls "<项目根>" /setintegritylevel (OI)(CI)Medium /T`，再清理残留的 `%TEMP%\esbuild-*`；之后避免在沙箱里重装依赖，否则 node_modules 会被重新标低。
 
 - dev 期测不了文件关联（无 exe、无安装器写注册表）：用 `npm run dev -- C:\xxx.md` 模拟启动意图（`--` 后参数转发给 electron），关联行为留到安装包验证。

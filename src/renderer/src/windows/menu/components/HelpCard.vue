@@ -6,11 +6,11 @@ import { COMMANDS } from '../commands'
 
 defineProps<{ bots: BotCard[] }>()
 const emit = defineEmits<{ close: []; command: [name: string]; bot: [name: string] }>()
-const titles = ['对话卡', '命令', 'Bot', '资料窗口', '日志和轨迹']
+const titles = ['对话卡', '命令', 'Bot', '资料卡', '日志和轨迹']
 const page = ref(0)
 const order = ['status', 'compact', 'retry', 'clear', 'copy', 'copy-txt', 'file', 'todo', 'rollback', 'palette', 'test', 'test-ui', 'help']
 const helpCommands = computed(() => [...COMMANDS].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)))
-/** 各模块用独立图形说明用途，不模拟可操作的资料窗口。 */
+/** 各模块用独立图形说明用途，不模拟可操作的资料卡。 */
 const panelModules = [
   { id: 'todos', title: '待办', hint: '重要 / 常规' },
   { id: 'tasks', title: '任务', hint: '继续 / 删除' },
@@ -98,7 +98,7 @@ function handleKeydown(event: KeyboardEvent): void {
   <p v-else class="note">暂无可用 Bot，可在输入框中直接向 Parallax 提问。</p>
 </article>
 <article class="slide panel-slide" :inert="page !== 3" :aria-hidden="page !== 3" :aria-label="titles[3]">
-            <h2>资料窗口</h2>
+            <h2>资料卡</h2>
             <p>查看待办、任务、记忆、成品、密码本、用量和设置。</p>
             <div class="panel-modules">
               <section v-for="module in panelModules" :key="module.id" class="panel-module" :class="`module-${module.id}`">
@@ -132,14 +132,14 @@ function handleKeydown(event: KeyboardEvent): void {
                   <template v-else>
                     <div class="setting-sketch-field"><span>模型连接</span><div class="setting-sketch-select"><i></i><span>当前模型</span><b>⌄</b></div></div>
                     <div class="setting-sketch-field"><span>外观主题</span><div class="setting-sketch-theme"><b>浅色</b><span>深色</span></div></div>
-                    <div class="setting-sketch-field"><span>资料窗口快捷键</span><div class="setting-sketch-keys"><kbd>Win</kbd><span>+</span><kbd>`</kbd></div></div>
+                    <div class="setting-sketch-field"><span>资料卡快捷键</span><div class="setting-sketch-keys"><kbd>Win</kbd><span>+</span><kbd>`</kbd></div></div>
                   </template>
                 </div>
               </section>
             </div>
             <div class="dw-rows">
-              <div class="dw-cell"><b>快捷键</b>：<span class="kbd-inline"><kbd>Win</kbd><kbd>`</kbd></span> 唤起 / 隐藏资料窗口。</div>
-              <div class="dw-cell"><b>切页</b>：<span class="kbd-inline"><kbd>↑</kbd><kbd>↓</kbd></span> 按导航循环，<span class="kbd-inline"><kbd>Esc</kbd></span> 关闭。</div>
+              <div class="dw-cell"><b>快捷键</b>：<span class="kbd-inline"><kbd>Win</kbd><kbd>`</kbd></span> 展开 / 收起资料卡。</div>
+              <div class="dw-cell"><b>切页</b>：<span class="kbd-inline"><kbd>↑</kbd><kbd>↓</kbd></span> 按导航循环，<span class="kbd-inline"><kbd>Esc</kbd></span> 收起。</div>
             </div>
           </article>
 <article class="slide" :inert="page !== 4" :aria-hidden="page !== 4" :aria-label="titles[4]">
@@ -340,7 +340,7 @@ kbd{font-family:var(--font-code);font-size:10px;line-height:1;padding:3px 5px;bo
 .bdesc{grid-column:1/-1;grid-row:2;font-size:11px;line-height:1.55;color:var(--ink2);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
-/* ============ 页 4：资料窗口 ============ */
+/* ============ 页 4：资料卡 ============ */
 .panel-modules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(3, minmax(0, 1fr)); flex: 1; min-height: 0; gap: 8px;
   container: panel-grid / size; }

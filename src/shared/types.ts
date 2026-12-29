@@ -8,7 +8,7 @@ import type {
 } from './attachments'
 import type { BotCard, BotRulesSnapshot, BotWelcomePage } from './bot-protocol'
 import type { AgentSessionHistoryItem, EntitySessionSnapshot, SessionLogEntry, SessionSummary } from './session'
-import type { ConversationPosition } from './summon'
+import type { SidePanelSide, SidePanelState } from './summon'
 
 export type ApiProtocol = 'openai' | 'anthropic'
 
@@ -48,8 +48,6 @@ export interface AppSettings {
   userName: string
   /** 用户头像：data URL，空串回退内置占位图 */
   userAvatar: string
-  /** 资料窗口停靠侧；旧配置默认左侧。 */
-  sidePanelSide: 'left' | 'right'
 }
 
 export interface RuntimeStatus {
@@ -59,7 +57,7 @@ export interface RuntimeStatus {
   message?: string
 }
 
-export type WindowName = 'conversation' | 'sidePanel' | 'notification' | 'notificationContent' | 'selectionAnalysis'
+export type WindowName = 'conversation' | 'notification' | 'notificationContent' | 'selectionAnalysis'
 
 export interface WindowBounds {
   x: number
@@ -327,8 +325,11 @@ export interface ParallaxApi {
   sidePanel: {
     open(page?: 'task' | 'todos' | 'memory' | 'artifacts' | 'vault' | 'settings'): Promise<void>
     close(): Promise<void>
+    getState(): Promise<SidePanelState>
+    setExpanded(expanded: boolean): Promise<SidePanelState>
+    setSide(side: SidePanelSide): Promise<SidePanelState>
     onNavigate(listener: (page: string) => void): () => void
-    onVisibilityChanged(listener: (visible: boolean) => void): () => void
+    onStateChanged(listener: (state: SidePanelState) => void): () => void
   }
   notification: {
     content(): Promise<import('./notification').DesktopNotification | null>
@@ -482,7 +483,6 @@ export interface ParallaxApi {
   }
   conversation: {
     hide(): Promise<void>
-    move(position: ConversationPosition): Promise<void>
     ready(): Promise<void>
     onFocusInput(listener: () => void): () => void
     onHidden(listener: () => void): () => void
@@ -493,6 +493,7 @@ export interface ParallaxApi {
     hide(): Promise<void>
     minimize(): Promise<void>
     toggleMaximize(): Promise<boolean>
+    toggleFullscreen(): Promise<boolean>
     /** 订阅窗口最大化状态变化；返回取消订阅函数 */
     onMaximizedChanged(listener: (maximized: boolean) => void): () => void
     close(): Promise<void>

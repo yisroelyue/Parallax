@@ -1,4 +1,4 @@
-import { app, BrowserWindow, powerMonitor, screen, type Rectangle } from 'electron'
+import { app, BrowserWindow, screen, WebContentsView, type Rectangle, type WebContents } from 'electron'
 import { join } from 'node:path'
 import type { WindowBounds, WindowName } from '../../shared/types'
 import type { DesktopNotification } from '../../shared/notification'
@@ -7,7 +7,8 @@ import {
   SUMMON_EXPANDED_TOP_OFFSET,
   SUMMON_CONVERSATION_WIDTH_RATIO,
   SUMMON_PADDING_X,
-  type ConversationPosition,
+  type SidePanelSide,
+  type SidePanelState,
 } from '../../shared/summon'
 import { APP_REGISTRY } from '../apps/registry'
 import { ipcNamespaceArguments } from '../apps/types'
@@ -17,7 +18,6 @@ import { lockVault, scheduleVaultAutoLock } from '../services/vault'
 const windows = new Map<WindowName, BrowserWindow>()
 let notificationCount = 0
 const readyWindows = new WeakSet<BrowserWindow>()
-const pendingShow = new WeakSet<BrowserWindow>()
 let appQuitting = false
 
 /** before-quit 时调用，允许常驻窗口真正关闭。 */
@@ -25,13 +25,8 @@ export function markAppQuitting(): void {
   appQuitting = true
 }
 
-const PAGE_BY_NAME: Record<WindowName, string> = {
-  conversation: 'conversation',
-  sidePanel: 'sidePanel',
-  notification: 'notification',
-  notificationContent: 'notificationContent',
-  selectionAnalysis: 'selectionAnalysis',
-}
+/** 可加载的渲染页；资料卡是对话窗口内的子视图，不单独占一个窗口名。 */
+type RendererPage = WindowName | 'sidePanel'
 
 const isDevelopment = Boolean(process.env.ELECTRON_RENDERER_URL)
 const windowIcon = join(
@@ -40,12 +35,17 @@ const windowIcon = join(
   'logo.ico',
 )
 
-function loadRenderer(window: BrowserWindow, name: WindowName): Promise<void> {
-  const page = PAGE_BY_NAME[name]
+/** BrowserWindow 与 WebContents 都实现 loadURL/loadFile，共用同一入口加载逻辑。 */
+interface PageTarget {
+  loadURL(url: string): Promise<void>
+  loadFile(file: string): Promise<void>
+}
+
+function loadRenderer(target: PageTarget, page: RendererPage): Promise<void> {
   if (isDevelopment) {
-    return window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}.html`)
+    return target.loadURL(`${process.env.ELECTRON_RENDERER_URL}/${page}.html`)
   } else {
-    return window.loadFile(join(__dirname, `../renderer/${page}.html`))
+    return target.loadFile(join(__dirname, `../renderer/${page}.html`))
   }
 }
 
@@ -289,151 +289,331 @@ export function resizeNotification(height: number): void {
   window.setBounds({ ...bounds, y: area.y + area.height - nextHeight - 16, height: nextHeight })
 }
 
-let sidePanelSide: 'left' | 'right' = 'left'
-let sidePanelBlurTimer: ReturnType<typeof setTimeout> | null = null
+/**
+ * 资料卡是吸附在对话卡一侧的 WebContentsView 子视图，与对话卡共用同一个透明窗口：
+ * 拖动、显隐与焦点都由同一个原生窗口承担，两个页面天然同步移动，不存在双窗口跟随的相位差。
+ * 展开/收起只向资料卡一侧加宽或缩回窗口，对话卡在屏幕上的位置保持不变。
+ */
+let sidePanelSide: SidePanelSide = 'right'
+let sidePanelExpanded = false
+/** 对话卡卡片（不含透明留白）的宽度，创建窗口后固定。 */
+let conversationCardWidth = 0
+/** 资料卡卡片宽度（含导航栏），随对话窗口所在工作区固定。 */
+let conversationPanelWidth = 0
+/** 资料卡子视图；随对话窗口创建预加载，销毁后按需重建。 */
+let sidePanelView: WebContentsView | null = null
+let sidePanelLoaded = false
+/** 全屏：窗口铺满当前显示器工作区并强制展开资料卡；退出时恢复进入前的窗口基准几何，资料卡保持展开。 */
+let conversationFullscreen = false
+let fullscreenArea: Rectangle | null = null
+let restoreBaseBounds: Rectangle | null = null
+/**
+ * 从全屏开始拖动：系统移动事件按全屏尺寸给出目标位置，
+ * 这里取消全屏并改为按光标偏移拖动恢复后的窗口。
+ */
+let fullscreenDrag: {
+  originX: number
+  originY: number
+  originWidth: number
+  originHeight: number
+  start: Rectangle
+} | null = null
 
-/** 资料窗口内容区最小宽度与占工作区宽度比例。 */
+/** 资料卡内容区最小宽度、占工作区宽度比例与导航栏宽度。 */
 const SIDE_PANEL_MIN_CONTENT_WIDTH = 360
 const SIDE_PANEL_WIDTH_RATIO = 0.25
 /** 导航栏宽度，与 SidePanelApp.vue 中 .side-nav 的 width 保持一致。 */
 const SIDE_PANEL_NAV_WIDTH = 56
 
-/** 资料窗口以所在显示器工作区为基准，铺满工作区高度。 */
-function sidePanelBounds(area: Rectangle, side: 'left' | 'right'): Rectangle {
-  // 补上导航栏宽度，保留内容区的可用空间。
-  const width = Math.min(
-    area.width,
-    Math.max(SIDE_PANEL_MIN_CONTENT_WIDTH, Math.round(area.width * SIDE_PANEL_WIDTH_RATIO)) + SIDE_PANEL_NAV_WIDTH,
-  )
+function baseSidePanelWidth(area: Rectangle): number {
+  return Math.max(SIDE_PANEL_MIN_CONTENT_WIDTH, Math.round(area.width * SIDE_PANEL_WIDTH_RATIO)) + SIDE_PANEL_NAV_WIDTH
+}
+
+/** 资料卡宽度不超过对话卡之外的工作区剩余空间，避免组合超出屏幕。 */
+function sidePanelWidthFor(area: Rectangle, cardWidth: number): number {
+  const base = baseSidePanelWidth(area)
+  if (cardWidth <= 0) return base
+  const available = area.width - cardWidth - 2 * SUMMON_PADDING_X
+  return Math.min(base, Math.max(0, available))
+}
+
+let conversationRevealTimer: ReturnType<typeof setTimeout> | null = null
+/** 对话窗口逻辑可见状态；Windows 上窗口可能保持 visible 但 opacity 为 0。 */
+let conversationVisible = false
+
+export function getSidePanelState(): SidePanelState {
+  const win = windows.get('conversation')
   return {
-    x: side === 'left' ? area.x : area.x + area.width - width,
-    y: area.y,
-    width,
-    height: area.height,
+    expanded: sidePanelExpanded,
+    side: sidePanelSide,
+    conversationVisible: Boolean(win && !win.isDestroyed() && conversationVisible),
+    fullscreen: conversationFullscreen,
+    cardWidth: currentCardWidth(),
+    panelWidth: conversationPanelWidth,
   }
 }
 
-function sidePanelArea(): Rectangle {
-  const conversation = windows.get('conversation')
-  return conversation && !conversation.isDestroyed()
-    ? screen.getDisplayMatching(conversation.getBounds()).workArea
-    : cursorWorkArea()
+/** 当前对话卡宽度：全屏时撑满工作区中资料卡以外的空间（无四周留白），平时固定为创建时的宽度。 */
+function currentCardWidth(): number {
+  if (conversationFullscreen && fullscreenArea) {
+    return Math.max(0, fullscreenArea.width - conversationPanelWidth)
+  }
+  return conversationCardWidth
 }
 
-/** 预创建资料窗口，隐藏时保留已加载页面，避免快捷键唤出时重新加载。 */
-function createSidePanelWindow(area: Rectangle): BrowserWindow {
-  const existing = windows.get('sidePanel')
-  if (existing && !existing.isDestroyed()) return existing
-  const window = new BrowserWindow({
-    ...sidePanelBounds(area, sidePanelSide),
-    show: false,
-    title: 'Parallax · 资料',
-    frame: false,
-    skipTaskbar: true,
-    thickFrame: false,
-    hasShadow: false,
-    icon: windowIcon,
-    minWidth: SIDE_PANEL_MIN_CONTENT_WIDTH + SIDE_PANEL_NAV_WIDTH,
-    minHeight: 400,
+/** 资料卡子视图的 webContents；视图未创建或已销毁时返回 null。 */
+export function getSidePanelWebContents(): WebContents | null {
+  const view = sidePanelView
+  if (!view || view.webContents.isDestroyed()) return null
+  return view.webContents
+}
+
+/** 资料卡子视图；供窗口布局测试与状态检查使用。 */
+export function getSidePanelView(): WebContentsView | null {
+  return sidePanelView && !sidePanelView.webContents.isDestroyed() ? sidePanelView : null
+}
+
+function notifySidePanelState(): void {
+  const state = getSidePanelState()
+  const conversation = windows.get('conversation')
+  if (conversation && !conversation.isDestroyed()) conversation.webContents.send(IPC.sidePanelStateChanged, state)
+  getSidePanelWebContents()?.send(IPC.sidePanelStateChanged, state)
+}
+
+/**
+ * 对话卡未展开资料卡时的窗口几何：由当前窗口几何与展开状态反推。
+ * 拖动时系统只改窗口位置，这里仍能拿到对话卡真实的屏幕位置。
+ */
+function conversationBaseBounds(): Rectangle | null {
+  const win = windows.get('conversation')
+  if (!win || win.isDestroyed()) return null
+  if (conversationFullscreen && fullscreenArea) {
+    // 全屏时窗口固定铺满工作区，基准宽度表达为窗口去掉资料卡后的部分。
+    return {
+      x: fullscreenArea.x,
+      y: fullscreenArea.y,
+      width: fullscreenArea.width - conversationPanelWidth,
+      height: fullscreenArea.height,
+    }
+  }
+  const bounds = win.getBounds()
+  if (!sidePanelExpanded || conversationPanelWidth <= 0) return bounds
+  return {
+    x: sidePanelSide === 'left' ? bounds.x + conversationPanelWidth : bounds.x,
+    y: bounds.y,
+    width: bounds.width - conversationPanelWidth,
+    height: bounds.height,
+  }
+}
+
+/** 展开资料卡后的窗口几何：只向资料卡一侧加宽，对话卡位置不动。 */
+function expandedWindowBounds(base: Rectangle): Rectangle {
+  return {
+    x: sidePanelSide === 'left' ? base.x - conversationPanelWidth : base.x,
+    y: base.y,
+    width: base.width + conversationPanelWidth,
+    height: base.height,
+  }
+}
+
+/**
+ * 按展开状态、附着侧与窗口几何排布资料卡子视图，并同步窗口大小。
+ * 对话卡宽度固定并始终贴靠远离资料卡的一侧，窗口加宽只把多出的宽度交给资料卡：
+ * 展开/收起不改变对话页布局，避免窗口 resize 与渲染层状态更新不同步导致的一帧闪烁。
+ * 先排子视图、再改窗口几何：收起时先隐藏子视图再缩窗，展开时子视图就位后再加宽。
+ * 改状态与改窗口几何之间固定先反推对话卡基准几何，再由调用方显式传入，避免前后状态混算。
+ */
+function applyConversationLayout(baseBounds?: Rectangle): void {
+  const win = windows.get('conversation')
+  if (!win || win.isDestroyed()) return
+  const base = baseBounds ?? conversationBaseBounds()
+  if (!base) return
+  const view = sidePanelView
+  if (view && !view.webContents.isDestroyed()) {
+    // 全屏贴满工作区，子视图不再预留外侧阴影留白；平时保留 SUMMON_PADDING_X 容纳阴影。
+    const outerPadding = conversationFullscreen ? 0 : SUMMON_PADDING_X
+    const viewBounds: Rectangle = {
+      x: sidePanelSide === 'left' ? 0 : base.width - outerPadding,
+      y: 0,
+      width: conversationPanelWidth + outerPadding,
+      height: base.height,
+    }
+    if (!sameBounds(view.getBounds(), viewBounds)) view.setBounds(viewBounds)
+    const shouldShow = sidePanelExpanded && sidePanelLoaded && conversationVisible && win.isVisible()
+    if (view.getVisible() !== shouldShow) view.setVisible(shouldShow)
+  }
+  const target = conversationFullscreen && fullscreenArea
+    ? fullscreenArea
+    : sidePanelExpanded ? expandedWindowBounds(base) : base
+  if (!sameBounds(win.getBounds(), target)) win.setBounds(target)
+}
+
+function disposeSidePanelView(): void {
+  const view = sidePanelView
+  if (!view) return
+  sidePanelView = null
+  sidePanelLoaded = false
+  const conversation = windows.get('conversation')
+  if (conversation && !conversation.isDestroyed()) {
+    try { conversation.contentView.removeChildView(view) } catch { /* 窗口销毁过程中忽略 */ }
+  }
+  if (!view.webContents.isDestroyed()) view.webContents.close()
+  void lockVault()
+}
+
+function ensureSidePanelView(): WebContentsView | null {
+  const conversation = windows.get('conversation')
+  if (!conversation || conversation.isDestroyed()) return null
+  if (sidePanelView && !sidePanelView.webContents.isDestroyed()) return sidePanelView
+  if (sidePanelView) disposeSidePanelView()
+  const view = new WebContentsView({
     webPreferences: { ...baseWebPreferences(), backgroundThrottling: false },
   })
-  windows.set('sidePanel', window)
-  // 休眠恢复后合成画面可能失效，重绘时保留当前页面和草稿。
-  const repaint = (): void => {
-    if (!window.isDestroyed() && window.isVisible()) window.webContents.invalidate()
+  sidePanelView = view
+  sidePanelLoaded = false
+  // 外形阴影由资料卡页面自身绘制，子视图其余区域必须保持透明。
+  view.setBackgroundColor('#00000000')
+  conversation.contentView.addChildView(view)
+  view.setVisible(false)
+  const contents = view.webContents
+  contents.once('did-finish-load', () => {
+    if (sidePanelView !== view) return
+    sidePanelLoaded = true
+    applyConversationLayout()
+  })
+  contents.on('render-process-gone', () => {
+    if (appQuitting || sidePanelView !== view) return
+    disposeSidePanelView()
+    // 窗口仍可见且处于展开状态时立即重建，保持资料卡可用。
+    if (sidePanelExpanded && conversationVisible) {
+      ensureSidePanelView()
+      applyConversationLayout()
+    }
+  })
+  void loadRenderer(contents, 'sidePanel').catch((error) => {
+    if (appQuitting || sidePanelView !== view) return
+    console.error('资料卡加载失败', error)
+    disposeSidePanelView()
+  })
+  return view
+}
+
+/** 展开或收起资料卡；收起时隐藏子视图、缩回窗口并开始密码本自动锁定倒计时。 */
+export function setSidePanelExpanded(expanded: boolean): void {
+  const next = Boolean(expanded)
+  // 全屏时资料卡与对话卡并排常显，不允许单独收起。
+  if (conversationFullscreen && !next) {
+    notifySidePanelState()
+    return
   }
-  powerMonitor.on('resume', repaint)
-  window.webContents.on('render-process-gone', (_event, details) => {
-    if (appQuitting || window.isDestroyed()) return
-    console.error('资料窗口渲染进程已退出', details.reason, details.exitCode)
-    // 走正常关闭清理，下次打开时重新创建，避免反复崩溃时循环重启。
-    window.destroy()
-  })
-  void loadRenderer(window, 'sidePanel').catch((error) => {
-    if (appQuitting || window.isDestroyed()) return
-    console.error('资料窗口加载失败', error)
-    window.destroy()
-  })
-  // 资料窗口单独处理失焦。
-  window.on('blur', () => {
-    scheduleSidePanelBlurHide()
-  })
-  window.on('closed', () => {
-    powerMonitor.removeListener('resume', repaint)
-    windows.delete('sidePanel')
-    if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
-    sidePanelBlurTimer = null
-    void lockVault()
-  })
-  return window
-}
-
-/** 资料窗口短暂失焦后重新聚焦则保留，不影响常驻输入条。 */
-function scheduleSidePanelBlurHide(): void {
-  if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
-  sidePanelBlurTimer = setTimeout(() => {
-    sidePanelBlurTimer = null
-    const window = windows.get('sidePanel')
-    if (!window || window.isDestroyed() || !window.isVisible() || window.isFocused()) return
-    if (window.webContents.isDevToolsOpened()) return
-    closeSidePanel()
-  }, 120)
-}
-
-/** 独立资料窗口：复用页面，主动显示并聚焦。 */
-export async function openSidePanel(page?: string): Promise<void> {
-  const area = sidePanelArea()
-  const window = createSidePanelWindow(area)
-  const bounds = sidePanelBounds(area, sidePanelSide)
-  if (!sameBounds(window.getBounds(), bounds)) window.setBounds(bounds)
-  const target = window
-  pendingShow.add(target)
-  const reveal = (): void => {
-    if (target.isDestroyed() || !pendingShow.has(target)) return
-    pendingShow.delete(target)
-    if (page) target.webContents.send(IPC.sidePanelNavigate, page)
-    target.webContents.send(IPC.sidePanelVisibilityChanged, true)
-    target.show()
-    target.focus()
-    target.webContents.invalidate()
+  if (next === sidePanelExpanded) {
+    notifySidePanelState()
+    return
   }
-  if (target.webContents.isLoading()) target.webContents.once('did-finish-load', reveal)
-  else reveal()
-}
-
-/** 再次触发时隐藏，首次加载期间也可取消唤出。 */
-export function toggleSidePanel(): void {
-  const window = windows.get('sidePanel')
-  if (window && !window.isDestroyed() && (window.isVisible() || pendingShow.has(window))) {
-    closeSidePanel()
+  const conversation = windows.get('conversation')
+  const base = conversationBaseBounds()
+  const panelFocused = Boolean(getSidePanelWebContents()?.isFocused())
+  sidePanelExpanded = next
+  if (next) {
+    ensureSidePanelView()
   } else {
-    void openSidePanel()
+    scheduleVaultAutoLock()
   }
+  if (base) applyConversationLayout(base)
+  if (!next && panelFocused && conversation && !conversation.isDestroyed() && conversationVisible) {
+    conversation.webContents.focus()
+  }
+  notifySidePanelState()
+}
+
+/** 切换资料卡附着在对话卡的左侧或右侧；展开时窗口向新的一侧加宽，对话卡屏幕位置不变。 */
+export function setSidePanelSide(side: SidePanelSide): void {
+  if (side !== 'left' && side !== 'right') return
+  if (side === sidePanelSide) {
+    notifySidePanelState()
+    return
+  }
+  // 先按切换前的状态反推对话卡基准几何，再按新侧重排窗口与子视图。
+  const base = conversationBaseBounds()
+  sidePanelSide = side
+  if (base) applyConversationLayout(base)
+  notifySidePanelState()
+}
+
+function navigateSidePanel(page: string): void {
+  const view = ensureSidePanelView()
+  if (!view) return
+  const contents = view.webContents
+  const send = (): void => {
+    if (!contents.isDestroyed()) contents.send(IPC.sidePanelNavigate, page)
+  }
+  if (contents.isLoading()) contents.once('did-finish-load', send)
+  else send()
+}
+
+/** 展开资料卡并唤出对话窗口；可选切到指定页面。 */
+export function openSidePanel(page?: string): void {
+  showConversation()
+  setSidePanelExpanded(true)
+  if (page) navigateSidePanel(page)
+}
+
+/** 快捷键切换资料卡展开与收起；对话窗口隐藏时先唤出并展开。 */
+export function toggleSidePanel(): void {
+  const win = windows.get('conversation')
+  const visible = Boolean(win && !win.isDestroyed() && conversationVisible)
+  if (!visible) {
+    showConversation()
+    setSidePanelExpanded(true)
+    return
+  }
+  setSidePanelExpanded(!sidePanelExpanded)
 }
 
 export function closeSidePanel(): void {
-  if (sidePanelBlurTimer) clearTimeout(sidePanelBlurTimer)
-  sidePanelBlurTimer = null
-  const window = windows.get('sidePanel')
-  if (!window || window.isDestroyed()) return
-  pendingShow.delete(window)
-  if (!window.isVisible()) return
-  // 保留当前页面与未保存草稿，密码本到期锁定时再通知渲染层清除。
-  window.webContents.send(IPC.sidePanelVisibilityChanged, false)
-  window.hide()
-  scheduleVaultAutoLock()
+  setSidePanelExpanded(false)
 }
 
-export function positionSidePanel(side: 'left' | 'right'): void {
-  sidePanelSide = side
-  const window = windows.get('sidePanel')
-  if (window && !window.isDestroyed()) window.setBounds(sidePanelBounds(sidePanelArea(), side))
+function enterConversationFullscreen(): void {
+  const win = windows.get('conversation')
+  if (!win || win.isDestroyed() || conversationFullscreen) return
+  // 进入前记下对话卡基准几何，退出全屏时按它恢复普通窗口。
+  const base = conversationBaseBounds()
+  if (!base) return
+  restoreBaseBounds = base
+  fullscreenArea = screen.getDisplayMatching(win.getBounds()).workArea
+  conversationFullscreen = true
+  fullscreenDrag = null
+  sidePanelExpanded = true
+  ensureSidePanelView()
+  // 先推送新状态让对话页拿到全屏卡片宽度，再改窗口几何。
+  notifySidePanelState()
+  applyConversationLayout()
 }
 
-/** 启动时仅预加载资料窗口，不监听鼠标位置。 */
-export function prepareSidePanel(side: 'left' | 'right'): void {
-  sidePanelSide = side
-  createSidePanelWindow(cursorWorkArea())
+function exitConversationFullscreen(): void {
+  if (!conversationFullscreen) return
+  const win = windows.get('conversation')
+  const base = restoreBaseBounds
+  conversationFullscreen = false
+  fullscreenArea = null
+  restoreBaseBounds = null
+  // 退出全屏不自动收起资料卡，只把窗口恢复为普通展开布局。
+  if (!win || win.isDestroyed()) return
+  notifySidePanelState()
+  applyConversationLayout(base ?? undefined)
+}
+
+/** 切换对话窗口全屏：铺满工作区并自动展开资料卡，退出时恢复原几何与展开状态。 */
+export function toggleConversationFullscreen(): boolean {
+  if (conversationFullscreen) exitConversationFullscreen()
+  else enterConversationFullscreen()
+  return conversationFullscreen
+}
+
+/** 启动时恢复上次附着的左右侧；资料卡子视图在对话窗口创建时预加载。 */
+export function prepareSidePanel(side: SidePanelSide): void {
+  sidePanelSide = side === 'left' ? 'left' : 'right'
 }
 
 function cursorWorkArea(): Rectangle {
@@ -449,21 +629,6 @@ function sameBounds(a: Rectangle, b: Rectangle): boolean {
 /** 对话窗口首次打开时创建，隐藏时保留页面。 */
 let conversationWanted = false
 let previousApp: string | null = null
-let conversationRevealTimer: ReturnType<typeof setTimeout> | null = null
-/** 位置菜单选中的对齐方式，跨重启持久化。 */
-let conversationPosition: ConversationPosition = 'center'
-
-/** 启动时恢复上次保存的对话卡位置。 */
-export function prepareConversationPosition(position: ConversationPosition): void {
-  conversationPosition = position
-}
-
-/** 在给定工作区内按位置菜单水平对齐。 */
-function conversationAlignedX(area: Rectangle, width: number, position: ConversationPosition): number {
-  const available = Math.max(0, area.width - width)
-  const offset = position === 'left' ? 0 : position === 'center' ? Math.round(available / 2) : available
-  return area.x + offset
-}
 
 function cancelConversationReveal(): void {
   if (conversationRevealTimer === null) return
@@ -476,8 +641,14 @@ export function hideConversation(restore = false): void {
   cancelConversationReveal()
   const win = windows.get('conversation')
   const focused = win?.isFocused()
+  // 全屏是临时模式：隐藏前先退出全屏，恢复进入前的窗口几何与资料卡展开状态。
+  if (conversationFullscreen) exitConversationFullscreen()
+  // 资料卡与对话卡同属一个窗口，隐藏窗口即可一并隐藏；保留展开状态与页面，下次唤出一并恢复。
+  if (sidePanelExpanded) scheduleVaultAutoLock()
+  conversationVisible = false
   win?.hide()
   win?.webContents.send(IPC.conversationHidden)
+  notifySidePanelState()
   if (restore && focused && previousApp) {
     try { focusHandle(previousApp) } catch { /* 原应用可能已退出 */ }
   }
@@ -494,31 +665,77 @@ export function prepareConversation(): BrowserWindow {
   const area = cursorWorkArea()
   const display = screen.getDisplayMatching(area)
   const width = Math.min(area.width, Math.round(display.bounds.width * SUMMON_CONVERSATION_WIDTH_RATIO) + 2 * SUMMON_PADDING_X)
+  conversationCardWidth = Math.max(0, width - 2 * SUMMON_PADDING_X)
+  conversationPanelWidth = sidePanelWidthFor(area, conversationCardWidth)
   const topOffset = Math.min(SUMMON_EXPANDED_TOP_OFFSET, area.height - 1)
   const height = area.height - topOffset
   const card = new BrowserWindow({
-    x: conversationAlignedX(area, width, conversationPosition), y: area.y + topOffset,
+    x: area.x + Math.round(Math.max(0, area.width - width) / 2), y: area.y + topOffset,
     width, height, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
     thickFrame: false, resizable: false, minimizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: true, icon: windowIcon,
     webPreferences: baseWebPreferences(),
   })
   windows.set('conversation', card)
+  // 全屏时拖动标题区：取消系统对全屏窗口的移动，退出全屏并改为拖动恢复后的窗口。
+  card.on('will-move', (event, newBounds) => {
+    if (fullscreenDrag && (newBounds.width !== fullscreenDrag.originWidth || newBounds.height !== fullscreenDrag.originHeight)) {
+      // 上一次全屏拖动已结束：普通尺寸的移动事件属于新的常规拖动，放行。
+      fullscreenDrag = null
+    }
+    let drag = fullscreenDrag
+    if (!drag) {
+      if (!conversationFullscreen || !fullscreenArea) return
+      const origin = { ...fullscreenArea }
+      event.preventDefault()
+      exitConversationFullscreen()
+      drag = {
+        originX: origin.x,
+        originY: origin.y,
+        originWidth: origin.width,
+        originHeight: origin.height,
+        start: card.getBounds(),
+      }
+      fullscreenDrag = drag
+    } else {
+      event.preventDefault()
+    }
+    const dx = Math.round(newBounds.x - drag.originX)
+    const dy = Math.round(newBounds.y - drag.originY)
+    const next = {
+      ...drag.start,
+      x: drag.start.x + dx,
+      y: drag.start.y + dy,
+    }
+    if (!sameBounds(card.getBounds(), next)) card.setBounds(next)
+  })
   card.on('close', event => {
     if (!appQuitting) { event.preventDefault(); hideConversation() }
   })
   card.on('closed', () => {
     cancelConversationReveal()
+    disposeSidePanelView()
     windows.delete('conversation')
     conversationWanted = false
+    conversationVisible = false
     conversationRendererReady = false
     conversationMessages.length = 0
+    // 窗口销毁后下次重建从收起状态开始。
+    sidePanelExpanded = false
+    conversationFullscreen = false
+    fullscreenArea = null
+    restoreBaseBounds = null
+    fullscreenDrag = null
+    conversationCardWidth = 0
+    conversationPanelWidth = 0
   })
   card.webContents.on('render-process-gone', () => { if (!card.isDestroyed()) card.destroy() })
   card.once('ready-to-show', () => {
     readyWindows.add(card)
     if (conversationWanted) showConversation()
   })
+  ensureSidePanelView()
+  applyConversationLayout()
   void loadRenderer(card, 'conversation').catch(() => { if (!card.isDestroyed()) card.destroy() })
   return card
 }
@@ -556,8 +773,12 @@ export function showConversation(): void {
       }, 32)
     }
   }
+  conversationVisible = true
+  // 资料卡子视图随同一窗口一起显示，无需单独播放显示动画。
+  applyConversationLayout()
   if (!win.isFocused()) win.focus()
   win.webContents.send(IPC.conversationFocusInput)
+  notifySidePanelState()
 }
 
 export function toggleConversation(): void {
@@ -565,17 +786,6 @@ export function toggleConversation(): void {
   // 未聚焦的普通窗口可能已被遮挡，快捷键应先唤回前台，再次按下才收起。
   if (conversationWanted && win && (!win.isVisible() || win.isFocused())) hideConversation(true)
   else showConversation()
-}
-
-/** 在对话卡当前所在的显示器内横向对齐，保留垂直位置。 */
-export function moveConversation(position: ConversationPosition): void {
-  conversationPosition = position
-  const win = windows.get('conversation')
-  if (!win?.isVisible()) return
-  const bounds = win.getBounds()
-  const area = screen.getDisplayMatching(bounds).workArea
-  const x = conversationAlignedX(area, bounds.width, position)
-  if (x !== bounds.x) win.setBounds({ ...bounds, x })
 }
 
 export function placeWindow(window: BrowserWindow, bounds: WindowBounds): void {
@@ -586,6 +796,7 @@ export function broadcast(channel: string, payload: unknown): void {
   for (const window of windows.values()) {
     if (!window.isDestroyed()) window.webContents.send(channel, payload)
   }
+  getSidePanelWebContents()?.send(channel, payload)
 }
 
 export function allWindows(): BrowserWindow[] {

@@ -31,7 +31,7 @@ function fixture() {
     return {}
   }, {
     window: { parallax: {
-      sidePanel: { onNavigate: () => () => {}, onVisibilityChanged: () => () => {} },
+      sidePanel: { onNavigate: () => () => {}, onStateChanged: () => () => {} },
       onSettingsChanged: () => () => {},
     } },
     document: { documentElement: { dataset: {} }, querySelector: () => modal ? {} : null },
@@ -91,80 +91,103 @@ test('Win 加反引号注册为切换资料窗口，保留当前页', () => {
   assert.deepEqual(calls, [[]])
 })
 
-test('资料窗口热键切换、失焦隐藏、重新聚焦保留与加载期间取消', () => {
-  const timers = new Map()
+test('资料卡子视图：展开向附着侧加宽同一窗口并显示子视图，切换左右移动窗口，收起复原', () => {
   const area = { x: 0, y: 0, width: 1920, height: 1080 }
-  let window
-  let timerId = 0
+  const display = { workArea: area, bounds: area }
+  class ViewContents extends EventEmitter {
+    destroyed = false
+    focused = false
+    send() {}
+    isDestroyed() { return this.destroyed }
+    close() { this.destroyed = true }
+    isLoading() { return false }
+    loadFile() { return Promise.resolve() }
+    loadURL() { return Promise.resolve() }
+    focus() { this.focused = true }
+    isFocused() { return this.focused }
+  }
+  class WebContentsView {
+    constructor() {
+      this.webContents = new ViewContents()
+      this.bounds = { x: 0, y: 0, width: 0, height: 0 }
+      this.visible = false
+    }
+    setBounds(bounds) { this.bounds = bounds }
+    getBounds() { return this.bounds }
+    setVisible(value) { this.visible = value }
+    getVisible() { return this.visible }
+    setBackgroundColor() {}
+  }
   class Window extends EventEmitter {
     visible = false
     focused = false
-    loading = false
-    devTools = false
-    constructor(bounds) {
+    constructor(options) {
       super()
-      window = this
-      this.bounds = bounds
-      this.webContents = Object.assign(new EventEmitter(), {
-        send() {}, invalidate() {}, isLoading: () => this.loading,
-        isDevToolsOpened: () => this.devTools,
-      })
+      this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height }
+      this.shape = null
+      this.contentView = {
+        children: [],
+        addChildView: (view) => { this.contentView.children.push(view) },
+        removeChildView: (view) => {
+          const index = this.contentView.children.indexOf(view)
+          if (index >= 0) this.contentView.children.splice(index, 1)
+        },
+      }
+      this.webContents = Object.assign(new EventEmitter(), { send() {}, invalidate() {}, focus() {}, isFocused: () => false })
     }
     isDestroyed() { return false }
     isVisible() { return this.visible }
     isFocused() { return this.focused }
-    setAlwaysOnTop() {}
     getBounds() { return this.bounds }
     setBounds(bounds) { this.bounds = bounds }
+    setShape(rects) { this.shape = rects }
     loadFile() { return Promise.resolve() }
     show() { this.visible = true }
+    showInactive() { this.visible = true }
     focus() { this.focused = true }
     hide() { this.visible = false; this.focused = false }
+    setOpacity() {}
   }
   const manager = evaluate(readFileSync('src/main/windows/manager.ts', 'utf8'), name => {
     if (name === 'electron') return {
-      app: { getAppPath: () => '.' }, BrowserWindow: Window, powerMonitor: new EventEmitter(),
-      screen: { getCursorScreenPoint: () => ({ x: 500, y: 500 }), getDisplayNearestPoint: () => ({ workArea: area }) },
+      app: { getAppPath: () => '.' }, BrowserWindow: Window, WebContentsView,
+      screen: {
+        getCursorScreenPoint: () => ({ x: 500, y: 500 }),
+        getDisplayNearestPoint: () => display,
+        getDisplayMatching: () => display,
+      },
     }
     if (name === 'node:path') return require(name)
     if (name.endsWith('/registry')) return { APP_REGISTRY: [] }
     if (name.endsWith('/types')) return { ipcNamespaceArguments: () => [] }
-    if (name.endsWith('/vault')) return { scheduleVaultAutoLock() {} }
+    if (name.endsWith('/summon')) return { SUMMON_CONVERSATION_WIDTH_RATIO: 0.35, SUMMON_PADDING_X: 16, SUMMON_PADDING_Y: 8, SUMMON_EXPANDED_TOP_OFFSET: 12 }
+    if (name.endsWith('/vault')) return { scheduleVaultAutoLock() {}, lockVault() {} }
     return { IPC: {} }
   }, {
     __dirname: '.', process: { env: {} },
-    setTimeout: callback => { timers.set(++timerId, callback); return timerId },
-    clearTimeout: id => timers.delete(id),
+    setTimeout: () => 0,
+    clearTimeout: () => {},
   })
-  const flush = () => {
-    const callbacks = [...timers.values()]
-    timers.clear()
-    callbacks.forEach(callback => callback())
-  }
-  manager.toggleSidePanel()
-  assert.equal(window.visible, true)
-  manager.toggleSidePanel()
-  assert.equal(window.visible, false)
-  manager.toggleSidePanel()
-  window.focused = false
-  window.emit('blur')
-  flush()
-  assert.equal(window.visible, false)
-  manager.toggleSidePanel()
-  window.focused = false
-  window.emit('blur')
-  window.focused = true
-  flush()
-  assert.equal(window.visible, true)
-  window.devTools = true
-  window.focused = false
-  window.emit('blur')
-  flush()
-  assert.equal(window.visible, true)
+  manager.prepareSidePanel('right')
+  manager.showConversation()
+  const card = manager.getWindow('conversation')
+  const view = manager.getSidePanelView()
+  card.emit('ready-to-show')
+  view.webContents.emit('did-finish-load')
+  const conversation = { ...card.getBounds() }
+  const panelWidth = manager.getSidePanelState().panelWidth
+  assert.equal(view.getVisible(), false)
+  manager.setSidePanelExpanded(true)
+  assert.equal(manager.getSidePanelState().expanded, true)
+  assert.equal(view.getVisible(), true)
+  assert.equal(card.getBounds().x, conversation.x)
+  assert.equal(card.getBounds().width, conversation.width + panelWidth)
+  assert.equal(view.getBounds().x, conversation.width - 16)
+  manager.setSidePanelSide('left')
+  assert.equal(card.getBounds().x, conversation.x - panelWidth)
+  assert.equal(view.getBounds().x, 0)
   manager.closeSidePanel()
-  window.loading = true
-  manager.toggleSidePanel()
-  manager.toggleSidePanel()
-  window.webContents.emit('did-finish-load')
-  assert.equal(window.visible, false)
+  assert.equal(manager.getSidePanelState().expanded, false)
+  assert.equal(view.getVisible(), false)
+  assert.deepEqual(card.getBounds(), conversation)
 })

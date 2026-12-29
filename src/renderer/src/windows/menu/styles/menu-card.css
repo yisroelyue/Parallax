@@ -97,17 +97,111 @@
   margin: 0;
 }
 
-.menu-window[data-card] .menu-frame {
-  flex: 1;
-  width: 100%;
-  height: 100%;
+/* 对话卡与资料卡共用一块视觉外轮廓：展开时贴着资料卡的一侧去掉圆角与描边。 */
+.menu-window[data-card] .card-stage {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  /* 固定卡片宽度并贴靠远离资料卡的一侧：窗口加宽只多出资料卡区域，对话卡不参与重排。 */
+  align-self: flex-start;
+  width: var(--summon-card-width, 100%);
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-window);
   background: var(--summon-card-bg);
   box-shadow: var(--shadow-window);
+}
+
+.menu-window[data-card][data-side-panel-side='left'] .card-stage {
+  align-self: flex-end;
+}
+
+/* 全屏贴满工作区：去掉四周透明留白、外侧圆角与投影。 */
+.menu-window[data-card][data-fullscreen='true'] {
+  padding: 0;
+}
+
+.menu-window[data-card][data-fullscreen='true'] .card-stage {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.menu-window[data-card][data-side-panel='expanded'][data-side-panel-side='right'] .card-stage {
+  border-top-right-radius: 0;
+  border-right-color: transparent;
+  border-bottom-right-radius: 0;
+}
+
+.menu-window[data-card][data-side-panel='expanded'][data-side-panel-side='left'] .card-stage {
+  border-top-left-radius: 0;
+  border-left-color: transparent;
+  border-bottom-left-radius: 0;
+}
+
+.menu-window[data-card] .menu-frame {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   overflow: hidden;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/* 资料卡开关把手：贴在对话卡朝向资料卡一侧的垂直中点，悬停时略加压并提亮。 */
+.menu-window[data-card] .card-side-toggle {
+  position: absolute;
+  z-index: 12;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  color: var(--ink2);
+  background: color-mix(in srgb, var(--agent-frame-bg) 35%, transparent);
+  transform: translateY(-50%);
+  transition: width var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+  -webkit-app-region: no-drag;
+}
+
+.menu-window[data-card][data-side-panel-side='right'] .card-side-toggle {
+  right: 0;
+  border-right: 0;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.menu-window[data-card][data-side-panel-side='left'] .card-side-toggle {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
+.menu-window[data-card] .card-side-toggle:hover {
+  width: 22px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--hover) 60%, transparent);
+}
+
+.menu-window[data-card] .card-side-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-window[data-card] .card-side-toggle { transition: none; }
 }
 
 .menu-window[data-card] .card-message-surface {
@@ -240,15 +334,6 @@
   padding: 0 10px 4px var(--card-footer-inset-start);
 }
 
-.menu-window[data-card] .card-position-menu {
-  top: calc(100% + 4px);
-  right: 10px;
-  bottom: auto;
-  left: auto;
-  width: min(240px, calc(100% - 20px));
-  -webkit-app-region: no-drag;
-}
-
 .menu-window[data-card] .card-conversation-tools > button:hover {
   background: var(--hover);
   color: var(--ink);
@@ -266,15 +351,31 @@
 
 /* 空会话标题与欢迎内容分开布局，窄屏由欢迎区自身滚动。 */
 .menu-window[data-card] .card-welcome-header {
+  position: relative;
   align-items: center;
   justify-content: flex-end;
   padding-left: 22px;
 }
 
 .menu-window[data-card] .card-welcome-label {
-  margin-right: auto;
-  color: var(--ink2);
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  max-width: calc(100% - 140px);
+  margin: 0;
+  overflow: hidden;
+  color: var(--heading);
   font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* 普通对话卡的返回主对话按钮靠左，收起按钮仍留在右侧。 */
@@ -282,7 +383,3 @@
   margin-right: auto;
 }
 
-/* 欢迎页由标题占据剩余空间，返回按钮不再额外撑开间距。 */
-.menu-window[data-card] .card-welcome-header .card-back-to-agent {
-  margin-right: 0;
-}

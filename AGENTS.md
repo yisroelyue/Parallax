@@ -9,7 +9,7 @@ Parallax：Electron + Vue 3 + TypeScript 桌面 Agent。
 - Agent 核心源码在 `src/main/agent-runtime/`，主进程内嵌、函数调用驱动；协议类型的唯一来源是 `src/shared/agent-protocol.ts`，改动不改变消息语义。
 - 渲染进程不直连外部 LLM HTTP（CORS），一律走主进程。
 - 颜色、字体、圆角、阴影只用 `src/renderer/src/styles/tokens.css` 中的变量，组件里不写死色值。
-- 新窗口沿用「每个窗口一个 BrowserWindow + 独立 HTML 入口 + 独立 entry」的结构。
+- 新窗口沿用「每个窗口一个 BrowserWindow + 独立 HTML 入口 + 独立 entry」的结构。例外：吸附在对话卡侧边的资料卡保留独立 HTML 入口与 entry，但作为对话窗口内的 `WebContentsView` 子视图挂载，不单独创建 BrowserWindow。
 - 渲染进程传给主进程的对象**必须先在渲染层 `toPlain()`**（`src/shared/plain.ts`）：IPC 参数在**进入 preload 之前的 contextBridge 层**就被序列化，Vue 的 `reactive`/`ref`（Proxy）会在那里直接抛「An object could not be cloned」，preload 里的去代理来不及执行。典型踩坑：消息对象本身是新建的普通对象，但 `toolEvents`/`attachments`/`fileChanges` 是代理数组——空数组能过桥，一旦有元素就失败。preload 的 `invoke` 仍会兜底展开一次。
 - 同一概念只留一份实现：Agent 协议在 `src/shared/agent-protocol.ts`，Bot 定义、卡片与规范类型在 `src/shared/bot-protocol.ts`，性格预设文案只在 shared 的 `PERSONALITY_PRESETS`。
 - 主进程是会话唯一写者；数据路径使用 `PARALLAX_PATHS`，保证测试数据隔离。改会话生命周期前先读下表中的会话文档。

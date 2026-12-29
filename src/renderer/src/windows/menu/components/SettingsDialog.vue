@@ -339,13 +339,6 @@ onBeforeUnmount(() => {
         </section>
         <section v-if="activeTab === '界面'" class="settings-card">
           <h3>界面</h3>
-          <div class="settings-row">
-            <span class="settings-label">资料窗口位置</span>
-            <select v-model="draft.sidePanelSide" class="settings-select" aria-label="资料窗口位置">
-              <option value="left">左侧</option>
-              <option value="right">右侧</option>
-            </select>
-          </div>
           <label class="settings-switch-row">
             <span>深色主题</span>
             <input v-model="themeDark" type="checkbox" class="switch" />

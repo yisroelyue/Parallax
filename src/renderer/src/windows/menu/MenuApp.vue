@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import '../../styles/panel-drawer.css'
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import type {
   AppSettings,
   PanelAppItem,
@@ -16,7 +16,7 @@ import {ATTACHMENT_MAX_COUNT, ATTACHMENT_MIME_TYPES, defaultPromptFor, maxBytesF
 import {
   SUMMON_PADDING_X,
   SUMMON_PADDING_Y,
-  type ConversationPosition,
+  type SidePanelState,
 } from '@shared/summon'
 import parallaxIcon from '@assets/logo.svg'
 import sendUpActiveIcon from '@assets/svg/send_up_active.svg'
@@ -25,17 +25,18 @@ import viewerAppIcon from '@assets/svg/markdown.svg'
 import photoAppIcon from '@assets/svg/照片.svg'
 import {
   IconArrowLeft as backToAgentIcon,
+  IconSwitchHorizontal,
+  IconChevronCompactLeft,
+  IconChevronCompactRight,
   IconCreditCard as contextIcon,
   IconHistory,
-  IconLayoutAlignCenter,
-  IconLayoutAlignLeft,
-  IconLayoutAlignRight,
-  IconLayoutDistributeHorizontal,
   IconEraser,
   IconMoodAnnoyed,
   IconInfoSquare,
   IconMaximize as maximizeIcon,
   IconMinus as minimizeIcon,
+  IconMaximize as fullscreenIcon,
+  IconMinimize as fullscreenExitIcon,
   IconDeviceAnalytics as usageIcon,
   IconSettings as settingIcon,
   IconX as closeIcon,
@@ -82,6 +83,8 @@ import VaultPanel from './components/drawers/VaultPanel.vue'
 import ContactPanel from './components/right-panels/ContactPanel.vue'
 import BotInfoDialog from './components/BotInfoDialog.vue'
 import type {PendingAttachment} from '../../services/attachments'
+
+const props = defineProps<{ initialSidePanelState?: SidePanelState | null }>()
 
 const runtime = ref<RuntimeStatus>({state: 'starting', pid: null})
 const sessionHistoryOpen = ref(false)
@@ -183,15 +186,18 @@ const drawerItems = [
   {id: 'vault', label: '密码本', icon: vaultRailIcon},
 ] as const
 const modelPickerOpen = ref(false)
-type CardMenu = 'personality' | 'position'
+type CardMenu = 'personality'
 const cardMenu = ref<CardMenu | null>(null)
 const cardMenuPanel = ref<HTMLElement | null>(null)
 let cardMenuTrigger: HTMLElement | null = null
-const CONVERSATION_POSITIONS: Record<ConversationPosition, {label: string; icon: Component}> = {
-  left: {label: '屏幕左侧', icon: IconLayoutAlignLeft},
-  right: {label: '屏幕右侧', icon: IconLayoutAlignRight},
-  center: {label: '屏幕中央', icon: IconLayoutAlignCenter},
-}
+const sidePanelState = ref<SidePanelState>(props.initialSidePanelState ?? {
+  expanded: false,
+  side: 'right',
+  conversationVisible: false,
+  fullscreen: false,
+  cardWidth: 0,
+  panelWidth: 0,
+})
 const personality = ref<AgentPersonality>('humor')
 const PERSONALITY_LABELS: Record<AgentPersonality, string> = {
   humor: '幽默',
@@ -205,10 +211,15 @@ const modelChipWrap = ref<HTMLElement | null>(null)
 /** 保留完整窗口外壳的入口，当前界面使用对话卡。 */
 const cardMode = true
 const helpOpen = ref(false)
-const cardStyle = {
+/**
+ * 对话卡宽度固定，靠 CSS 贴靠远离资料卡的一侧（资料卡在右贴左、在左贴右）。
+ * 展开/收起资料卡只改变窗口宽度，对话页不重排，避免与窗口 resize 的时序差造成闪烁。
+ */
+const cardStyle = computed(() => ({
   '--summon-padding-x': `${SUMMON_PADDING_X}px`,
   '--summon-padding-y': `${SUMMON_PADDING_Y}px`,
-}
+  '--summon-card-width': sidePanelState.value.cardWidth > 0 ? `${sidePanelState.value.cardWidth}px` : '100%',
+}))
 
 /** 帮助占用对话区，输入框保持可用。 */
 async function setHelpOpen(open: boolean): Promise<void> {
@@ -458,6 +469,41 @@ const activeBotCard = computed(() => {
   const entity = chat.activeEntity
   if (entity.kind !== 'bot') return undefined
   return bots.value.find(bot => bot.id === entity.id)
+})
+
+/** 任务对话的顶部标题：从持久任务列表按 taskId 取标题，取不到时回退 Bot 名称。 */
+const taskTitle = ref('')
+let taskTitleLookup = 0
+async function loadTaskTitle(): Promise<void> {
+  const current = ++taskTitleLookup
+  const entity = chat.activeEntity
+  if (entity.kind !== 'bot' || !entity.taskId) {
+    taskTitle.value = ''
+    return
+  }
+  try {
+    const tasks = await window.parallax.tasks.list()
+    if (current === taskTitleLookup) taskTitle.value = tasks.find(task => task.id === entity.taskId)?.title ?? ''
+  } catch {
+    if (current === taskTitleLookup) taskTitle.value = ''
+  }
+}
+watch(() => chat.state.activeEntityKey, () => { void loadTaskTitle() })
+
+/** 对话卡顶部标题最多显示 20 个字，超出用省略号。 */
+function truncateCardTitle(text: string): string {
+  const chars = Array.from(text)
+  return chars.length > 20 ? `${chars.slice(0, 19).join('')}…` : text
+}
+
+/** 对话卡顶部标题：欢迎态显示新对话/Bot 名，Bot 任务对话始终显示任务标题。 */
+const cardTitle = computed(() => {
+  const entity = chat.activeEntity
+  if (entity.kind === 'agent') return '新对话'
+  if (entity.kind === 'bot' && entity.taskId) {
+    return truncateCardTitle(taskTitle.value || activeBotCard.value?.name || '任务')
+  }
+  return truncateCardTitle(activeBotCard.value?.name ?? '新对话')
 })
 
 /** 欢迎页头像排：用户 Bot 优先，展示全部可用 Bot；加载失败的 Bot 不进排。 */
@@ -1021,12 +1067,29 @@ async function selectPersonality(value: AgentPersonality): Promise<void> {
   }
 }
 
-async function selectConversationPosition(position: ConversationPosition): Promise<void> {
-  closeCardMenu(true)
+async function toggleSidePanelFromCard(): Promise<void> {
   try {
-    await window.parallax.conversation.move(position)
+    sidePanelState.value = await window.parallax.sidePanel.setExpanded(!sidePanelState.value.expanded)
   } catch (error) {
-    showToast(`移动对话卡失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+    showToast(`切换资料卡失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+  }
+}
+
+/** 全屏铺满工作区并自动展开资料卡；窗口状态经 sidePanelState 推送回渲染层。 */
+async function toggleFullscreen(): Promise<void> {
+  try {
+    await window.parallax?.window.toggleFullscreen()
+  } catch (error) {
+    showToast(`切换全屏失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+  }
+}
+
+async function switchSidePanelSide(): Promise<void> {
+  const next = sidePanelState.value.side === 'right' ? 'left' : 'right'
+  try {
+    sidePanelState.value = await window.parallax.sidePanel.setSide(next)
+  } catch (error) {
+    showToast(`切换资料卡位置失败：${error instanceof Error ? error.message : String(error)}`, 'error')
   }
 }
 
@@ -1061,6 +1124,9 @@ onMounted(async () => {
   settings.value = await api.getSettings()
   applyUserProfile(settings.value)
   cleanup.push(
+      api.sidePanel.onStateChanged((state) => {
+        sidePanelState.value = state
+      }),
       api.onRuntimeStatusChanged((status) => {
         runtime.value = status
       }),
@@ -1087,11 +1153,16 @@ onMounted(async () => {
         if (helpOpen.value) void setHelpOpen(false)
       }),
       api.agent.onEvent(event => {
+        if (event.type === 'task.changed') {
+          if (chat.activeEntity.kind === 'bot' && chat.activeEntity.taskId) void loadTaskTitle()
+          return
+        }
         if (event.type !== 'task.open') return
         const entity = event.payload?.entity as SessionEntity | undefined
         if (entity) void chat.switchEntity(entity)
       }),
   )
+  sidePanelState.value = await api.sidePanel.getState()
   await chat.initialize()
   await api.conversation.ready()
   await nextTick()
@@ -1124,7 +1195,11 @@ function closeWindow(): void {
 
 <template>
   <div class="menu-window" :data-frame-glow="frameGlow" data-card
+       :data-side-panel="sidePanelState.expanded ? 'expanded' : 'collapsed'"
+       :data-side-panel-side="sidePanelState.side"
+       :data-fullscreen="sidePanelState.fullscreen ? 'true' : undefined"
        :data-help="helpOpen ? 'true' : undefined" :style="cardStyle">
+    <div class="card-stage">
     <div class="menu-frame">
       <header class="agent-topbar drag-region">
         <div class="window-actions no-drag">
@@ -1177,21 +1252,24 @@ function closeWindow(): void {
               <button v-if="chat.activeEntity.kind === 'bot'" type="button" class="card-back-to-agent" aria-label="返回主对话" title="返回主对话" @click="chat.switchEntity({ kind: 'agent' })">
                 <component :is="backToAgentIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
-              <span v-if="!chatMode" class="card-welcome-label">{{ activeBotCard?.name ?? '新对话' }}</span>
-              <button type="button" title="快速移动对话卡位置" aria-label="快速移动对话卡位置"
-                      :aria-expanded="cardMenu === 'position'" @click="toggleCardMenu('position', $event)">
-                <IconLayoutDistributeHorizontal :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              <span v-if="!chatMode || chat.activeEntity.kind === 'bot'" class="card-welcome-label">{{ cardTitle }}</span>
+              <button type="button"
+                      :aria-label="sidePanelState.fullscreen ? '退出全屏' : '全屏'"
+                      :title="sidePanelState.fullscreen ? '退出全屏' : '全屏'"
+                      :aria-pressed="sidePanelState.fullscreen"
+                      @click="toggleFullscreen">
+                <component :is="sidePanelState.fullscreen ? fullscreenExitIcon : fullscreenIcon"
+                           :size="17" :stroke-width="1.8" aria-hidden="true"/>
+              </button>
+              <button type="button"
+                      :aria-label="sidePanelState.side === 'right' ? '将资料卡移到左侧' : '将资料卡移到右侧'"
+                      :title="sidePanelState.side === 'right' ? '将资料卡移到左侧' : '将资料卡移到右侧'"
+                      @click="switchSidePanelSide">
+                <IconSwitchHorizontal :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
               <button type="button" aria-label="关闭对话卡" title="关闭对话卡" @click="closeConversation">
                 <component :is="closeIcon" :size="17" :stroke-width="1.8" aria-hidden="true"/>
               </button>
-              <div v-if="cardMenu === 'position'" ref="cardMenuPanel" class="card-action-menu card-position-menu" role="group" aria-label="快速移动对话卡位置">
-                <button v-for="(item, position) in CONVERSATION_POSITIONS" :key="position"
-                        type="button" class="card-position-option" @click="selectConversationPosition(position)">
-                  <component :is="item.icon" :size="16" :stroke-width="1.8" aria-hidden="true"/>
-                  <span class="card-action-label">{{ item.label }}</span>
-                </button>
-              </div>
             </div>
             <KeepAlive :max="6">
               <MessageList v-if="chatMode" :key="`${chat.state.activeEntityKey}:${chat.conversation(chat.state.activeEntityKey).epoch}`"
@@ -1355,6 +1433,18 @@ function closeWindow(): void {
         </nav>
       </div>
       <footer class="bottom-rail" aria-hidden="true"/>
+      <!-- 资料卡展开/收起按钮：固定在对话卡垂直居中、朝向资料卡的一侧；全屏时资料卡常显，不提供单独收起。 -->
+      <button v-if="!sidePanelState.fullscreen" type="button" class="card-side-toggle"
+              :title="sidePanelState.expanded ? '收起资料卡' : '展开资料卡'"
+              :aria-label="sidePanelState.expanded ? '收起资料卡' : '展开资料卡'"
+              :aria-expanded="sidePanelState.expanded"
+              @click="toggleSidePanelFromCard">
+        <component :is="sidePanelState.side === 'right'
+          ? (sidePanelState.expanded ? IconChevronCompactLeft : IconChevronCompactRight)
+          : (sidePanelState.expanded ? IconChevronCompactRight : IconChevronCompactLeft)"
+          :size="18" :stroke-width="2" aria-hidden="true"/>
+      </button>
+    </div>
     </div>
     <Transition name="panel-drawer">
       <div v-if="activeDrawer" class="panel-drawer-layer is-right">

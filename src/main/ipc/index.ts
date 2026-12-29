@@ -40,7 +40,7 @@ import {
   saveStartupAnimation,
   saveMenuLayout,
   savePersonality,
-  saveConversationPosition,
+  saveSidePanelSide,
 } from '../services/preferences'
 import {
   clearEntitySession,
@@ -102,18 +102,30 @@ import {
   closeSelectionAnalysis,
   openSidePanel,
   closeSidePanel,
-  positionSidePanel,
+  getSidePanelState,
+  getSidePanelWebContents,
+  setSidePanelExpanded,
+  setSidePanelSide,
   placeWindow,
   hideConversation,
-  moveConversation,
   markConversationReady,
   sendToConversation,
   resizeNotification,
   toggleWindowMaximized,
+  toggleConversationFullscreen,
 } from '../windows/manager'
 
 function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
+}
+
+/** 资料卡是对话窗口内的 WebContentsView，来源判断按 webContents 而非窗口。 */
+function isConversationRenderer(event: Electron.IpcMainInvokeEvent): boolean {
+  const conversation = getWindow('conversation')
+  return Boolean(
+    (conversation && !conversation.isDestroyed() && event.sender === conversation.webContents) ||
+    (getSidePanelWebContents() !== null && event.sender === getSidePanelWebContents()),
+  )
 }
 
 function asString(value: unknown): string {
@@ -128,7 +140,6 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.settingsSave, async (_event, value: AppSettings) => {
     const saved = await saveSettings(value)
     updateLogConfig(saved.logCategories)
-    positionSidePanel(saved.sidePanelSide)
     broadcast(IPC.settingsChanged, saved)
     return saved
   })
@@ -136,6 +147,23 @@ export function registerIpcHandlers(): void {
     openSidePanel(['task', 'todos', 'memory', 'artifacts', 'vault', 'settings'].includes(asString(page)) ? asString(page) : undefined),
   )
   ipcMain.handle(IPC.sidePanelClose, () => closeSidePanel())
+  ipcMain.handle(IPC.sidePanelGetState, () => getSidePanelState())
+  ipcMain.handle(IPC.sidePanelSetExpanded, (event, expanded: unknown) => {
+    if (!isConversationRenderer(event)) return getSidePanelState()
+    setSidePanelExpanded(expanded === true)
+    return getSidePanelState()
+  })
+  ipcMain.handle(IPC.sidePanelSetSide, async (event, side: unknown) => {
+    if (!isConversationRenderer(event)) return getSidePanelState()
+    const value = side === 'left' ? 'left' : 'right'
+    setSidePanelSide(value)
+    try {
+      await saveSidePanelSide(value)
+    } catch {
+      // 偏好写盘失败不影响本次切换
+    }
+    return getSidePanelState()
+  })
   ipcMain.handle(IPC.notificationVisible, () => visibleNotifications())
   ipcMain.handle(IPC.notificationDismiss, (_event, id: unknown) => dismissNotification(asString(id)))
   ipcMain.handle(IPC.notificationOpen, (_event, id: unknown) => openNotification(asString(id)))
@@ -320,8 +348,9 @@ export function registerIpcHandlers(): void {
     })
   }
   vaultHandle(IPC.vaultStatus, () => vaultStatus())
-  vaultHandle(IPC.vaultSetActive, (event, active: unknown) => {
-    if (active === true && senderWindow(event)?.isVisible()) cancelVaultAutoLock()
+  vaultHandle(IPC.vaultSetActive, (_event, active: unknown) => {
+    // 资料卡与对话卡同属一个窗口，窗口可见即可说明密码本页面处于可见状态。
+    if (active === true && getWindow('conversation')?.isVisible() === true) cancelVaultAutoLock()
     else scheduleVaultAutoLock()
   })
   vaultHandle(IPC.vaultSetup, async (_event, pin: unknown) => {
@@ -386,9 +415,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.prefsGetMenuTheme, () => loadMenuTheme())
   ipcMain.handle(IPC.prefsSaveMenuTheme, async (_event, dark: unknown) => {
     const theme = await saveMenuTheme(dark === true)
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) window.webContents.send(IPC.prefsMenuThemeChanged, theme)
-    }
+    // broadcast 同时覆盖资料卡子视图，主题切换在两个页面同步生效。
+    broadcast(IPC.prefsMenuThemeChanged, theme)
     return theme
   })
   ipcMain.handle(IPC.prefsGetStartupAnimation, () => loadStartupAnimation())
@@ -406,12 +434,6 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.conversationReady, event => {
     const window = senderWindow(event)
     if (window) markConversationReady(window)
-  })
-  ipcMain.handle(IPC.conversationMove, async (event, position: unknown) => {
-    if (senderWindow(event) !== getWindow('conversation')) return
-    if (position !== 'left' && position !== 'center' && position !== 'right') return
-    moveConversation(position)
-    await saveConversationPosition(position)
   })
   ipcMain.handle(IPC.windowPlace, (event, bounds: WindowBounds) => {
     const window = senderWindow(event)
@@ -431,6 +453,11 @@ export function registerIpcHandlers(): void {
     if (!window) return false
     // 透明窗口在副屏最大化后原生 isMaximized() 不可靠，统一交给 manager 判定
     return toggleWindowMaximized(window)
+  })
+  ipcMain.handle(IPC.windowToggleFullscreen, (event) => {
+    const conversation = getWindow('conversation')
+    if (!conversation || conversation.isDestroyed() || event.sender !== conversation.webContents) return false
+    return toggleConversationFullscreen()
   })
   ipcMain.handle(IPC.windowClose, (event) => {
     senderWindow(event)?.close()

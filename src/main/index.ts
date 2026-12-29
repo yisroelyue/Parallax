@@ -5,7 +5,7 @@ import { initLogging, logWarn, updateLogConfig } from './services/logs'
 import { ensureAgentStarted, stopRuntime } from './services/agent-host'
 import { initializeNotifications } from './services/notifications'
 import { loadSettings } from './services/settings'
-import { loadConversationPosition } from './services/preferences'
+import { loadSidePanelSide } from './services/preferences'
 import {
   registerGlobalShortcuts,
   unregisterGlobalShortcuts,
@@ -15,7 +15,6 @@ import {
   markAppQuitting,
   showConversation,
   prepareSidePanel,
-  prepareConversationPosition,
 } from './windows/manager'
 import { APP_REGISTRY } from './apps/registry'
 import type { AppModule, AppLaunchOptions } from './apps/types'
@@ -78,10 +77,9 @@ if (!gotSingleInstanceLock) {
     }
     void loadSettings().then((settings) => {
       updateLogConfig(settings.logCategories)
-      if (!isTestMode()) prepareSidePanel(settings.sidePanelSide)
     })
-    // 对话窗首次创建前恢复上次位置菜单的选择。
-    prepareConversationPosition(await loadConversationPosition())
+    // 对话窗首次创建前恢复上次资料卡附着的左右侧。
+    prepareSidePanel(await loadSidePanelSide())
 
     registerIpcHandlers()
     if (!isTestMode()) void initializeNotifications()
