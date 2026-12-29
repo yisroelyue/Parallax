@@ -84,6 +84,10 @@
         "to": "assets/viewer.ico"
       },
       {
+        "from": "assets/photo.ico",
+        "to": "assets/photo.ico"
+      },
+      {
         "from": "src/main/agent-runtime/bots",
         "to": "bots",
         "filter": ["**/*.svg", "**/*.png", "**/*.jpg", "**/*.md", "**/welcome.vue", "**/background.js", "**/background.mjs", "**/*.py", "**/requirements.txt"]
@@ -100,7 +104,7 @@
         "ext": ["png", "jpg", "jpeg", "webp", "bmp", "svg"],
         "name": "图片",
         "role": "Editor",
-        "icon": "assets/logo.ico"
+        "icon": "assets/photo.ico"
       }
     ],
     "win": {
